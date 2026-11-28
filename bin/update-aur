@@ -5,6 +5,7 @@ cache_dir=${UPDATE_AUR_CACHE:-$HOME/.cache/yay}
 # 前回適用したときのメンテナを、yay のビルドキャッシュ (pkgbase ごとの git リポジトリ) の config に持つ。
 # キャッシュが消えれば差分の比較元も消えるので、記録も一緒に消えてよい。
 readonly maintainer_key=update-aur.maintainer
+readonly min_age_days=${UPDATE_AUR_MIN_AGE_DAYS:-3}
 dummy="echo"
 mode=update
 targets=()
@@ -14,8 +15,9 @@ usage() {
 
 Update AUR packages without reviewing the PKGBUILD diff,
 only when the maintainer is the same as at the last apply
-and the diff is a plain version bump.
-Others are listed for manual review.
+and the diff is a plain version bump,
+and $min_age_days days have passed since the last update on AUR (UPDATE_AUR_MIN_AGE_DAYS).
+Others are listed for manual review, or as waiting.
 
 Usage:
   $command_name [option]
@@ -24,7 +26,7 @@ Options
   -h|--help : Show this usage
   -e : Execute update. (default: dry-run)
   --report : Print hints and diffs of the packages left for manual review. Never installs.
-  --apply <pkg>... : Install reviewed packages and record their current maintainers.
+  --apply <pkg>... : Install the named packages regardless of the waiting days, and record their current maintainers.
 
 EOF
 }
@@ -130,7 +132,13 @@ fetch_info() {
   local q
   q=$(printf 'arg[]=%s&' "$@")
   curl -fsS "https://aur.archlinux.org/rpc/v5/info?${q%&}" |
-    jq -r '.results[] | [.Name, .PackageBase, (.Maintainer // "-"), .NumVotes] | @tsv'
+    jq -r '.results[] | [.Name, .PackageBase, (.Maintainer // "-"), .NumVotes, .LastModified] | @tsv'
+}
+
+# AUR 側の最終更新 (epoch 秒) からの経過日数。端数は切り捨てる。
+age_days() {
+  local now=$1 last_modified=$2
+  echo $(((now - last_modified) / 86400))
 }
 
 recorded_maintainer() {
@@ -200,8 +208,8 @@ apply() {
   info=$(fetch_info "$@")
   $dummy yay -S --noconfirm --answerdiff None --answerclean None "$@" || return
   [[ -n $dummy ]] && return
-  local name base maintainer votes
-  while IFS=$'\t' read -r name base maintainer votes; do
+  local name base maintainer votes _
+  while IFS=$'\t' read -r name base maintainer votes _; do
     [[ $maintainer == "-" || ! -d $cache_dir/$base/.git ]] && continue
     git -C "$cache_dir/$base" config "$maintainer_key" "$maintainer"
   done <<<"$info"
@@ -221,11 +229,14 @@ main() {
     ilog "=> No AUR updates."
     return
   fi
-  local auto=() bases=() name base maintainer votes reason
+  local auto=() bases=() name base maintainer votes last_modified reason age now
+  now=$(date +%s)
   local -A names_of=() info_of=()
   # shellcheck disable=SC2046
-  while IFS=$'\t' read -r name base maintainer votes; do
+  while IFS=$'\t' read -r name base maintainer votes last_modified; do
     if reason=$(judge "$base" "$maintainer"); then
+      age=$(age_days "$now" "$last_modified")
+      [[ $age -lt $min_age_days ]] && echo "  wait: $name (updated ${age}d ago, auto after ${min_age_days}d)" && continue
       auto+=("$name")
       continue
     fi
