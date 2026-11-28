@@ -47,6 +47,23 @@ list_configs() {
     -printf '%p/.gomi.conf\n' 2>/dev/null || true
 }
 
+# gomi は、config の gomi_dir と history の path が今の置き場を指す物だけを消す。
+# repo を動かすか、他の repo の history を持ち込むと、どちらも前の置き場を指したまま残る
+relocate() {
+  local config="$1" dir history
+  dir=$(dirname "${config}")
+  history="${dir}/history.json"
+  local relocated_config
+  relocated_config=$(gomi_dir="${dir}" awk '
+    match($0, /gomi_dir:.*/) { print substr($0, 1, RSTART - 1) "gomi_dir: " ENVIRON["gomi_dir"]; next }
+    { print }' "${config}")
+  printf '%s\n' "${relocated_config}" >"${config}"
+  [[ ! -e ${history} ]] && return 0
+  local relocated
+  relocated=$(jq --arg dir "${dir}" '.files |= map(.to |= sub("^.*/\\.trash/"; $dir + "/"))' "${history}")
+  printf '%s\n' "${relocated}" >"${history}"
+}
+
 location_label() {
   if [[ ${config} == "${home_config}" ]]; then
     echo 'repo の外'
@@ -108,6 +125,9 @@ stray_rows() {
 config_rows() {
   local config="$1" label
   label=$(location_label)
+  if [[ ${config} != "${home_config}" ]]; then
+    relocate "${config}"
+  fi
   gomi_rows
   stray_rows
 }

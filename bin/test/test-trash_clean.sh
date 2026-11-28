@@ -138,6 +138,21 @@ test_apply() {
   )"
 }
 
+test_moved_repo() {
+  build_fixture
+  local moved="${HOME}/src/moved"
+  mv "${repo}" "${moved}"
+  repo="${moved}"
+  check "repo を動かした後も、動かす前に捨てた古い物を数えて消す" \
+    "0:safe old ~/src/moved/.trash/.gomi.conf:big.bin gone md new.txt xnew.txt xold.txt" "$(
+      local listed status=0
+      listed=$(offered | grep moved)
+      FZF_PICK="$(pick safe old).*moved" clean >/dev/null || status=$?
+      echo "${status}:${listed}:$(remaining)"
+    )"
+  repo="${HOME}/src/app"
+}
+
 test_delete_risky() {
   build_fixture
   check "⚠️ は y 以外で消さず終了コード 1" "1:big.bin gone md new.txt old.txt xnew.txt xold.txt" "$(
@@ -180,6 +195,7 @@ main() {
   test_all_view
   test_nothing_picked
   test_apply
+  test_moved_repo
   test_delete_risky
   test_unknown_option
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
