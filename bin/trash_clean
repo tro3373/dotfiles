@@ -56,11 +56,11 @@ relocate() {
   local relocated_config
   relocated_config=$(gomi_dir="${dir}" awk '
     match($0, /gomi_dir:.*/) { print substr($0, 1, RSTART - 1) "gomi_dir: " ENVIRON["gomi_dir"]; next }
-    { print }' "${config}")
+    { print }' "${config}") || return
   printf '%s\n' "${relocated_config}" >"${config}"
   [[ ! -e ${history} ]] && return 0
   local relocated
-  relocated=$(jq --arg dir "${dir}" '.files |= map(.to |= sub("^.*/\\.trash/"; $dir + "/"))' "${history}")
+  relocated=$(jq --arg dir "${dir}" '.files[]?.to |= sub("^.*/\\.trash/"; $dir + "/")' "${history}") || return
   printf '%s\n' "${relocated}" >"${history}"
 }
 

@@ -153,6 +153,17 @@ test_moved_repo() {
   repo="${HOME}/src/app"
 }
 
+test_history_kept() {
+  build_fixture
+  local history="${repo}/.trash/history.json"
+  echo '{"version":1,"files":null}' >"${history}"
+  offered >/dev/null
+  check "全部消した後の history.json (files が null) を壊さない" '{"version":1,"files":null}' "$(jq -c . "${history}")"
+  echo 'broken' >"${history}"
+  offered >/dev/null
+  check "読めない history.json は上書きしない" "broken" "$(cat "${history}")"
+}
+
 test_delete_risky() {
   build_fixture
   check "⚠️ は y 以外で消さず終了コード 1" "1:big.bin gone md new.txt old.txt xnew.txt xold.txt" "$(
@@ -196,6 +207,7 @@ main() {
   test_nothing_picked
   test_apply
   test_moved_repo
+  test_history_kept
   test_delete_risky
   test_unknown_option
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
