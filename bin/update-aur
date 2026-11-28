@@ -5,6 +5,7 @@ cache_dir=${UPDATE_AUR_CACHE:-$HOME/.cache/yay}
 # 前回適用したときのメンテナを、yay のビルドキャッシュ (pkgbase ごとの git リポジトリ) の config に持つ。
 # キャッシュが消えれば差分の比較元も消えるので、記録も一緒に消えてよい。
 readonly maintainer_key=update-aur.maintainer
+readonly min_age_days=${UPDATE_AUR_MIN_AGE_DAYS:-3}
 dummy="echo"
 mode=update
 targets=()
@@ -14,8 +15,9 @@ usage() {
 
 Update AUR packages without reviewing the PKGBUILD diff,
 only when the maintainer is the same as at the last apply
-and the diff is a plain version bump.
-Others are listed for manual review.
+and the diff is a plain version bump,
+and $min_age_days days have passed since the last update on AUR (UPDATE_AUR_MIN_AGE_DAYS).
+Others are listed for manual review, or as waiting.
 
 Usage:
   $command_name [option]
@@ -24,7 +26,7 @@ Options
   -h|--help : Show this usage
   -e : Execute update. (default: dry-run)
   --report : Print hints and diffs of the packages left for manual review. Never installs.
-  --apply <pkg>... : Install reviewed packages and record their current maintainers.
+  --apply <pkg>... : Install the named packages regardless of the waiting days, and record their current maintainers.
 
 EOF
 }
@@ -60,7 +62,7 @@ is_version_bump_line() {
   local patterns=(
     "^(pkgver|pkgrel|_[A-Za-z0-9_]*ver)=${re_val}\$"
     '^_commit=[0-9a-f]{7,40}$'
-    "^[[:space:]]*([a-z0-9]+sums(_[a-z0-9_]+)?=\\()?${re_sum}\\)?\$"
+    "^[[:space:]]*([a-z0-9]+sums(_[a-z0-9_]+)?=\\()?${re_sum}([[:space:]]+${re_sum})*\\)?\$"
     "^[[:space:]]+(pkgver|pkgrel) = ${re_val}\$"
     '^[[:space:]]+[a-z0-9]+sums(_[a-z0-9_]+)? = [0-9a-f]+$'
     "^[[:space:]]+noextract = ${re_val}\$"
@@ -83,12 +85,12 @@ hint_line() {
   esac
 }
 
-# .SRCINFO の source 行の集合が、数字とコミットハッシュを無視すれば前回と同じか。
-# 同じなら取得元はバージョン番号しか変わっていない (ホストもパスも同じ)。
-sources_only_version_changed() {
-  local diff=$1
+# .SRCINFO の、キーが $2 で始まる行の集合が、数字とコミットハッシュを無視すれば前回と同じか。
+# 同じならバージョン番号しか変わっていない (source ならホストもパスも、provides なら名前も同じ)。
+srcinfo_only_version_changed() {
+  local diff=$1 key=$2
   local norm='s/^[-+]//; s/[0-9a-f]{7,40}/H/g; s/[0-9]+/N/g'
-  [[ "$(grep -E '^-[[:space:]]+source' <<<"$diff" | sed -E "$norm" | sort)" == "$(grep -E '^\+[[:space:]]+source' <<<"$diff" | sed -E "$norm" | sort)" ]]
+  [[ "$(grep -E "^-[[:space:]]+$key" <<<"$diff" | sed -E "$norm" | sort)" == "$(grep -E "^\+[[:space:]]+$key" <<<"$diff" | sed -E "$norm" | sort)" ]]
 }
 
 # HEAD (前回ビルドした版) から origin/master への変更のうち、バージョン更新でないものを 1 行ずつ出す。
@@ -99,13 +101,15 @@ diff_findings() {
   local other
   other=$(git -C "$dir" diff --name-only HEAD origin/master | grep -v -x -E 'PKGBUILD|\.SRCINFO' || true)
   [[ -n $other ]] && echo "other files changed: $(paste -sd' ' <<<"$other")"
-  local diff skip_source=0 line
+  local diff skip='^$' key line
   diff=$(git -C "$dir" diff -U0 HEAD origin/master -- PKGBUILD .SRCINFO | grep -E '^[-+]' | grep -v -E '^(\+\+\+|---) ' || true)
-  sources_only_version_changed "$diff" && skip_source=1
+  for key in source provides; do
+    srcinfo_only_version_changed "$diff" "$key" && skip+="|^[-+][[:space:]]+$key"
+  done
   while IFS= read -r line; do
     [[ -z $line ]] && continue
     is_version_bump_line "${line:1}" && continue
-    [[ $skip_source -eq 1 && $line =~ ^[-+][[:space:]]+source ]] && continue
+    [[ $line =~ $skip ]] && continue
     echo "$(hint_line "$line"): $line"
   done <<<"$diff"
 }
@@ -128,10 +132,17 @@ fetch_info() {
   local q
   q=$(printf 'arg[]=%s&' "$@")
   curl -fsS "https://aur.archlinux.org/rpc/v5/info?${q%&}" |
-    jq -r '.results[] | [.Name, .PackageBase, (.Maintainer // "-"), .NumVotes] | @tsv'
+    jq -r '.results[] | [.Name, .PackageBase, (.Maintainer // "-"), .NumVotes, .LastModified] | @tsv'
+}
+
+# AUR 側の最終更新 (epoch 秒) からの経過日数。端数は切り捨てる。
+age_days() {
+  local now=$1 last_modified=$2
+  echo $(((now - last_modified) / 86400))
 }
 
 recorded_maintainer() {
+  [[ ! -d $cache_dir/$1/.git ]] && return 0
   git -C "$cache_dir/$1" config --get "$maintainer_key" || true
 }
 
@@ -197,8 +208,8 @@ apply() {
   info=$(fetch_info "$@")
   $dummy yay -S --noconfirm --answerdiff None --answerclean None "$@" || return
   [[ -n $dummy ]] && return
-  local name base maintainer votes
-  while IFS=$'\t' read -r name base maintainer votes; do
+  local name base maintainer votes _
+  while IFS=$'\t' read -r name base maintainer votes _; do
     [[ $maintainer == "-" || ! -d $cache_dir/$base/.git ]] && continue
     git -C "$cache_dir/$base" config "$maintainer_key" "$maintainer"
   done <<<"$info"
@@ -211,17 +222,21 @@ main() {
     apply "${targets[@]}"
     return
   fi
+  ilog "=> Checking AUR updates.."
   local qua
   qua=$(yay -Qua || true)
   if [[ -z $qua ]]; then
     ilog "=> No AUR updates."
     return
   fi
-  local auto=() bases=() name base maintainer votes reason
+  local auto=() bases=() name base maintainer votes last_modified reason age now
+  now=$(date +%s)
   local -A names_of=() info_of=()
   # shellcheck disable=SC2046
-  while IFS=$'\t' read -r name base maintainer votes; do
+  while IFS=$'\t' read -r name base maintainer votes last_modified; do
     if reason=$(judge "$base" "$maintainer"); then
+      age=$(age_days "$now" "$last_modified")
+      [[ $age -lt $min_age_days ]] && echo "  wait: $name (updated ${age}d ago, auto after ${min_age_days}d)" && continue
       auto+=("$name")
       continue
     fi

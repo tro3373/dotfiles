@@ -7,6 +7,8 @@
 #     取得元 URL は、数字とコミットハッシュを除いて前回と同じとき (ホスト・パスが同じ) だけバージョン更新とみなす。
 #   * それ以外 (記録なし・メンテナ変更・orphan・install スクリプト追加・取得元ドメイン変更・
 #     depends 追加・他ファイル変更) は自動更新せず、手動確認に回し、update-aur --report を案内する。
+#   * 自動で更新できる差分でも、AUR 側の最終更新から UPDATE_AUR_MIN_AGE_DAYS 日 (既定 3) 経つまでは更新せず、wait: に出す。
+#     --apply で名指ししたパッケージは、経過日数に関係なく入れる。
 #   * --report は手動確認に回った件の判定材料と差分を出すだけで、yay -S しない。
 #   * --apply は yay -S が成功したときだけ、今のメンテナを記録する。
 
@@ -27,7 +29,7 @@ check() {
 contains() { grep -qF -- "$2" <<<"$1" && echo 1 || echo 0; }
 
 # yay: -Qua で FAKE_PKG の更新を 1 件出し、-S は引数を記録する。
-# curl: AUR RPC の応答として FAKE_PKG と FAKE_MAINTAINER を返す。
+# curl: AUR RPC の応答として FAKE_PKG と FAKE_MAINTAINER を返す。最終更新は FAKE_LAST_MODIFIED (既定は十分に古い)。
 write_fake_bins() {
   fakebin="${tmproot}/bin"
   mkdir -p "${fakebin}"
@@ -39,7 +41,7 @@ echo "$*" >>"$FAKE_YAY_LOG"
 FAKE
   cat >"${fakebin}/curl" <<'FAKE'
 #!/usr/bin/env bash
-printf '{"results":[{"Name":"%s","PackageBase":"%s","Maintainer":"%s"}]}\n' "$FAKE_PKG" "$FAKE_PKG" "$FAKE_MAINTAINER"
+printf '{"results":[{"Name":"%s","PackageBase":"%s","Maintainer":"%s","NumVotes":1,"LastModified":%s}]}\n' "$FAKE_PKG" "$FAKE_PKG" "$FAKE_MAINTAINER" "${FAKE_LAST_MODIFIED:-0}"
 FAKE
   chmod +x "${fakebin}/yay" "${fakebin}/curl"
 }
@@ -114,6 +116,76 @@ test_commit_bump_is_updated() {
   check "コミットハッシュの更新だけなら yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
 }
 
+test_provides_bump_is_updated() {
+  setup_repo "printf '\tprovides = chrome=2.0\n' >>.SRCINFO" "printf '\tprovides = chrome=1.0\n' >>.SRCINFO"
+  run google-chrome gromit
+  check "provides の版だけの更新なら手動確認に出さない" 0 "$(contains "${out}" "manual:")"
+  check "provides の版だけの更新なら yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
+}
+
+test_multiple_sums_on_one_line_is_updated() {
+  setup_repo "echo \"sha256sums_aarch64=('bbbb' 'dddd')\" >>PKGBUILD" "echo \"sha256sums_aarch64=('aaaa' 'cccc')\" >>PKGBUILD"
+  run google-chrome gromit
+  check "1 行に並んだチェックサムの更新だけなら手動確認に出さない" 0 "$(contains "${out}" "manual:")"
+  check "1 行に並んだチェックサムの更新だけなら yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
+}
+
+test_announces_itself() {
+  setup_repo ":"
+  run google-chrome gromit
+  check "AUR の確認を始めたことを出す" 1 "$(contains "${out}" "Checking AUR updates")"
+}
+
+test_no_build_cache() {
+  setup_repo ":"
+  rm -rf "${tmproot}/cache"
+  run google-chrome gromit
+  check "ビルドキャッシュなし: 手動確認に出す" 1 "$(contains "${out}" "manual: google-chrome (no build cache")"
+  check "ビルドキャッシュなし: git のエラーを出さない" 0 "$(contains "${out}" "fatal:")"
+}
+
+seconds_ago() { echo $(($(date +%s) - $1)); }
+
+test_recent_update_waits() {
+  setup_repo ":"
+  FAKE_LAST_MODIFIED=$(seconds_ago $((3 * 86400 - 60))) run google-chrome gromit
+  check "最終更新から 3 日未満: yay -S しない" "" "${yay_log}"
+  check "最終更新から 3 日未満: wait に出す" 1 "$(contains "${out}" "wait: google-chrome (updated 2d ago")"
+  check "最終更新から 3 日未満: 手動確認に出さない" 0 "$(contains "${out}" "manual:")"
+}
+
+test_aged_update_is_updated() {
+  setup_repo ":"
+  FAKE_LAST_MODIFIED=$(seconds_ago $((3 * 86400))) run google-chrome gromit
+  check "最終更新からちょうど 3 日: yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
+}
+
+test_min_age_is_configurable() {
+  setup_repo ":"
+  FAKE_LAST_MODIFIED=$(seconds_ago 0) UPDATE_AUR_MIN_AGE_DAYS=0 run google-chrome gromit
+  check "待機 0 日の設定: 更新直後でも yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
+}
+
+test_recent_manual_stays_manual() {
+  setup_repo "echo 'install=evil.install' >>PKGBUILD"
+  FAKE_LAST_MODIFIED=$(seconds_ago 0) run google-chrome gromit
+  check "更新直後でも手動確認の件は manual に出す" 1 "$(contains "${out}" "manual: google-chrome")"
+  check "更新直後でも手動確認の件は wait に出さない" 0 "$(contains "${out}" "wait:")"
+}
+
+test_report_lists_waiting() {
+  setup_repo ":"
+  FAKE_LAST_MODIFIED=$(seconds_ago 0) run google-chrome gromit --report
+  check "--report: 待ち中の件を wait に出す" 1 "$(contains "${out}" "wait: google-chrome")"
+  check "--report: 待ち中の件を auto に出さない" 0 "$(contains "${out}" "auto (")"
+}
+
+test_apply_ignores_min_age() {
+  setup_repo ":"
+  FAKE_LAST_MODIFIED=$(seconds_ago 0) run google-chrome gromit --apply google-chrome
+  check "--apply: 更新直後でも yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
+}
+
 test_rejected() {
   local desc=$1 extra=$2 pkg=${3:-google-chrome} maintainer=${4:-gromit} base_extra=${5:-:} recorded=${6-gromit}
   setup_repo "${extra}" "${base_extra}"
@@ -157,6 +229,16 @@ main() {
 
   test_version_bump_is_updated
   test_commit_bump_is_updated
+  test_provides_bump_is_updated
+  test_multiple_sums_on_one_line_is_updated
+  test_announces_itself
+  test_no_build_cache
+  test_recent_update_waits
+  test_aged_update_is_updated
+  test_min_age_is_configurable
+  test_recent_manual_stays_manual
+  test_report_lists_waiting
+  test_apply_ignores_min_age
   test_rejected "メンテナの記録なし" ":" google-chrome gromit "" ""
   test_rejected "メンテナ変更" ":" google-chrome attacker
   test_rejected "orphan" ":" google-chrome - ":" -
@@ -165,6 +247,7 @@ main() {
   test_rejected "取得元ドメイン変更" "srcinfo 2.0 bbbb evil.example.com >.SRCINFO"
   test_rejected "同じホストで取得元パス変更" "srcinfo 2.0 bbbb dl.google.com/evil >.SRCINFO"
   test_rejected "depends 追加" "printf '\tdepends = evil-bin\n' >>.SRCINFO"
+  test_rejected "provides の名前変更" "printf '\tprovides = evil=2.0\n' >>.SRCINFO" google-chrome gromit "printf '\tprovides = chrome=1.0\n' >>.SRCINFO"
   test_rejected "他ファイル変更" "echo x >evil.sh"
   test_rejected "_commit をハッシュ以外へ変更" "echo '_commit=\$(curl x)' >>PKGBUILD" google-chrome gromit "echo _commit=1111111abc >>PKGBUILD"
   test_report
