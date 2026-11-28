@@ -114,6 +114,34 @@ test_commit_bump_is_updated() {
   check "コミットハッシュの更新だけなら yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
 }
 
+test_provides_bump_is_updated() {
+  setup_repo "printf '\tprovides = chrome=2.0\n' >>.SRCINFO" "printf '\tprovides = chrome=1.0\n' >>.SRCINFO"
+  run google-chrome gromit
+  check "provides の版だけの更新なら手動確認に出さない" 0 "$(contains "${out}" "manual:")"
+  check "provides の版だけの更新なら yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
+}
+
+test_multiple_sums_on_one_line_is_updated() {
+  setup_repo "echo \"sha256sums_aarch64=('bbbb' 'dddd')\" >>PKGBUILD" "echo \"sha256sums_aarch64=('aaaa' 'cccc')\" >>PKGBUILD"
+  run google-chrome gromit
+  check "1 行に並んだチェックサムの更新だけなら手動確認に出さない" 0 "$(contains "${out}" "manual:")"
+  check "1 行に並んだチェックサムの更新だけなら yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
+}
+
+test_announces_itself() {
+  setup_repo ":"
+  run google-chrome gromit
+  check "AUR の確認を始めたことを出す" 1 "$(contains "${out}" "Checking AUR updates")"
+}
+
+test_no_build_cache() {
+  setup_repo ":"
+  rm -rf "${tmproot}/cache"
+  run google-chrome gromit
+  check "ビルドキャッシュなし: 手動確認に出す" 1 "$(contains "${out}" "manual: google-chrome (no build cache")"
+  check "ビルドキャッシュなし: git のエラーを出さない" 0 "$(contains "${out}" "fatal:")"
+}
+
 test_rejected() {
   local desc=$1 extra=$2 pkg=${3:-google-chrome} maintainer=${4:-gromit} base_extra=${5:-:} recorded=${6-gromit}
   setup_repo "${extra}" "${base_extra}"
@@ -157,6 +185,10 @@ main() {
 
   test_version_bump_is_updated
   test_commit_bump_is_updated
+  test_provides_bump_is_updated
+  test_multiple_sums_on_one_line_is_updated
+  test_announces_itself
+  test_no_build_cache
   test_rejected "メンテナの記録なし" ":" google-chrome gromit "" ""
   test_rejected "メンテナ変更" ":" google-chrome attacker
   test_rejected "orphan" ":" google-chrome - ":" -
@@ -165,6 +197,7 @@ main() {
   test_rejected "取得元ドメイン変更" "srcinfo 2.0 bbbb evil.example.com >.SRCINFO"
   test_rejected "同じホストで取得元パス変更" "srcinfo 2.0 bbbb dl.google.com/evil >.SRCINFO"
   test_rejected "depends 追加" "printf '\tdepends = evil-bin\n' >>.SRCINFO"
+  test_rejected "provides の名前変更" "printf '\tprovides = evil=2.0\n' >>.SRCINFO" google-chrome gromit "printf '\tprovides = chrome=1.0\n' >>.SRCINFO"
   test_rejected "他ファイル変更" "echo x >evil.sh"
   test_rejected "_commit をハッシュ以外へ変更" "echo '_commit=\$(curl x)' >>PKGBUILD" google-chrome gromit "echo _commit=1111111abc >>PKGBUILD"
   test_report

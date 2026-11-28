@@ -60,7 +60,7 @@ is_version_bump_line() {
   local patterns=(
     "^(pkgver|pkgrel|_[A-Za-z0-9_]*ver)=${re_val}\$"
     '^_commit=[0-9a-f]{7,40}$'
-    "^[[:space:]]*([a-z0-9]+sums(_[a-z0-9_]+)?=\\()?${re_sum}\\)?\$"
+    "^[[:space:]]*([a-z0-9]+sums(_[a-z0-9_]+)?=\\()?${re_sum}([[:space:]]+${re_sum})*\\)?\$"
     "^[[:space:]]+(pkgver|pkgrel) = ${re_val}\$"
     '^[[:space:]]+[a-z0-9]+sums(_[a-z0-9_]+)? = [0-9a-f]+$'
     "^[[:space:]]+noextract = ${re_val}\$"
@@ -83,12 +83,12 @@ hint_line() {
   esac
 }
 
-# .SRCINFO の source 行の集合が、数字とコミットハッシュを無視すれば前回と同じか。
-# 同じなら取得元はバージョン番号しか変わっていない (ホストもパスも同じ)。
-sources_only_version_changed() {
-  local diff=$1
+# .SRCINFO の、キーが $2 で始まる行の集合が、数字とコミットハッシュを無視すれば前回と同じか。
+# 同じならバージョン番号しか変わっていない (source ならホストもパスも、provides なら名前も同じ)。
+srcinfo_only_version_changed() {
+  local diff=$1 key=$2
   local norm='s/^[-+]//; s/[0-9a-f]{7,40}/H/g; s/[0-9]+/N/g'
-  [[ "$(grep -E '^-[[:space:]]+source' <<<"$diff" | sed -E "$norm" | sort)" == "$(grep -E '^\+[[:space:]]+source' <<<"$diff" | sed -E "$norm" | sort)" ]]
+  [[ "$(grep -E "^-[[:space:]]+$key" <<<"$diff" | sed -E "$norm" | sort)" == "$(grep -E "^\+[[:space:]]+$key" <<<"$diff" | sed -E "$norm" | sort)" ]]
 }
 
 # HEAD (前回ビルドした版) から origin/master への変更のうち、バージョン更新でないものを 1 行ずつ出す。
@@ -99,13 +99,15 @@ diff_findings() {
   local other
   other=$(git -C "$dir" diff --name-only HEAD origin/master | grep -v -x -E 'PKGBUILD|\.SRCINFO' || true)
   [[ -n $other ]] && echo "other files changed: $(paste -sd' ' <<<"$other")"
-  local diff skip_source=0 line
+  local diff skip='^$' key line
   diff=$(git -C "$dir" diff -U0 HEAD origin/master -- PKGBUILD .SRCINFO | grep -E '^[-+]' | grep -v -E '^(\+\+\+|---) ' || true)
-  sources_only_version_changed "$diff" && skip_source=1
+  for key in source provides; do
+    srcinfo_only_version_changed "$diff" "$key" && skip+="|^[-+][[:space:]]+$key"
+  done
   while IFS= read -r line; do
     [[ -z $line ]] && continue
     is_version_bump_line "${line:1}" && continue
-    [[ $skip_source -eq 1 && $line =~ ^[-+][[:space:]]+source ]] && continue
+    [[ $line =~ $skip ]] && continue
     echo "$(hint_line "$line"): $line"
   done <<<"$diff"
 }
@@ -132,6 +134,7 @@ fetch_info() {
 }
 
 recorded_maintainer() {
+  [[ ! -d $cache_dir/$1/.git ]] && return 0
   git -C "$cache_dir/$1" config --get "$maintainer_key" || true
 }
 
@@ -211,6 +214,7 @@ main() {
     apply "${targets[@]}"
     return
   fi
+  ilog "=> Checking AUR updates.."
   local qua
   qua=$(yay -Qua || true)
   if [[ -z $qua ]]; then
