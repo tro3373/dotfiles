@@ -26,7 +26,6 @@ setup() {
   nvim_log="${tmproot}/nvim.log"
   mkdir -p "${fakebin}" "${fakehome}/.mo/prompt" "${tmproot}/tmp"
   printf 'PROMPT\n' >"${fakehome}/.mo/prompt/p.md"
-  # fzf の fake: --query を名前に含む候補の先頭を選ぶ。無ければ --exit-0 と同じく 1 で終わる
   cat >"${fakebin}/fzf" <<'EOS'
 #!/usr/bin/env bash
 q=
