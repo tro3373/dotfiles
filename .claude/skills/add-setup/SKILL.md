@@ -101,7 +101,7 @@ install_common() {
 | `has {cmd}` | `command -v`。べき等判定に使う |
 | `is_dry` `is_arch` `is_mac` `is_wsl` `is_ubuntu` `is_redhat` `is_win` `is_arm` | 環境判定 |
 | `def_install {pkg}` / `install_via_os_default` | OS標準の pkg manager で入れる（pacman/yay / brew / apt…） |
-| `add_dependency_args {app}` | 先に別 app を入れさせてから戻る（例: `apps/bun` → asdf） |
+| `add_dependency_args {app}` | 先に別 app を入れさせてから戻る（例: `apps/sops` => go, age） |
 | `go_install pkg@ver` / `npm_install` | 言語別インストール |
 | `github` `github_user_local` `dl` `dl_untar` `dl_unzip` `dl_gh_release` | ダウンロード / GitHub リリース取得 |
 | `make_link_dot2home` `make_lnk_with_bkup` `make_link_to_bin` | symlink 作成（バックアップ付き） |
@@ -126,7 +126,7 @@ config 内で `$app_dir`（= `apps/{name}`）を参照するときは shellcheck
 
 - `apps/ghq/config` … `go_install` 1行 + gitconfig 追記
 - `apps/wezterm/config` … arch=`def_install` / mac=`brew --cask` / `make_lnk_with_bkup` で `~/.config/wezterm` に配置。config を `~/.config` へ symlink する app の手本
-- `apps/bun/config` … `add_dependency_args asdf` で依存を解決してから asdf でインストール
+- `apps/sops/config` … `has go` / `has age` が無ければ `add_dependency_args` で依存を解決してから `go_install`
 - `apps/debtap/config` … arch 専用（他OSは `not_supported`）
 - `apps/nix/config` … `has` でべき等化 + `exe 'curl … | sh …'`
 

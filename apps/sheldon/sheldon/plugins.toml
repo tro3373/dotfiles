@@ -86,10 +86,6 @@ apply = ["fpath"]
 # use = ["shell/key-bindings.zsh", "shell/completion.zsh"]
 # apply = ["defer"]
 
-[plugins.asdf-completion]
-local = "~/.asdf/completions"
-apply = ["fpath"]
-
 [plugins.nix-completion]
 local = "~/.nix-profile/share/zsh/site-functions"
 apply = ["fpath"]
@@ -112,7 +108,6 @@ inline = 'command -v brew &>/dev/null && fpath=( "$(brew --prefix)/share/zsh/sit
 # fpath=(~/.zsh/Completion(N-/) $fpath)
 # fpath=(~/.zsh/functions/*(N-/) $fpath)
 # fpath=(~/.zsh/plugins/zsh-completions(N-/) $fpath)
-# fpath=(~/.asdf/completions(N-/) $fpath)
 #fpath=(/usr/local/share/zsh/site-functions(N-/) $fpath)
 # autoload -U run-help
 # #autoload -Uz add-zsh-hook

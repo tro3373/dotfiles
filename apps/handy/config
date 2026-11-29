@@ -14,8 +14,8 @@ _install_from_release_build() {
 }
 
 _build_arch() {
-  if ! has asdf; then
-    add_dependency_args asdf
+  if ! has bun; then
+    add_dependency_args home-manager
     return
   fi
 
