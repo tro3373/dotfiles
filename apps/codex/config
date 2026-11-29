@@ -3,4 +3,3 @@
 install_common() {
   npm_install @openai/codex
 }
-
