@@ -101,7 +101,7 @@ install_common() {
 | `has {cmd}` | `command -v`。べき等判定に使う |
 | `is_dry` `is_arch` `is_mac` `is_wsl` `is_ubuntu` `is_redhat` `is_win` `is_arm` | 環境判定 |
 | `def_install {pkg}` / `install_via_os_default` | OS標準の pkg manager で入れる（pacman/yay / brew / apt…） |
-| `add_dependency_args {app}` | 先に別 app を入れさせてから戻る（例: `apps/sops` → go, age） |
+| `add_dependency_args {app}` | 先に別 app を入れさせてから戻る（例: `apps/sops` => go, age） |
 | `go_install pkg@ver` / `npm_install` | 言語別インストール |
 | `github` `github_user_local` `dl` `dl_untar` `dl_unzip` `dl_gh_release` | ダウンロード / GitHub リリース取得 |
 | `make_link_dot2home` `make_lnk_with_bkup` `make_link_to_bin` | symlink 作成（バックアップ付き） |
