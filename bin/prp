@@ -5,7 +5,11 @@ pre_message=
 edit=1
 
 fire() {
-  find "$HOME"/.mo/prompt/ -type f -name '*.md'
+  local prompt_dirs_by_priority=("$HOME"/.claude/skills/commit "$HOME"/.mo/prompt) dir
+  for dir in "${prompt_dirs_by_priority[@]}"; do
+    [[ ! -d $dir ]] && continue
+    find "$dir"/ -type f -name '*.md' ! -name SKILL.md
+  done | awk -F/ '!seen[$NF]++'
 }
 
 usage() {
