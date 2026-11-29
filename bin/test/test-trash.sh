@@ -31,6 +31,18 @@ test_inside_repo() {
     "$(grep -E '^ +(strategy|gomi_dir):' "${repo}/.trash/.gomi.conf")"
 }
 
+test_inside_linked_worktree() {
+  local linked="${HOME}/src/app-linked"
+  git -C "${repo}" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
+  git -C "${repo}" worktree add -q "${linked}" -b linked
+  mkdir -p "${linked}/sub"
+  echo c >"${linked}/sub/c.txt"
+  (cd "${linked}/sub" && "${bin}" c.txt)
+  check "linked worktree の中: main worktree の .trash に移し、linked worktree に .trash は作らない" \
+    "0:0:1" \
+    "$([[ -e ${linked}/sub/c.txt ]] && echo 1 || echo 0):$([[ -e ${linked}/.trash ]] && echo 1 || echo 0):$(trashed_under "${repo}/.trash" 'c.txt.*')"
+}
+
 test_restore_option() {
   check "引数はそのまま gomi に渡す" "config" "$(
     cd "${repo}" && "${bin}" --version >/dev/null && echo config
@@ -70,6 +82,7 @@ main() {
   export XDG_DATA_HOME="${HOME}/.local/share" XDG_CONFIG_HOME="${HOME}/.config" XDG_CACHE_HOME="${HOME}/.cache"
   repo="${HOME}/src/app"
   test_inside_repo
+  test_inside_linked_worktree
   test_restore_option
   test_outside_repo
   test_no_gomi

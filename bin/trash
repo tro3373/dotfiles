@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gomi で捨てる。git repo の中では、その repo の root の .trash に捨てる。
+# gomi で捨てる。git repo の中では、その repo の main worktree の root の .trash に捨てる。
 # usage: trash [gomi の引数...]
 
 write_repo_config() {
@@ -22,10 +22,12 @@ main() {
     echo "==> Error: gomi が無い。先に gomi を入れる" >&2
     return 1
   fi
-  local git_root
-  if ! git_root=$(git rev-parse --show-toplevel 2>/dev/null); then
+  if ! git rev-parse --show-toplevel >/dev/null 2>&1; then
     exec gomi "$@"
   fi
+  # linked worktree の .trash は、git worktree remove が中身ごと消す
+  local git_root
+  git_root=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
   local trash_dir="${git_root}/.trash"
   local repo_config="${trash_dir}/.gomi.conf"
   write_repo_config
