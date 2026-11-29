@@ -14,7 +14,9 @@ usage: trash_clean [-a] [--apply]
   --apply  fzf を開かず、🟢 を全部消す
 fzf の中: a で 🟢 だけと全件を切り替え、/ で絞り込み (Esc でやめる)、Tab で複数選択、Enter で消す。
   🟢  捨ててから ${keep_days} 日を過ぎた物。置き場 (repo の .trash か、repo の外の trash) ごとに 1 行
-  ⚠️  ${keep_days} 日以内に捨てた ${large_mib}M 以上の物と、repo の .trash にある gomi の管理外の物。選ぶと消す前に y/N を聞く
+  ⚠️  その場では消さない物。消すのは gomi だけで、gomi は ${keep_days} 日を過ぎた物しか消さない
+      📦 ${keep_days} 日以内に捨てた ${large_mib}M 以上の物。選んでも消さない
+      ❓ repo の .trash にある gomi の管理外の物。選ぶと gomi で同じ .trash に捨て直す
 EOF
 }
 
@@ -45,6 +47,23 @@ list_configs() {
     -o -path "${XDG_DATA_HOME:-${HOME}/.local/share}/Trash" -o -path "${HOME}/.gomi" \) -prune \
     -o -type d -name .trash -prune -exec grep -qs 'strategy: legacy' '{}/.gomi.conf' \; \
     -printf '%p/.gomi.conf\n' 2>/dev/null || true
+}
+
+# gomi は、config の gomi_dir と history の path が今の置き場を指す物だけを消す。
+# repo を動かすか、他の repo の history を持ち込むと、どちらも前の置き場を指したまま残る
+relocate() {
+  local config="$1" dir history
+  dir=$(dirname "${config}")
+  history="${dir}/history.json"
+  local relocated_config
+  relocated_config=$(gomi_dir="${dir}" awk '
+    match($0, /gomi_dir:.*/) { print substr($0, 1, RSTART - 1) "gomi_dir: " ENVIRON["gomi_dir"]; next }
+    { print }' "${config}") || return
+  printf '%s\n' "${relocated_config}" >"${config}"
+  [[ ! -e ${history} ]] && return 0
+  local relocated
+  relocated=$(jq --arg dir "${dir}" '.files[]?.to |= sub("^.*/\\.trash/"; $dir + "/")' "${history}") || return
+  printf '%s\n' "${relocated}" >"${history}"
 }
 
 location_label() {
@@ -108,6 +127,9 @@ stray_rows() {
 config_rows() {
   local config="$1" label
   label=$(location_label)
+  if [[ ${config} != "${home_config}" ]]; then
+    relocate "${config}"
+  fi
   gomi_rows
   stray_rows
 }
@@ -154,33 +176,22 @@ prune_olds() {
   done
 }
 
-delete_item() {
-  local path="$1" parent name
-  parent=$(dirname "${path}")
-  name=$(basename "${path}")
-  if [[ ${parent} == */Trash/files ]]; then
-    rm -rf -- "${path}" "${parent%/files}/info/${name}.trashinfo"
-    return
-  fi
-  # gomi の legacy は、捨てた物を <UUID>/<名前>.<UUID> に置く
-  if [[ ${name} != *".$(basename "${parent}")" ]]; then
-    echo "==> Error: gomi の置き方と違うので消さない: ${path}" >&2
-    return 1
-  fi
-  rm -rf -- "${parent}"
+keep_items() {
+  echo "==> 消さない (捨ててから ${keep_days} 日で 🟢 になる):"
+  printf '%s\n' "$@"
 }
 
-delete_items() {
+retrash_strays() {
   local path
   for path in "$@"; do
-    delete_item "${path}"
+    gomi --config "$(dirname "${path}")/.gomi.conf" "${path}"
   done
 }
 
 delete_selected() {
   fzf_pick_delete_kind "${selected}" old prune_olds
-  fzf_pick_delete_kind "${selected}" item delete_items
-  fzf_pick_delete_kind "${selected}" stray rm -rf --
+  fzf_pick_delete_kind "${selected}" item keep_items
+  fzf_pick_delete_kind "${selected}" stray retrash_strays
 }
 
 apply_safe() {
@@ -207,7 +218,6 @@ main() {
   local preview="case {2} in old) gomi --config {3} --prune=${keep_days}d --dry-run=text ;; *) ls -la {3} ;; esac"
   selected=$(fzf_pick_select "${view}" 4 3 "${preview}" <<<"${rows}")
   [[ -z ${selected} ]] && return
-  fzf_pick_confirm_risky "${selected}" 4
   delete_selected
 }
 main "$@"

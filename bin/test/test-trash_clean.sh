@@ -138,17 +138,44 @@ test_apply() {
   )"
 }
 
-test_delete_risky() {
+test_moved_repo() {
   build_fixture
-  check "⚠️ は y 以外で消さず終了コード 1" "1:big.bin gone md new.txt old.txt xnew.txt xold.txt" "$(
-    FZF_PICK="$(pick risky item)|$(pick risky stray)" clean -a <<<n >/dev/null
-    echo "$?:$(remaining)"
-  )"
-  FZF_PICK="$(pick risky item)|$(pick risky stray)" clean -a <<<y >/dev/null
-  check "⚠️ は y で、選んだ物だけを消す" "gone new.txt old.txt xnew.txt xold.txt" "$(remaining)"
-  check "消した物は候補から消える" \
+  local moved="${HOME}/src/moved"
+  mv "${repo}" "${moved}"
+  repo="${moved}"
+  check "repo を動かした後も、動かす前に捨てた古い物を数えて消す" \
+    "0:safe old ~/src/moved/.trash/.gomi.conf:big.bin gone md new.txt xnew.txt xold.txt" "$(
+      local listed status=0
+      listed=$(offered | grep moved)
+      FZF_PICK="$(pick safe old).*moved" clean >/dev/null || status=$?
+      echo "${status}:${listed}:$(remaining)"
+    )"
+  repo="${HOME}/src/app"
+}
+
+test_history_kept() {
+  build_fixture
+  local history="${repo}/.trash/history.json"
+  echo '{"version":1,"files":null}' >"${history}"
+  offered >/dev/null
+  check "全部消した後の history.json (files が null) を壊さない" '{"version":1,"files":null}' "$(jq -c . "${history}")"
+  echo 'broken' >"${history}"
+  offered >/dev/null
+  check "読めない history.json は上書きしない" "broken" "$(cat "${history}")"
+}
+
+test_pick_risky() {
+  build_fixture
+  check "⚠️ は選んでも消さない。gomi の管理外の物は、gomi で同じ .trash に捨て直す" \
+    "0:big.bin gone md new.txt old.txt xnew.txt xold.txt:md" "$(
+      local status=0
+      FZF_PICK="$(pick risky item)|$(pick risky stray)" clean -a </dev/null >/dev/null || status=$?
+      echo "${status}:$(remaining):$(jq -r '.files[] | select(.name == "md") | .name' "${repo}/.trash/history.json")"
+    )"
+  check "捨て直した物は gomi の管理外の候補から消える" \
     "safe old ~/.config/gomi/config.yaml
-safe old ~/src/app/.trash/.gomi.conf" "$(offered -a | sort)"
+safe old ~/src/app/.trash/.gomi.conf
+risky item ~/src/app/.trash/DATE/UUID/big.bin.UUID" "$(offered -a | sort -s -k1,1r)"
 }
 
 test_unknown_option() {
@@ -180,7 +207,9 @@ main() {
   test_all_view
   test_nothing_picked
   test_apply
-  test_delete_risky
+  test_moved_repo
+  test_history_kept
+  test_pick_risky
   test_unknown_option
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
