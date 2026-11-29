@@ -10,7 +10,7 @@ install_common() {
 }
 
 setting_common() {
-  # register the /graphify skill (~/.claude/skills is a symlink to ~/.mo/claude/skills)
+  # register the /graphify skill (~/.claude/skills)
   local skill_dir="$HOME/.claude/skills/graphify"
   if [[ -e $skill_dir ]]; then
     log "==> Already registered: $skill_dir"

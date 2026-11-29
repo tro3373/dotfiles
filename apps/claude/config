@@ -19,10 +19,7 @@ suggest() {
 
 setting_common() {
   log "==> claude"
-  log "===> /init"
-  for item in CLAUDE.md settings.json commands agents skills rules; do
-    make_lnk_with_bkup "$HOME/.mo/claude/$item" "$HOME/.claude/$item"
-  done
+  log "===> ~/.claude の link は make -C ~/.agent-config link で張る"
   show_usage
 }
 
