@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 
 # shellcheck disable=SC2154
-is_installed() { has pip && pip list | grep "vim-vint" >&/dev/null; }
+is_installed() { has vint; }
 install_common() {
-  if ! has pip; then
-    log "pip not installed."
+  if ! has uv; then
+    add_dependency_args uv
     return
   fi
-  exe pip install vim-vint
+  # vim-vint は起動時に pkg_resources を import する。setuptools 84.2.1 は pkg_resources を持たず、81 未満なら動いた
+  exe "uv tool install vim-vint --with 'setuptools<81'"
 }

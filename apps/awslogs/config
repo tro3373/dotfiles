@@ -1,9 +1,9 @@
 #!/bin/bash
 
 install_common() {
-  if ! has pip; then
-    log "pip not installed."
+  if ! has uv; then
+    add_dependency_args uv
     return
   fi
-  exe pip install awslogs
+  exe uv tool install awslogs
 }
