@@ -26,8 +26,16 @@ setup() {
   nvim_log="${tmproot}/nvim.log"
   mkdir -p "${fakebin}" "${fakehome}/.mo/prompt" "${tmproot}/tmp"
   printf 'PROMPT\n' >"${fakehome}/.mo/prompt/p.md"
-  # fzf の fake: 候補の先頭を選ぶ
-  printf '#!/usr/bin/env bash\nhead -1\n' >"${fakebin}/fzf"
+  # fzf の fake: --query を名前に含む候補の先頭を選ぶ。無ければ --exit-0 と同じく 1 で終わる
+  cat >"${fakebin}/fzf" <<'EOS'
+#!/usr/bin/env bash
+q=
+while [[ $# -gt 0 ]]; do
+  [[ $1 == --query ]] && q=$2
+  shift
+done
+grep -F -- "/${q}" | head -1 | grep .
+EOS
   # nvim の fake: 渡されたパスと、その時点の中身を残す
   cat >"${fakebin}/nvim" <<EOS
 #!/usr/bin/env bash
@@ -72,6 +80,27 @@ test_edit_mode_removes_temp_file() {
   check 'edit: nvim の終了後に TMPDIR に何も残さない' '' "$(ls -A "${tmproot}/tmp")"
 }
 
+test_finds_prompt_in_commit_skill() {
+  local skill_dir="${fakehome}/.claude/skills/commit"
+  mkdir -p "${skill_dir}"
+  printf 'SKILL PROMPT\n' >"${skill_dir}/c.md"
+  check 'skill: commit skill の prompt を引く' $'SKILL PROMPT\nBODY' "$(printf 'BODY\n' | run_prp -ne c.md)"
+  printf 'SKILL\n' >"${skill_dir}/SKILL.md"
+  check 'skill: SKILL.md を候補に出さない' '' "$(run_prp -ne SKILL.md </dev/null)"
+
+  printf 'MO PROMPT\n' >"${fakehome}/.mo/prompt/c.md"
+  check 'skill: 同じ名前なら commit skill の側を引く' $'SKILL PROMPT\nBODY' "$(printf 'BODY\n' | run_prp -ne c.md)"
+  rm -f "${fakehome}/.mo/prompt/c.md"
+}
+
+test_works_without_mo_prompt_dir() {
+  local home="${tmproot}/home-nomo"
+  mkdir -p "${home}/.claude/skills/commit"
+  printf 'SKILL PROMPT\n' >"${home}/.claude/skills/commit/c.md"
+  check 'nomo: ~/.mo/prompt が無くても commit skill の prompt を引く' $'SKILL PROMPT\nBODY' \
+    "$(printf 'BODY\n' | HOME="${home}" PATH="${fakebin}:${PATH}" TMPDIR="${tmproot}/tmp" "${prp_bin}" -ne c.md)"
+}
+
 main() {
   set -uo pipefail
   setup
@@ -80,6 +109,8 @@ main() {
 
   test_parallel_calls_do_not_mix_bodies
   test_edit_mode_removes_temp_file
+  test_finds_prompt_in_commit_skill
+  test_works_without_mo_prompt_dir
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
