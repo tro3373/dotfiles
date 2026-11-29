@@ -2,6 +2,7 @@
 
 install_common() {
   if has home-manager; then
+    exe "home-manager switch --impure -b bak --flake ${DOT_PATH}/apps/home-manager#default"
     return
   fi
   if ! has nix; then
