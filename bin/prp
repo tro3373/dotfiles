@@ -4,8 +4,14 @@ command_name=$(basename "$0") && readonly command_name
 pre_message=
 edit=1
 
+readonly prompt_dirs_by_priority=("$HOME"/.claude/skills/commit "$HOME"/.mo/prompt)
+
 fire() {
-  find "$HOME"/.mo/prompt/ -type f -name '*.md'
+  local dir
+  for dir in "${prompt_dirs_by_priority[@]}"; do
+    [[ ! -d $dir ]] && continue
+    find "$dir"/ -type f -name '*.md' ! -name SKILL.md
+  done | awk -F/ '!seen[$NF]++'
 }
 
 usage() {
