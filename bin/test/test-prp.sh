@@ -33,7 +33,10 @@ while [[ $# -gt 0 ]]; do
   [[ $1 == --query ]] && q=$2
   shift
 done
-grep -F -- "/${q}" | head -1 | grep .
+# fzf の --select-1 は一致が 1 件のときだけ選ぶ。2 件以上なら入力待ちになる
+mapfile -t hits < <(grep -F -- "/${q}")
+[[ ${#hits[@]} -ne 1 ]] && exit 1
+printf '%s\n' "${hits[0]}"
 EOS
   # nvim の fake: 渡されたパスと、その時点の中身を残す
   cat >"${fakebin}/nvim" <<EOS
