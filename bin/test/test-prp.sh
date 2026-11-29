@@ -93,11 +93,10 @@ test_finds_prompt_in_commit_skill() {
 }
 
 test_works_without_mo_prompt_dir() {
-  local home="${tmproot}/home-nomo"
-  mkdir -p "${home}/.claude/skills/commit"
-  printf 'SKILL PROMPT\n' >"${home}/.claude/skills/commit/c.md"
-  check 'nomo: ~/.mo/prompt が無くても commit skill の prompt を引く' $'SKILL PROMPT\nBODY' \
-    "$(printf 'BODY\n' | HOME="${home}" PATH="${fakebin}:${PATH}" TMPDIR="${tmproot}/tmp" "${prp_bin}" -ne c.md)"
+  local fakehome="${tmproot}/home-nomo"
+  mkdir -p "${fakehome}/.claude/skills/commit"
+  printf 'SKILL PROMPT\n' >"${fakehome}/.claude/skills/commit/c.md"
+  check 'nomo: ~/.mo/prompt が無くても commit skill の prompt を引く' $'SKILL PROMPT\nBODY' "$(printf 'BODY\n' | run_prp -ne c.md)"
 }
 
 main() {
