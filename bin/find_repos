@@ -15,6 +15,7 @@ sources() {
   {
     echo "$HOME/.dot"
     echo "$HOME/.mo"
+    echo "$HOME/.agent-config"
     find_entries
     ghq list --full-path
   } 2>/dev/null
