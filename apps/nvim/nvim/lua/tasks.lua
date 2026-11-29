@@ -1,9 +1,9 @@
 -- luacheck: ignore 112 113
--- :TasksAdd - index.md に書いたブロック (`- [ ]` の行と、その下の字下げした行) を tasks-add で tasks のタスクにする。
+-- :TasksAdd - index.md に書いたブロック (`- [ ]` の行と、その下の字下げした行) を tasks index add で tasks のタスクにする。
 --   範囲あり (:'<,'>TasksAdd): 保存してから、選んだ行範囲にかかるブロックを add する
---   範囲なし (:TasksAdd): tasks-add の fzf でブロックを選ぶ
--- tasks-add は新しいタブの端末で動かす。fzf と LLM の待ちとエラーを見せるため。
--- 終わったら index.md を読み直す (tasks-add が add したブロックを消し、tasks が一覧を作り直す)。
+--   範囲なし (:TasksAdd): 保存してから、カーソル行にかかるブロックを add する
+-- tasks index add は新しいタブの端末で動かす。名前を作る LLM の待ちとエラーを見せるため。
+-- 終わったら index.md を読み直す (tasks index add が add したブロックを消し、一覧を作り直す)。
 -- エラーは通知に加えて stdpath("log")/tasks.log に、cwd・buffer・index・範囲と一緒に追記する。
 
 local M = {}
@@ -43,7 +43,7 @@ local function reload(path)
   end)
 end
 
--- tasks-add はディスクの index.md を読むので、編集中の中身を先に書き出す。
+-- tasks index add はディスクの index.md を読むので、編集中の中身を先に書き出す。
 -- 書き出さないと、取り込んで消したブロックが buffer の保存で戻る
 local function save(path)
   each_buf_of(path, function(buf)
@@ -80,14 +80,14 @@ local function stale_summary(buf_lines, disk_lines)
   return ("buffer %d 行 / disk %d 行 / 最初に違う行 %d"):format(#buf_lines, #disk_lines, first)
 end
 
--- range = nil (fzf で選ぶ) | { line1, line2 } (今の buffer の行範囲。buffer は index.md)
+-- range = { line1, line2 } (今の buffer の行範囲。buffer は index.md)
 function M.add(range)
   local name = vim.api.nvim_buf_get_name(0)
   local ctx = {
     cwd = vim.fn.getcwd(),
     buffer = name,
     buffer_real = name ~= "" and real_path(name) or nil,
-    range = range and (range.line1 .. "," .. range.line2) or "(なし)",
+    range = range.line1 .. "," .. range.line2,
   }
   local index, err = where_index()
   if not index then
@@ -95,24 +95,21 @@ function M.add(range)
     return
   end
   ctx.index = index
-  -- tasks-add はディスク上の index.md の行番号で読むので、別のファイルの行を渡さない
-  if range and ctx.buffer_real ~= real_path(index) then
-    notify_error("index.md の行を選んで打つ: " .. index, ctx)
+  -- tasks index add はディスク上の index.md の行番号で読むので、別のファイルの行を渡さない
+  if ctx.buffer_real ~= real_path(index) then
+    notify_error("index.md の行で打つ: " .. index, ctx)
     return
   end
   save(index)
-  local argv = { "tasks-add" }
-  if range then
-    -- 他の tasks が一覧を作り直したのに読み直していない buffer の行番号は、ディスクでは別の行を指す
-    local buf_lines, disk_lines = vim.api.nvim_buf_get_lines(0, 0, -1, false), vim.fn.readfile(index)
-    if not vim.deep_equal(buf_lines, disk_lines) then
-      ctx.stale = stale_summary(buf_lines, disk_lines)
-      vim.cmd.checktime(vim.api.nvim_get_current_buf())
-      notify_error("index.md が外で書き換えられていた。読み直したので選び直す", ctx)
-      return
-    end
-    vim.list_extend(argv, { "--lines", ctx.range })
+  -- 他の tasks が一覧を作り直したのに読み直していない buffer の行番号は、ディスクでは別の行を指す
+  local buf_lines, disk_lines = vim.api.nvim_buf_get_lines(0, 0, -1, false), vim.fn.readfile(index)
+  if not vim.deep_equal(buf_lines, disk_lines) then
+    ctx.stale = stale_summary(buf_lines, disk_lines)
+    vim.cmd.checktime(vim.api.nvim_get_current_buf())
+    notify_error("index.md が外で書き換えられていた。読み直したので選び直す", ctx)
+    return
   end
+  local argv = { "tasks", "index", "add", "--lines", ctx.range }
   ctx.argv = table.concat(argv, " ")
   vim.cmd.tabnew()
   local term = vim.api.nvim_get_current_buf()
@@ -124,7 +121,7 @@ function M.add(range)
       -- 失敗したらエラーを読めるようにタブを残す
       if code ~= 0 then
         notify_error(
-          "tasks-add が終了コード " .. code .. " で終わった。端末のタブに出力が残る",
+          "tasks index add が終了コード " .. code .. " で終わった。端末のタブに出力が残る",
           ctx
         )
         return
@@ -137,8 +134,12 @@ function M.add(range)
   vim.cmd.startinsert()
 end
 
-vim.api.nvim_create_user_command("TasksAdd", function(o)
-  M.add(o.range ~= 0 and { line1 = o.line1, line2 = o.line2 } or nil)
-end, { range = true, desc = "index.md のブロックを tasks のタスクにする (範囲なしは fzf で選ぶ)" })
+vim.api.nvim_create_user_command(
+  "TasksAdd",
+  function(o)
+    M.add({ line1 = o.line1, line2 = o.line2 })
+  end,
+  { range = true, desc = "index.md のブロックを tasks のタスクにする (範囲なしはカーソル行)" }
+)
 
 return M

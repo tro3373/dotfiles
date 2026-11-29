@@ -168,7 +168,7 @@ alias_with_compdef systemctl s _systemctl
 alias_with_compdef claude c
 # alias_with_compdef cursor r
 alias_with_compdef tasks t _tasks
-alias ta=tasks-add
+alias ta="tasks add"
 alias_with_compdef flutter fl
 alias_with_compdef speedtest st
 alias codeimg="germanium"
