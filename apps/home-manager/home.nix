@@ -10,6 +10,10 @@
   home.packages = [
     # Add CLIs here, e.g. pkgs.ripgrep pkgs.fd pkgs.jq
     pkgs.go_1_27
+    pkgs.nodejs_latest
+    pkgs.deno
+    pkgs.uv
+    pkgs.bun
   ];
 
   programs.mise.enable = true;
