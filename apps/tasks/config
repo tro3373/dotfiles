@@ -6,8 +6,21 @@ install_common() {
 
 setting_common() {
   log "==> tasks"
-  local dir="${XDG_CONFIG_HOME:-$HOME/.config}/tasks"
-  make_dir_if_needed "${dir}"
-  make_lnk_with_bkup "$HOME/.claude/skills/task/references/naming.md" "${dir}/naming.md"
-  make_lnk_with_bkup "$HOME/.claude/hooks/term-ja-en.tsv" "${dir}/terms.tsv"
+  local target="$HOME/.config/tasks/config.yaml"
+  make_dir_if_needed "$(dirname "${target}")"
+  if grep -q '^naming:' "${target}" 2>/dev/null; then
+    return
+  fi
+  cat_naming |
+    cat_tee -a "${target}"
+}
+
+cat_naming() {
+  cat <<'NAMING'
+naming:
+  rules: ~/.claude/skills/task/references/naming.md
+  terms: ~/.claude/hooks/term-ja-en.tsv
+  commands:
+    - [llm, -c, tgpt, -p, groq, -fc, claude]
+NAMING
 }
