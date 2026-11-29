@@ -1,16 +1,5 @@
 #!/usr/bin/env bash
 
-# apps/nvim/nvim/lua/tasks.lua の :TasksAdd のテスト (実 nvim headless。tasks は fake)。
-#
-# 検証対象 (要件):
-#   * 範囲を選んで :TasksAdd => 保存してから、選んだ行範囲を tasks index add --lines に渡し、終わったら index.md を読み直す
-#   * 範囲なしの :TasksAdd => カーソル行を tasks index add --lines に渡し、終わったら index.md を読み直す
-#   * buffer が tasks where の index.md でなければ tasks index add を呼ばない
-#   * 範囲なしでも、編集中の index.md を保存してから tasks index add を呼ぶ
-#   * buffer がディスクと違えば (外で書き換えられた)、tasks index add を呼ばずに読み直す
-#   * tasks index add が失敗したら端末のタブを残す (エラーを読めるように)
-#   * エラーは stdpath("log")/tasks.log に、理由と cwd・buffer・index・範囲を追記する
-#
 # tasks.lua だけを --clean な nvim に読み込む (lazy.nvim / mason 等を起動しない)。
 
 check() {
@@ -38,9 +27,6 @@ setup() {
   # XDG_STATE_HOME を tmproot に向けるので、stdpath("log") はここになる
   log="${tmproot}/state/nvim/tasks.log"
   mkdir -p "${fakebin}" "$(dirname "${index}")"
-  # tasks の fake
-  #   where: index.md のパスを JSON で出す
-  #   index add: 引数と起動したときの index.md を残し、ブロックを消した体で 2 行目を消す
   cat >"${fakebin}/tasks" <<EOS
 #!/usr/bin/env bash
 if [[ \$1 == where ]]; then

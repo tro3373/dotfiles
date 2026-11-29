@@ -2,7 +2,6 @@
 -- :TasksAdd - index.md に書いたブロック (`- [ ]` の行と、その下の字下げした行) を tasks index add で tasks のタスクにする。
 --   範囲あり (:'<,'>TasksAdd): 保存してから、選んだ行範囲にかかるブロックを add する
 --   範囲なし (:TasksAdd): 保存してから、カーソル行にかかるブロックを add する
--- tasks index add は新しいタブの端末で動かす。名前を作る LLM の待ちとエラーを見せるため。
 -- 終わったら index.md を読み直す (tasks index add が add したブロックを消し、一覧を作り直す)。
 -- エラーは通知に加えて stdpath("log")/tasks.log に、cwd・buffer・index・範囲と一緒に追記する。
 
@@ -80,7 +79,6 @@ local function stale_summary(buf_lines, disk_lines)
   return ("buffer %d 行 / disk %d 行 / 最初に違う行 %d"):format(#buf_lines, #disk_lines, first)
 end
 
--- range = { line1, line2 } (今の buffer の行範囲。buffer は index.md)
 function M.add(range)
   local name = vim.api.nvim_buf_get_name(0)
   local ctx = {
@@ -101,7 +99,6 @@ function M.add(range)
     return
   end
   save(index)
-  -- 他の tasks が一覧を作り直したのに読み直していない buffer の行番号は、ディスクでは別の行を指す
   local buf_lines, disk_lines = vim.api.nvim_buf_get_lines(0, 0, -1, false), vim.fn.readfile(index)
   if not vim.deep_equal(buf_lines, disk_lines) then
     ctx.stale = stale_summary(buf_lines, disk_lines)
