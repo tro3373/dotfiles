@@ -26,7 +26,7 @@ call_my_ls() {
 }
 
 run_my_ls() {
-  sleep 5 | call_my_ls "$@"
+  call_my_ls "$@" < <(sleep 5)
 }
 
 run_stdin() {
@@ -43,7 +43,8 @@ main() {
 
   check 'パス無しの ls は cwd の一覧を出す' $'a.txt\nsub\nrc=0' "$(run_my_ls)"
   check 'パス無しの ls -a は隠しファイルも出す' $'.hidden\na.txt\nsub\nrc=0' "$(run_my_ls -a)"
-  check 'ls -ltra は止まらない' 'rc=0' "$(run_my_ls -ltra | tail -n 1)"
+  check 'ls -ltra は隠しファイルも含めて一覧を出す' '2' "$(run_my_ls -ltra | grep -cE ' (\.hidden|a\.txt)$')"
+  check '標準入力が /dev/null のパス無しの ls も cwd の一覧を出す' $'a.txt\nsub\nrc=0' "$(call_my_ls </dev/null)"
   check 'パスを付けた ls はそのパスだけを出す' $'b.txt\nrc=0' "$(run_my_ls sub)"
   check 'オプションとパスを付けた ls もそのパスだけを出す' $'b.txt\nrc=0' "$(run_my_ls -a sub)"
   check '在らないパスの ls は cwd の一覧を出さない' 'rc=2' "$(run_my_ls nonexist | grep -v 'No such file')"
