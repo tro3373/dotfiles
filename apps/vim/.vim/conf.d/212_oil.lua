@@ -83,6 +83,7 @@ end
 
 require("oil").setup({
   delete_to_trash = true, -- native 削除も上記 monkeypatch 経由で gomi へ
+  columns = { "icon", "permissions", "size", { "mtime", format = "%Y-%m-%d %H:%M" } },
   view_options = { show_hidden = true },
   win_options = { winbar = "%!v:lua.get_oil_winbar()" },
   keymaps = {
