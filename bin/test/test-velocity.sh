@@ -162,6 +162,32 @@ EOF
   check "置き場所の小計・repo・total を、24 時間・7 日・30 日で数える" "${expected}" "$(run_velocity)"
 }
 
+test_windows() {
+  local expected
+  expected=$(
+    cat <<'EOF'
+velocity 2026-11-26 19:00  commit      merge       pr
+                              7d  15d     7d  15d     7d  15d
+~/.dot                         2    2      0    0      0    0
+ghq/tro3373                    5    5      1    1      1    2
+  md                           2    2      0    0      0    1
+  notes                        1    1      0    0      0    0
+  tasks                        2    2      1    1      1    1
+src/corp                       1    1      0    0      1    1
+  team/api                     1    1      0    0      1    1
+github:someone                 0    0      0    0      0    1
+total                          8    8      1    1      2    4
+EOF
+  )
+  check "VELOCITY_WINDOWS の日数で列を作り、最大の日数までを数える" "${expected}" "$(VELOCITY_WINDOWS="7 15" run_velocity)"
+}
+
+test_rejects_bad_windows() {
+  local code=0
+  VELOCITY_WINDOWS="7 x" run_velocity >/dev/null 2>&1 || code=$?
+  check "日数でない VELOCITY_WINDOWS は終了コード 2" 2 "${code}"
+}
+
 test_rejects_args() {
   local code=0
   run_velocity extra >/dev/null 2>&1 || code=$?
@@ -195,6 +221,8 @@ main() {
   build_repos
 
   test_table
+  test_windows
+  test_rejects_bad_windows
   test_rejects_args
   test_broken_gh_account_fails
 

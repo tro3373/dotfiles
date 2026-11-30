@@ -3,11 +3,11 @@
 script_dir=$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")" && pwd) && readonly script_dir
 command_name=$(basename "$0") && readonly command_name
 readonly day=86400
-readonly span_days=30
+readonly windows="${VELOCITY_WINDOWS:-1 7 30}"
 
 usage() {
   cat <<EOF
-Show my commit / merge / pr counts per repo for the last 1d, 7d and 30d.
+Show my commit / merge / pr counts per repo for the last 1d, 7d and 30d (or VELOCITY_WINDOWS).
 
   Usage:
       ${command_name}
@@ -18,7 +18,8 @@ Show my commit / merge / pr counts per repo for the last 1d, 7d and 30d.
       pr     : my merged PRs on github.com, for every logged-in gh account
 
   Env:
-      VELOCITY_NOW : epoch seconds used as "now" (default: current time)
+      VELOCITY_NOW     : epoch seconds used as "now" (default: current time)
+      VELOCITY_WINDOWS : day counts of the columns, space separated (default: "1 7 30")
 EOF
 }
 
@@ -165,15 +166,15 @@ pr_events() {
 
 # Sorts rows: ~/ groups, ghq/ groups, other groups, github: groups, then total.
 render() {
-  awk -F'\t' -v now="${now}" -v day="${day}" -v title="velocity $(date -d "@${now}" '+%Y-%m-%d %H:%M')" '
+  awk -F'\t' -v now="${now}" -v day="${day}" -v window_days="${windows}" -v span="${span_days}" -v title="velocity $(date -d "@${now}" '+%Y-%m-%d %H:%M')" '
     BEGIN {
       nm = split("commit merge pr", metrics, " ")
-      nw = split("1 7 30", windows, " ")
+      nw = split(window_days, windows, " ")
       label["total"] = "total"
     }
     function add(key, m, t,   w) {
       for (w = 1; w <= nw; w++) if (t > now - windows[w] * day && t <= now) n[key, m, w]++
-      if (t > now - windows[nw] * day && t <= now) active[key] = 1
+      if (t > now - span * day && t <= now) active[key] = 1
     }
     function rank(g) { return g ~ /^~\// ? 0 : g ~ /^ghq\// ? 1 : g ~ /^github:/ ? 3 : 2 }
     $5 != "" && seen[$1, $3, $4, $5]++ { next }
@@ -202,7 +203,7 @@ render() {
       head = sprintf("%-" width "s", title)
       windows_head = sprintf("%-" width "s", "")
       for (m = 1; m <= nm; m++) {
-        head = head sprintf("  %-15s", metrics[m])
+        head = head sprintf("  %-" nw * 5 "s", metrics[m])
         windows_head = windows_head "  "
         for (w = 1; w <= nw; w++) windows_head = windows_head sprintf("%5s", windows[w] "d")
       }
@@ -234,6 +235,18 @@ main() {
     return 1
   done
   local now="${VELOCITY_NOW:-$(date +%s)}"
+  local window span_days=0
+  for window in ${windows}; do
+    if [[ ! ${window} =~ ^[1-9][0-9]*$ ]]; then
+      span_days=0
+      break
+    fi
+    ((window > span_days)) && span_days=${window}
+  done
+  if [[ ${span_days} -eq 0 ]]; then
+    echo "==> Error: VELOCITY_WINDOWS takes day counts: ${windows}" >&2
+    return 2
+  fi
   local ghq_root
   ghq_root=$(ghq root 2>/dev/null || true)
   ghq_root=${ghq_root:-${HOME}/ghq}
