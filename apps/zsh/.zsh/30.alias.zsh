@@ -55,12 +55,22 @@ esac
 
 if has exa; then
   # alias ls="exa"
+  function _my_ls_has_path() {
+    local arg
+    for arg in "$@"; do
+      [[ ${arg} != -* && -e ${arg} ]] && return 0
+    done
+    return 1
+  }
   function my_ls() {
-    if [[ $* == "-ltra" ]]; then
-      command exa -las modified
-      return
+    local args=("$@")
+    [[ $* == "-ltra" ]] && args=(-las modified)
+    # exa は標準入力が端末でないと、そこからファイル名を読む。
+    # パスが無ければ . を足し、標準入力を待たずに cwd を出す
+    if [[ ! -t 0 && ${args[(I)--stdin]} -eq 0 ]] && ! _my_ls_has_path "${args[@]}"; then
+      args+=(.)
     fi
-    command exa "$@"
+    command exa "${args[@]}"
   }
   alias ls="my_ls"
 fi
