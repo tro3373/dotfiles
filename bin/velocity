@@ -125,7 +125,7 @@ github_logins() {
     echo "==> Error: no gh account for github.com. Run: gh auth login" >&2
     return 1
   fi
-  jq -r '.hosts["github.com"][].login' <<<"${hosts}"
+  jq -r '[.hosts["github.com"][].login] | unique[]' <<<"${hosts}"
 }
 
 # Lines: "<owner/name>\t<merged epoch>"
