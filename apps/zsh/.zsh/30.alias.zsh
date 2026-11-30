@@ -66,7 +66,6 @@ if has exa; then
     local args=("$@")
     [[ $* == "-ltra" ]] && args=(-las modified)
     # exa は標準入力が端末でないと、そこからファイル名を読む。
-    # パスが無ければ . を足し、標準入力を待たずに cwd を出す
     if [[ ! -t 0 && ${args[(I)--stdin]} -eq 0 ]] && ! _my_ls_has_path "${args[@]}"; then
       args+=(.)
     fi
