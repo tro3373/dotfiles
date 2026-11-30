@@ -4,4 +4,5 @@
 - 実物の tmux を使うテスト・検証は `tmux-sandbox <command>` の中で実行する (TMUX が設定されていると、TMUX_TMPDIR を変えても普段使いの server に繋がる)
   - テストは、tmux-sandbox の外で起動されたら自分を `tmux-sandbox` 経由で起動し直す
 - vim/nvim の話は apps/nvim/nvim がベース apps/vim は古い版. 新版は lua 版.
+- nix (home-manager) で入れる物は `apps/home-manager/home.nix` にだけ書く。`apps/<name>/config` は nix 前提に書き換えない
 - 使わなくなった `apps/<name>` は消さない。依存が無くなる等で動かなくなった物は `apps/.nouse/` へ `git mv` する
