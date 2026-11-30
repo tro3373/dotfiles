@@ -46,6 +46,7 @@ main() {
   check 'ls -ltra は止まらない' 'rc=0' "$(run_my_ls -ltra | tail -n 1)"
   check 'パスを付けた ls はそのパスだけを出す' $'b.txt\nrc=0' "$(run_my_ls sub)"
   check 'オプションとパスを付けた ls もそのパスだけを出す' $'b.txt\nrc=0' "$(run_my_ls -a sub)"
+  check '在らないパスの ls は cwd の一覧を出さない' 'rc=2' "$(run_my_ls nonexist | grep -v 'No such file')"
   check '--stdin はパスを標準入力から読む' $'a.txt\nrc=0' "$(run_stdin a.txt)"
 
   rm -rf "${work_dir}"
