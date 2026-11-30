@@ -56,11 +56,14 @@ esac
 if has exa; then
   # alias ls="exa"
   function my_ls() {
-    if [[ $* == "-ltra" ]]; then
-      command exa -las modified
+    local args=("$@")
+    [[ $* == "-ltra" ]] && args=(-las modified)
+    # exa は標準入力が端末でなく、パスの引数も無いと、標準入力からファイル名を読む。
+    if [[ ! -t 0 && ${args[(I)--stdin]} -eq 0 ]]; then
+      command exa "${args[@]}" <<<.
       return
     fi
-    command exa "$@"
+    command exa "${args[@]}"
   }
   alias ls="my_ls"
 fi
