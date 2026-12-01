@@ -18,9 +18,4 @@ install_common() {
   exe "NIX_CONFIG='experimental-features = nix-command flakes' nix run github:nix-community/home-manager -- switch --impure -b bak --flake ${DOT_PATH}/apps/home-manager#default"
 }
 
-setting_common() {
-  # Shorthand for re-applying the config after editing home.nix: run `hms`.
-  cat <<'EOF' | tee_to_works_zsh 'alias hms='
-alias hms='home-manager switch --impure -b bak --flake ~/.dot/apps/home-manager#default'
-EOF
-}
+setting_common() { no_settings; }

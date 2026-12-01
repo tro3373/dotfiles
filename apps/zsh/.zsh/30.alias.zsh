@@ -152,11 +152,18 @@ alias_with_compdef() {
   compdef $defname $alias=$cmd
 }
 alias_with_compdef terraform tf
+if has terraform; then
+  autoload -U +X bashcompinit && bashcompinit
+  complete -o nospace -C terraform terraform tf
+fi
 # alias v=vim
 alias vi=vim
 alias f="find -name"
 alias j="jobs -l"
 alias cddot="cd $DOTPATH"
+if has home-manager; then
+  alias hms="home-manager switch --impure -b bak --flake $DOTPATH/apps/home-manager#default"
+fi
 # direnv が nix の PATH を前に積むと coreutils の pr (印刷用の整形) が先に当たる
 alias pr="$DOTPATH/bin/pr"
 alias history="history -i"
