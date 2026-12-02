@@ -11,6 +11,9 @@
 #     --apply で名指ししたパッケージは、経過日数に関係なく入れる。
 #   * --report は手動確認に回った件の判定材料と差分を出すだけで、yay -S しない。
 #   * --apply は yay -S が成功したときだけ、今のメンテナを記録する。
+#   * --local は、ダウンロード先にある、入っている版より新しい配布ファイルを AUR の PKGBUILD の source と同じ名前の形で探し、
+#     ビルドキャッシュの PKGBUILD の写しを pkgver だけ上げて、そのファイルで makepkg -i する。
+#     ビルドキャッシュは書き換えない。名前の形が違うファイルと、新しくないファイルは使わない。
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir
 bin_dir=$(cd "${script_dir}/.." && pwd) && readonly bin_dir
@@ -43,7 +46,23 @@ FAKE
 #!/usr/bin/env bash
 printf '{"results":[{"Name":"%s","PackageBase":"%s","Maintainer":"%s","NumVotes":1,"LastModified":%s}]}\n' "$FAKE_PKG" "$FAKE_PKG" "$FAKE_MAINTAINER" "${FAKE_LAST_MODIFIED:-0}"
 FAKE
-  chmod +x "${fakebin}/yay" "${fakebin}/curl"
+  cat >"${fakebin}/pacman" <<'FAKE'
+#!/usr/bin/env bash
+[[ $1 == -Q && -n $FAKE_INSTALLED ]] && echo "$2 $FAKE_INSTALLED"
+FAKE
+  cat >"${fakebin}/makepkg" <<'FAKE'
+#!/usr/bin/env bash
+{
+  echo "args: $*"
+  grep -E '^(pkgver|pkgrel)=' PKGBUILD
+  ls
+} >>"$FAKE_MAKEPKG_LOG"
+FAKE
+  cat >"${fakebin}/fzf" <<'FAKE'
+#!/usr/bin/env bash
+head -1
+FAKE
+  chmod +x "${fakebin}/yay" "${fakebin}/curl" "${fakebin}/pacman" "${fakebin}/makepkg" "${fakebin}/fzf"
 }
 
 git_q() { git -c user.name=t -c user.email=t@t -c init.defaultBranch=master "$@" >/dev/null 2>&1; }
@@ -219,6 +238,67 @@ test_apply_failure_does_not_record() {
   check "--apply: yay -S が失敗したら記録しない" "" "$(recorded_maintainer)"
 }
 
+# yay のキャッシュに foo-bin 1.0 を置く。source は版を含む .deb と、版を含まない補助ファイル。
+# ダウンロード先は空にして作り直す。
+setup_local() {
+  local cache="${tmproot}/cache/foo-bin"
+  downloads="${tmproot}/downloads"
+  rm -rf "${tmproot}/cache" "${downloads}"
+  mkdir -p "${cache}" "${downloads}"
+  git_q init "${cache}"
+  printf 'pkgname=foo-bin\npkgver=1.0\npkgrel=3\n_commit=1111111abc\n' >"${cache}/PKGBUILD"
+  printf 'pkgbase = foo-bin\n\tpkgver = 1.0\n\tpkgrel = 3\n\tsource = foo_1.0_amd64.deb::https://dl.example.com/1111111abc/foo_1.0_amd64.deb\n\tsource = foo.sh\n\npkgname = foo-bin\n' >"${cache}/.SRCINFO"
+  echo launcher >"${cache}/foo.sh"
+  git_q -C "${cache}" add -A
+  git_q -C "${cache}" commit -m 1.0
+}
+
+# update-aur --local を実行し、出力を ${out}、終了コードを ${status}、fake の makepkg が見た物を ${makepkg_log} へ。
+run_local() {
+  local log="${tmproot}/makepkg.log"
+  : >"${log}"
+  status=0
+  out=$(
+    PATH="${fakebin}:${bin_dir}:/usr/bin" FAKE_INSTALLED="${installed-1.0-3}" FAKE_MAKEPKG_LOG="${log}" \
+      UPDATE_AUR_CACHE="${tmproot}/cache" UPDATE_AUR_DOWNLOADS="${downloads}" "${bin_dir}/update-aur" --local 2>&1
+  ) || status=$?
+  makepkg_log=$(cat "${log}")
+}
+
+test_local_builds_from_downloaded_file() {
+  setup_local
+  echo new >"${downloads}/foo_2.0_amd64.deb"
+  run_local
+  check "--local: 成功する" 0 "${status}"
+  check "--local: チェックサムを照らさずにビルドして入れる" 1 "$(contains "${makepkg_log}" "args: -fi --skipchecksums")"
+  check "--local: pkgver をファイル名の版にする" 1 "$(contains "${makepkg_log}" "pkgver=2.0")"
+  check "--local: pkgrel を 1 に戻す" 1 "$(contains "${makepkg_log}" "pkgrel=1")"
+  check "--local: 落としたファイルを source の名前で置く" 1 "$(contains "${makepkg_log}" "foo_2.0_amd64.deb")"
+  check "--local: 版を含まない source も写す" 1 "$(contains "${makepkg_log}" "foo.sh")"
+  check "--local: 使うファイルを出す" 1 "$(contains "${out}" "${downloads}/foo_2.0_amd64.deb")"
+  check "--local: 使うファイルの sha256 を出す" 1 "$(contains "${out}" "$(sha256sum "${downloads}/foo_2.0_amd64.deb" | cut -d' ' -f1)")"
+  check "--local: ビルドキャッシュの PKGBUILD を書き換えない" "" "$(git -C "${tmproot}/cache/foo-bin" status --porcelain)"
+}
+
+test_local_rejected() {
+  local desc=$1 file=$2 installed=${3-1.0-3}
+  setup_local
+  echo x >"${downloads}/${file}"
+  run_local
+  check "--local: ${desc}: makepkg しない" "" "${makepkg_log}"
+  check "--local: ${desc}: 失敗で終わる" 1 "${status}"
+  check "--local: ${desc}: 探した場所を出す" 1 "$(contains "${out}" "${downloads}")"
+}
+
+test_local_picks_one_of_many() {
+  setup_local
+  echo a >"${downloads}/foo_2.0_amd64.deb"
+  echo b >"${downloads}/foo_10.0_amd64.deb"
+  run_local
+  check "--local: 候補が複数なら新しい版を先頭にして選ばせる" 1 "$(contains "${makepkg_log}" "pkgver=10.0")"
+  check "--local: 選ばなかった候補は使わない" 0 "$(contains "${makepkg_log}" "pkgver=2.0")"
+}
+
 main() {
   tmproot=$(mktemp -d)
   trap 'rm -rf "${tmproot}"' EXIT
@@ -253,6 +333,13 @@ main() {
   test_report
   test_apply_records_maintainer
   test_apply_failure_does_not_record
+  test_local_builds_from_downloaded_file
+  test_local_rejected "入っている版と同じ" foo_1.0_amd64.deb
+  test_local_rejected "入っている版より古い" foo_1.0_amd64.deb 3.0-1
+  test_local_rejected "source と名前の形が違う" foo-2.0.x86_64.rpm
+  test_local_rejected "版が版番号の形でない" "foo_2.0;x_amd64.deb"
+  test_local_rejected "入っていないパッケージ" foo_2.0_amd64.deb ""
+  test_local_picks_one_of_many
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]

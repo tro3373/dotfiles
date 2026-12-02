@@ -6,6 +6,7 @@ cache_dir=${UPDATE_AUR_CACHE:-$HOME/.cache/yay}
 # キャッシュが消えれば差分の比較元も消えるので、記録も一緒に消えてよい。
 readonly maintainer_key=update-aur.maintainer
 readonly min_age_days=${UPDATE_AUR_MIN_AGE_DAYS:-3}
+readonly downloads_dir=${UPDATE_AUR_DOWNLOADS:-$HOME/Downloads}
 dummy="echo"
 mode=update
 targets=()
@@ -22,11 +23,15 @@ Others are listed for manual review, or as waiting.
 Usage:
   $command_name [option]
   $command_name --apply <pkg>...
+  $command_name --local
 Options
   -h|--help : Show this usage
   -e : Execute update. (default: dry-run)
   --report : Print hints and diffs of the packages left for manual review. Never installs.
   --apply <pkg>... : Install the named packages regardless of the waiting days, and record their current maintainers.
+  --local : Build and install from a file you downloaded, when AUR is behind upstream.
+            Looks in $downloads_dir (UPDATE_AUR_DOWNLOADS) for a file named like a source of an installed AUR package,
+            with a newer version in its name. Download the same format the PKGBUILD uses.
 
 EOF
 }
@@ -38,6 +43,10 @@ initialize() {
       -h | --help) usage && exit 0 ;;
       -e) dummy= ;;
       --report) mode=report ;;
+      --local)
+        dummy=
+        mode=local
+        ;;
       --apply)
         dummy=
         mode=apply
@@ -215,9 +224,88 @@ apply() {
   done <<<"$info"
 }
 
+# pacman に入っている $1 の pkgver (epoch と pkgrel を除く)。入っていなければ何も出さない。
+installed_pkgver() {
+  local version
+  version=$(pacman -Q "$1" 2>/dev/null | awk '{print $2}' || true)
+  version=${version%-*}
+  echo "${version#*:}"
+}
+
+# .SRCINFO $1 の source のうち、保存名に pkgver $2 を含む物の保存名を 1 行ずつ出す。
+versioned_source_names() {
+  awk -v ver="$2" '$1 ~ /^source/ { n = $3; sub(/::.*/, "", n); sub(/.*\//, "", n); if (index(n, ver)) print n }' "$1"
+}
+
+# ファイル名の $prefix と $suffix の間を版として取り出し、$installed より新しければ候補 (pkgbase・版・パス) を出す。
+local_candidate() {
+  [[ ! -f $file ]] && return 0
+  local found=${file##*/}
+  found=${found#"$prefix"}
+  found=${found%"$suffix"}
+  [[ ! $found =~ ^[A-Za-z0-9._+]+$ ]] && return 0
+  [[ $(vercmp "$found" "$installed") -le 0 ]] && return 0
+  printf '%s\t%s\t%s\n' "${dir##*/}" "$found" "$file"
+}
+
+# ビルドキャッシュ $1 のパッケージについて、ダウンロード先にある、入っている版より新しい配布ファイルを候補として出す。
+local_candidates_of() {
+  local dir=$1
+  [[ ! -f $dir/.SRCINFO || ! -d $dir/.git ]] && return 0
+  local ver installed
+  ver=$(awk '$1 == "pkgver" {print $3; exit}' "$dir/.SRCINFO")
+  installed=$(installed_pkgver "$(awk '$1 == "pkgname" {print $3; exit}' "$dir/.SRCINFO")")
+  [[ -z $ver || -z $installed ]] && return 0
+  local name prefix suffix file
+  while IFS= read -r name; do
+    prefix=${name%%"$ver"*}
+    suffix=${name#*"$ver"}
+    [[ -z $name || -z $prefix ]] && continue
+    for file in "$downloads_dir/$prefix"*"$suffix"; do
+      local_candidate
+    done
+  done < <(versioned_source_names "$dir/.SRCINFO" "$ver")
+}
+
+remove_build_dir() {
+  [[ -z ${build_dir:-} ]] && return 0
+  rm -rf "$build_dir"
+}
+
+# ダウンロード先の配布ファイルから、前回ビルドした PKGBUILD の pkgver だけを上げてビルドし、入れる。
+# makepkg は source と同じ名前のファイルが PKGBUILD の隣にあれば、取得せずにそれを使う。
+install_local() {
+  local dir candidates choice
+  candidates=$(for dir in "$cache_dir"/*/; do local_candidates_of "${dir%/}"; done | sort -t$'\t' -k2,2Vr)
+  if [[ -z $candidates ]]; then
+    echo "==> No newer file for an installed AUR package in $downloads_dir (name it like the PKGBUILD's source)." >&2
+    return 1
+  fi
+  choice=$candidates
+  if [[ $candidates == *$'\n'* ]]; then
+    choice=$(fzf <<<"$candidates")
+  fi
+  local base ver file
+  IFS=$'\t' read -r base ver file <<<"$choice"
+  [[ -z $file ]] && return 1
+  build_dir=$(mktemp -d)
+  trap remove_build_dir EXIT
+  git -C "$cache_dir/$base" archive HEAD | tar -x -C "$build_dir"
+  cp "$file" "$build_dir/"
+  sed -i -E "s/^pkgver=.*/pkgver=$ver/; s/^pkgrel=.*/pkgrel=1/" "$build_dir/PKGBUILD"
+  echo "  package: $base $ver"
+  echo "  file: $file"
+  echo "  sha256: $(sha256sum "$file" | cut -d' ' -f1)"
+  (cd "$build_dir" && makepkg -fi --skipchecksums)
+}
+
 main() {
   initialize "$@"
   set -euo pipefail
+  if [[ $mode == local ]]; then
+    install_local
+    return
+  fi
   if [[ $mode == apply ]]; then
     apply "${targets[@]}"
     return
