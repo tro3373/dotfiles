@@ -1,8 +1,9 @@
-- テストは対象の近くに test-{name}.sh で置く
-  - bin/{command_name} の shell script: bin/test/test-{command_name}.sh
-  - nvim の設定 (apps/nvim/nvim と、nvim が source する apps/vim/.vim/conf.d): apps/nvim/test/test-{name}.sh
-- 実物の tmux を使うテスト・検証は `tmux-sandbox <command>` の中で実行する (TMUX が設定されていると、TMUX_TMPDIR を変えても普段使いの server に繋がる)
-  - テストは、tmux-sandbox の外で起動されたら自分を `tmux-sandbox` 経由で起動し直す
-- vim/nvim の話は apps/nvim/nvim がベース apps/vim は古い版. 新版は lua 版.
-- nix (home-manager) で入れる物は `apps/home-manager/home.nix` にだけ書く。`apps/<name>/config` は nix 前提に書き換えない
-- 使わなくなった `apps/<name>` は消さない。依存が無くなる等で動かなくなった物は `apps/.nouse/` へ `git mv` する
+- Commit in English.
+- Put tests near their target as test-{name}.sh
+  - Shell scripts in bin/{command_name}: bin/test/test-{command_name}.sh
+  - nvim config (apps/nvim/nvim, and apps/vim/.vim/conf.d which nvim sources): apps/nvim/test/test-{name}.sh
+- Use `tmux-sandbox <command>` to run tests and checks that need a real tmux (with TMUX set, changing TMUX_TMPDIR still connects to the everyday server)
+  - A test started outside tmux-sandbox re-runs itself through `tmux-sandbox`
+- For vim/nvim, apps/nvim/nvim is the base. apps/vim is the old version; the new version is the lua one.
+- Write things installed by nix (home-manager) only in `apps/home-manager/home.nix`. Do not rewrite `apps/<name>/config` to assume nix
+- Do not delete an `apps/<name>` that is no longer used. `git mv` ones that stopped working (e.g. a dependency is gone) to `apps/.nouse/`
