@@ -189,7 +189,7 @@ main() {
   local pass=0 fail=0 tmp bin trash repo long_ago
   local bin_dir
   bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-  bin="${bin_dir}/trash_clean"
+  bin="${bin_dir}/trash-clean"
   trash="${bin_dir}/trash"
   tmp=$(mktemp -d)
   # shellcheck disable=SC2064 # local 変数なので定義時に展開する

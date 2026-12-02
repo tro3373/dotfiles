@@ -9,7 +9,7 @@ readonly large_mib=100
 usage() {
   cat <<EOF
 trash で捨てた物が使っているディスクを、fzf で選んで空ける。
-usage: trash_clean [-a] [--apply]
+usage: trash-clean [-a] [--apply]
   -a       全件表示で開く。既定は 🟢 (消してよいもの) だけ
   --apply  fzf を開かず、🟢 を全部消す
 fzf の中: a で 🟢 だけと全件を切り替え、/ で絞り込み (Esc でやめる)、Tab で複数選択、Enter で消す。

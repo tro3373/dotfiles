@@ -317,7 +317,7 @@ main() {
   if ! "${bin_dir}/tmux-sandbox" --inside; then
     exec "${bin_dir}/tmux-sandbox" "${BASH_SOURCE[0]}" "$@"
   fi
-  bin="${bin_dir}/docker_clean"
+  bin="${bin_dir}/docker-clean"
   tmp=$(mktemp -d)
   # shellcheck disable=SC2064 # local 変数なので定義時に展開する
   trap "rm -rf '${tmp}'" EXIT
