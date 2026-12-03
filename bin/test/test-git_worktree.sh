@@ -350,7 +350,6 @@ prepare_tmp_share() {
   new_repo "${sub}"
   git -C "${org}" config core.excludesFile /dev/null
   mkdir -p "${org}/.git/info"
-  mkdir -p "${org}/.git/info"
   printf '%s\n' "${exclude}" >>"${org}/.git/info/exclude"
   dst_dir=$(add_wt wt)
   ln_config="${tmproot}/${sub}/config"

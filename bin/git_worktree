@@ -259,25 +259,16 @@ ln_ignored_from_config() {
 # `/tmp/share/` のようなディレクトリ限定のパターンは symlink に合わず、張ると未追跡のファイルとして出る。
 ln_always_tmp_share() {
   local rel_path=tmp/share
-  if _is_under_ln_config_entry; then
+  local dst="$dst_dir/$rel_path"
+  if [[ -e $dst || -L $dst ]]; then
     return
   fi
   if ! git -C "$dst_dir" check-ignore -q -- "$rel_path"; then
     wlog "==> '$rel_path' is not ignored in the worktree. Skipping linking."
     return
   fi
-  mkdir -p "$git_org_root_dir/$rel_path" "$(dirname "$dst_dir/$rel_path")"
-  _ln "$git_org_root_dir/$rel_path" "$dst_dir/$rel_path"
-}
-
-_is_under_ln_config_entry() {
-  [[ ! -e $ln_config ]] && return 1
-  local p=$rel_path
-  while [[ $p != . ]]; do
-    grep -qxF -e "$p" -e "$p/" "$ln_config" && return 0
-    p=$(dirname "$p")
-  done
-  return 1
+  mkdir -p "$git_org_root_dir/$rel_path" "$(dirname "$dst")"
+  _ln "$git_org_root_dir/$rel_path" "$dst"
 }
 
 _ln() {
