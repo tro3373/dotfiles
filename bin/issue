@@ -26,22 +26,6 @@ EOF
   exit "${rc}"
 }
 
-# Open GitHub issue(s) as task-list markdown, add them as tasks, or
-# create a new one.
-#
-# Open (default): pick issue(s) with fzf, convert them to task-list markdown,
-# then view them in nvim, one tab per issue.
-#   issue [-R owner/repo]
-# To tasks: same pick + convert, but add each issue as a task via
-# `tasks add`, tied to the issue itself with --sink.
-#   issue -t [-R owner/repo]
-# Create: write the body in nvim (or pass -f), then `gh issue create --web`.
-# Without --title, the title is generated from the body by the LLM.
-#   issue -a [-f file] [--title title] [-R owner/repo]
-#
-# The repo defaults to the one gh resolves from the current directory's git
-# remote.
-
 # repo args for every gh call: set by parse_args. Empty means "let gh resolve
 # the repo from the current directory's git remote".
 gh_repo_args=()

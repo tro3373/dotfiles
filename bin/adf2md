@@ -19,13 +19,6 @@ EOF
   exit "${rc}"
 }
 
-# Convert an ADF (Atlassian Document Format) node to markdown.
-#
-#   jira issue view KEY --raw | jq -c .fields.description | adf2md
-#
-# stdin  : one ADF node as JSON (usually a "doc" node; any node works)
-# stdout : markdown
-#
 # Why this exists: `jira issue view --plain` renders through glamour, which
 # hard-wraps at 120 columns, flattens code fences into indented text (losing the
 # language) and drops the comment boundaries. The raw API response keeps all of

@@ -15,7 +15,6 @@ EOF
   exit "${rc}"
 }
 
-# gh_pr_review_tasks - GitHub PR のレビューコメントからタスクを表示
 debug=0
 
 # TODO: commentのURLも追記したい

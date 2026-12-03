@@ -21,7 +21,6 @@ EOF
   exit "${rc}"
 }
 
-#
 # 保存済み lazy-tmux セッションを一括復元する。復元の前に「復元する価値の無い
 # snapshot」を forget して捨てる。捨てる条件は 2 つ:
 #   1. 名前が数字だけ  … tmux が自動採番した素のセッション
@@ -53,11 +52,6 @@ EOF
 #   `lazy-tmux save --all` する。素の save --all は「今動いているセッション」しか
 #   上書きしない為、kill 済みのセッションの snapshot が消えずに残り続ける。
 #   先に掃除することで、保存済みの一覧を「今動いているセッション」と一致させる。
-#
-#   lazy-tmux-wake-all             復元 + 不要な snapshot の削除
-#   lazy-tmux-wake-all -n          実行せず、やる予定だけ出す
-#   lazy-tmux-wake-all --bootstrap 上記 + クライアント移動 + 素のセッション掃除
-#   lazy-tmux-wake-all --save      古い snapshot を掃除してから全セッションを保存
 
 readonly prog=${0##*/}
 

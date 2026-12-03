@@ -19,8 +19,6 @@ EOF
   exit "${rc}"
 }
 
-# リポジトリを移動し、Claude Code の会話履歴・メモリ・プロジェクト設定を新しいパスへ付け替える
-
 readonly depends=(jq sed find)
 args=()
 execute=0
