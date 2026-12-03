@@ -63,7 +63,6 @@ initialize() {
   if [[ ${#ports[*]} -eq 0 ]]; then
     local default_port=$default_forward_port
     is_reverse && default_port="$default_reverse_port:22"
-    # usage 1
     add_ports $default_port
   fi
   if is_reverse; then
