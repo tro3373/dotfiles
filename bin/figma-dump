@@ -1,44 +1,53 @@
 #!/usr/bin/env bash
 
-## figma-dump - Figma API から画面設計用データ (JSON + 遷移図PNG) を書き出す
-##
-## 各画面の構造を絞り込んだ JSON と遷移図の PNG を取得し、出力ディレクトリに
-## まとめる。出力一式を LLM (claude.ai 等) に渡し、画面遷移表・画面定義書を
-## 起こすことを想定したデータダンプツール。
-##
-##   Usage:
-##     figma-dump <FIGMA_URL> [OUT_DIR]
-##     figma-dump <FILE_KEY> <NODE_ID> [OUT_DIR]
-##     figma-dump -h
-##
-##   Options:
-##     -h, --help   このヘルプを表示
-##
-##   Arguments:
-##     FIGMA_URL    フレームを右クリック → Copy link で得た URL。
-##                  FILE_KEY と node-id を自動抽出する。
-##     FILE_KEY     Figma ファイルキー (URL の /design/<KEY>/ 部分)。
-##     NODE_ID      ノードID。URL 形式 (1234-5678) / API 形式 (1234:5678) の
-##                  どちらでも可。カンマ区切りで複数指定できる。
-##     OUT_DIR      出力先ディレクトリ (省略時: figma_out)。
-##
-##   Environment:
-##     FIGMA_TOKEN  Figma personal access token (必須)。
-##                  Figma の Settings → Security で発行 (read-only で十分)。
-##
-##   Output:
-##     <OUT_DIR>/raw.json     /v1/files/.../nodes の生レスポンス
-##     <OUT_DIR>/screen.json  画面名/種別/テキスト/コンポーネントに絞った JSON。
-##                            Figma 上で非表示 (visible=false) の要素は除外。
-##     <OUT_DIR>/flow.png     遷移図 PNG (scale=2)。複数 node 指定時は
-##                            flow-<node-id>.png として個別保存。
-##     <OUT_DIR>/prompt.md    画面遷移表・画面定義書を起こすための指示テンプレ。
-##                            screen.json と PNG と一緒に LLM へ渡す。
-##
-##   Example:
-##     export FIGMA_TOKEN='figd_xxxxxxxx'
-##     figma-dump 'https://www.figma.com/design/abcDEF123/App?node-id=1-234' out_login
-##     figma-dump abcDEF123 1:234,5:678 out_all
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+${name} - Figma API から画面設計用データ (JSON + 遷移図PNG) を書き出す
+
+各画面の構造を絞り込んだ JSON と遷移図の PNG を取得し、出力ディレクトリに
+まとめる。出力一式を LLM (claude.ai 等) に渡し、画面遷移表・画面定義書を
+起こすことを想定したデータダンプツール。
+
+  Usage:
+    ${name} <FIGMA_URL> [OUT_DIR]
+    ${name} <FILE_KEY> <NODE_ID> [OUT_DIR]
+    ${name} -h
+
+  Options:
+    -h, --help   このヘルプを表示
+
+  Arguments:
+    FIGMA_URL    フレームを右クリック → Copy link で得た URL。
+                 FILE_KEY と node-id を自動抽出する。
+    FILE_KEY     Figma ファイルキー (URL の /design/<KEY>/ 部分)。
+    NODE_ID      ノードID。URL 形式 (1234-5678) / API 形式 (1234:5678) の
+                 どちらでも可。カンマ区切りで複数指定できる。
+    OUT_DIR      出力先ディレクトリ (省略時: figma_out)。
+
+  Environment:
+    FIGMA_TOKEN  Figma personal access token (必須)。
+                 Figma の Settings → Security で発行 (read-only で十分)。
+
+  Output:
+    <OUT_DIR>/raw.json     /v1/files/.../nodes の生レスポンス
+    <OUT_DIR>/screen.json  画面名/種別/テキスト/コンポーネントに絞った JSON。
+                           Figma 上で非表示 (visible=false) の要素は除外。
+    <OUT_DIR>/flow.png     遷移図 PNG (scale=2)。複数 node 指定時は
+                           flow-<node-id>.png として個別保存。
+    <OUT_DIR>/prompt.md    画面遷移表・画面定義書を起こすための指示テンプレ。
+                           screen.json と PNG と一緒に LLM へ渡す。
+
+  Example:
+    export FIGMA_TOKEN='figd_xxxxxxxx'
+    ${name} 'https://www.figma.com/design/abcDEF123/App?node-id=1-234' out_login
+    ${name} abcDEF123 1:234,5:678 out_all
+EOF
+  exit "${rc}"
+}
 
 readonly depends=(curl jq)
 
@@ -51,7 +60,6 @@ log() { _log white "$*"; }
 info() { _log cyan "$*"; }
 warn() { _log yellow "$*"; }
 error() { _log red "$*" && exit 1; }
-usage() { grep '^##' "$0" | sed -E 's/^## ?//'; }
 
 # curl を発行コマンドのログ付きで実行する。info は stderr 出力 (ink/_ink とも
 # 1>&2) なのでコマンド置換に混ざらない。トークンは頭 3 文字だけ残してマスクする。
@@ -118,14 +126,9 @@ resolve_target() {
     return 0
   fi
 
-  if [[ ${#positional[@]} -lt 2 ]]; then
-    usage >&2
-    error "==> Error: FILE_KEY を直接指定する場合は NODE_ID も必要です"
-  fi
+  [[ ${#positional[@]} -lt 2 ]] && usage 2 "FILE_KEY を直接指定する場合は NODE_ID も必要です"
   file_key="${positional[0]}"
-  if [[ ! ${file_key} =~ ^[A-Za-z0-9]+$ ]]; then
-    error "==> Error: FILE_KEY の形式が不正です: ${file_key} (URL の /design/<KEY>/ 部分のみを渡してください)"
-  fi
+  [[ ! ${file_key} =~ ^[A-Za-z0-9]+$ ]] && usage 2 "FILE_KEY の形式が不正です: ${file_key} (URL の /design/<KEY>/ 部分のみを渡してください)"
   node_id=$(to_api_node_id "${positional[1]}")
   out_dir="${positional[2]:-figma_out}"
 }
@@ -135,14 +138,8 @@ initialize() {
   local -a positional=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      -h | --help)
-        usage
-        exit 0
-        ;;
-      -*)
-        usage >&2
-        error "==> Error: 不明なオプション: $1"
-        ;;
+      -h | --help) usage 0 ;;
+      -*) usage 2 "不明なオプション: $1" ;;
       *)
         positional+=("$1")
         ;;
@@ -150,10 +147,7 @@ initialize() {
     shift
   done
 
-  if [[ ${#positional[@]} -eq 0 ]]; then
-    usage >&2
-    error "==> Error: 引数が不足しています"
-  fi
+  [[ ${#positional[@]} -eq 0 ]] && usage 2 "引数が不足しています"
 
   resolve_target
 }

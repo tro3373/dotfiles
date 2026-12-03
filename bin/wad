@@ -1,20 +1,29 @@
 #!/usr/bin/env bash
 
-# wad: Waydroid(LXC) の Android 画面を出すラッパー。
-#   wad               full UI を1枚のウィンドウで表示。
-#   wad <pkg>         アプリを単体ウィンドウで起動 (pkg は wad list で確認)。
-#   wad list          インストール済みアプリ一覧。
-#   wad install <apk> APK を導入。
-#   wad init          初回セットアップ。イメージを落として展開する (sudo, 数百MB)。
-#   wad cert          Play に弾かれた時の android_id 登録手順を出す。
-#   wad size          full UI の解像度を表示。
-#   wad size phone    484x1080 (Pixel 10 Pro と同じ縦横比) にする。
-#   wad size book     764x1080 (紙の判型と同じ 1:√2) にする。kshot の PDF 用。
-#   wad size tablet   既定 (ディスプレイ依存の横長) に戻す。
-#   wad size <w>x<h>  任意の解像度にする。
-#   wad stop          session を停止。
-#   wad help          この使い方を表示 (-h/--help も可)。
-#
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+${name}: Waydroid(LXC) の Android 画面を出すラッパー。
+  ${name}               full UI を1枚のウィンドウで表示。
+  ${name} <pkg>         アプリを単体ウィンドウで起動 (pkg は ${name} list で確認)。
+  ${name} list          インストール済みアプリ一覧。
+  ${name} install <apk> APK を導入。
+  ${name} init          初回セットアップ。イメージを落として展開する (sudo, 数百MB)。
+  ${name} cert          Play に弾かれた時の android_id 登録手順を出す。
+  ${name} size          full UI の解像度を表示。
+  ${name} size phone    484x1080 (Pixel 10 Pro と同じ縦横比) にする。
+  ${name} size book     764x1080 (紙の判型と同じ 1:√2) にする。kshot の PDF 用。
+  ${name} size tablet   既定 (ディスプレイ依存の横長) に戻す。
+  ${name} size <w>x<h>  任意の解像度にする。
+  ${name} stop          session を停止。
+  ${name} help          この使い方を表示 (-h/--help も可)。
+EOF
+  exit "${rc}"
+}
+
 # ad(redroid+scrcpy) との違い:
 #   - ホスト GPU へ直接描画するので H264 の encode/decode 往復が無い。
 #     redroid は software encoder しか持たず、そこが 26fps の天井になっていた。
@@ -37,9 +46,6 @@ declare -rA sizes=([phone]=484x1080 [book]=764x1080 [tablet]=x)
 readonly waydroid_bin="${WAD_WAYDROID_BIN:-/usr/bin/waydroid}"
 wd() { /usr/bin/python3 "$waydroid_bin" "$@"; }
 sudo_wd() { sudo /usr/bin/python3 "$waydroid_bin" "$@"; }
-
-# help は先頭の usage コメントを唯一の情報源として出す。二重管理しない
-usage() { sed -n '/^# wad:/,/^#$/ s/^# \?//p' "${BASH_SOURCE[0]}"; }
 
 has() { command -v "${1}" >&/dev/null; }
 _ink() { if has ink; then ink "$@"; else cat - 1>&2; fi; }
@@ -110,10 +116,7 @@ size() {
 main() {
   set -euo pipefail
   # help は waydroid 未導入でも読めないと意味が無いので存在確認より先
-  if [[ ${1:-} =~ ^(help|-h|--help)$ ]]; then
-    usage
-    return
-  fi
+  [[ ${1:-} =~ ^(help|-h|--help)$ ]] && usage 0
 
   [[ ! -x $waydroid_bin ]] && die "==> No waydroid command exist. sudo pacman -S waydroid && wad init"
 

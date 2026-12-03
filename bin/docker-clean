@@ -1,34 +1,34 @@
 #!/usr/bin/env bash
-# docker が見えないところで使っているディスクを、fzf で選んで空ける。
-# usage: docker-clean [-a] [--apply]
-#   -a       全件表示で開く。既定は 🟢 (消してよいもの) だけ
-#   --apply  fzf を開かず、🟢 を全部消す
-# fzf の中: a で 🟢 だけと全件を切り替え、/ で絞り込み (Esc でやめる)、Tab で複数選択、Enter で消す。
-#   🟢  tag の無い (dangling) image、無名の volume。どの container も使っていない
-#   ⚠️  止まった container、tag 付きで未使用の image、名前付きで未使用の volume、build cache。選ぶと消す前に y/N を聞く
-# 使われている image・volume と、動いている container は候補に出ない。
+
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+docker が見えないところで使っているディスクを、fzf で選んで空ける。
+usage: ${name} [-a] [--apply]
+  -a       全件表示で開く。既定は 🟢 (消してよいもの) だけ
+  --apply  fzf を開かず、🟢 を全部消す
+fzf の中: a で 🟢 だけと全件を切り替え、/ で絞り込み (Esc でやめる)、Tab で複数選択、Enter で消す。
+  🟢  tag の無い (dangling) image、無名の volume。どの container も使っていない
+  ⚠️  止まった container、tag 付きで未使用の image、名前付きで未使用の volume、build cache。選ぶと消す前に y/N を聞く
+使われている image・volume と、動いている container は候補に出ない。
+EOF
+  exit "${rc}"
+}
 
 # shellcheck disable=SC1091
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/fzf_pick"
-
-usage() {
-  sed -n '2,/^$/{/^$/q;s/^# \{0,1\}//;p;}' "${BASH_SOURCE[0]}"
-}
 
 initialize() {
   local arg
   for arg in "$@"; do
     case "${arg}" in
-      -h | --help)
-        usage
-        exit 0
-        ;;
+      -h | --help) usage 0 ;;
       -a) view=all ;;
       --apply) apply=true ;;
-      *)
-        echo "==> Error: unknown option: ${arg}" >&2
-        return 2
-        ;;
+      *) usage 2 "unknown option: ${arg}" ;;
     esac
   done
 }

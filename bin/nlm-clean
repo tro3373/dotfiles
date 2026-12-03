@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 
-readonly notebook_url=https://notebooklm.google.com/notebook
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
-Usage: nlm-clean [-z]
+Usage: ${name} [-z]
 
   Select NotebookLM notebooks with fzf (multi select) and delete them.
 
@@ -18,21 +20,17 @@ Usage: nlm-clean [-z]
     ctrl-o  Open the notebook under the cursor in browser
     ctrl-y  Copy the line under the cursor
 EOF
+  exit "${rc}"
 }
+
+readonly notebook_url=https://notebooklm.google.com/notebook
 
 parse_args() {
   for arg in "$@"; do
     case "${arg}" in
       -z | -0 | --zero) zero_only=true ;;
-      -h | --help)
-        usage
-        exit 0
-        ;;
-      *)
-        echo "==> Error: Unknown option: ${arg}" >&2
-        usage >&2
-        exit 2
-        ;;
+      -h | --help) usage 0 ;;
+      *) usage 2 "Unknown option: ${arg}" ;;
     esac
   done
 }
