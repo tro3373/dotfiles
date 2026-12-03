@@ -66,7 +66,8 @@ cnv() {
   while IFS= read -r f; do
     [[ ! -e $f ]] && continue
     count=$((count + 1))
-    local num=$(printf "%03d" $count)
+    local num
+    num=$(printf "%03d" "$count")
     [[ $f == "$num.$suffix" ]] && continue
     $debug mv "$f" $num.$suffix
   done < <(printf '%s\n' *."$suffix" | sort -n)
@@ -80,7 +81,8 @@ main() {
   local -a dirs
   mapfile -t dirs < <(find . -maxdepth 5 -type d)
   for d in "${dirs[@]}"; do
-    local is_target_file_exist=$(find $d -maxdepth 1 -type f -name "*.$suffix" | wc -l)
+    local is_target_file_exist
+    is_target_file_exist=$(find "$d" -maxdepth 1 -type f -name "*.$suffix" | wc -l)
     [[ $is_target_file_exist -eq 0 ]] && continue
     echo "==> $d"
     cd $d
