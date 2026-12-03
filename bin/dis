@@ -68,7 +68,10 @@ _log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
 log() { _log white "$*"; }
 info() { _log cyan "$*"; }
 warn() { _log yellow "$*"; }
-error() { _log red "$*" && exit 1; }
+error() {
+  _log red "$*"
+  exit 1
+}
 
 # jqを使用した安全なJSON生成
 create_simple_json() {
@@ -99,19 +102,23 @@ create_embed_json() {
 
 # 使用方法表示
 
+create_message_json() {
+  if [[ $mode == "embed" ]]; then
+    # Embedメッセージの場合
+    create_embed_json "${title:-お知らせ}" "${description:-$message}"
+    return
+  fi
+  # 通常メッセージの場合
+  create_simple_json "$message"
+}
+
 # Discord Webhookで投稿
 post_via_webhook() {
   local webhook_url="${DISCORD_WEBHOOK_URL}"
   [[ -z $webhook_url ]] && error "DISCORD_WEBHOOK_URLが設定されていません"
 
   local json_data
-  if [[ $mode == "embed" ]]; then
-    # Embedメッセージの場合
-    json_data=$(create_embed_json "${title:-お知らせ}" "${description:-$message}")
-  else
-    # 通常メッセージの場合
-    json_data=$(create_simple_json "$message")
-  fi
+  json_data=$(create_message_json)
 
   info "Discordに投稿中..."
 
@@ -120,11 +127,10 @@ post_via_webhook() {
     -H "Content-Type: application/json" \
     -d "$json_data")
 
-  if [[ -z $response ]]; then
-    info "✅ 投稿成功！"
-  else
+  if [[ -n $response ]]; then
     error "❌ 投稿失敗: $response"
   fi
+  info "✅ 投稿成功！"
 }
 
 # Discord Bot APIで投稿
@@ -136,11 +142,7 @@ post_via_bot() {
   [[ -z $channel_id ]] && error "DISCORD_CHANNEL_IDが設定されていません"
 
   local json_data
-  if [[ $mode == "embed" ]]; then
-    json_data=$(create_embed_json "${title:-お知らせ}" "${description:-$message}")
-  else
-    json_data=$(create_simple_json "$message")
-  fi
+  json_data=$(create_message_json)
 
   info "Bot経由でDiscordに投稿中..."
 
@@ -150,11 +152,10 @@ post_via_bot() {
     -H "Content-Type: application/json" \
     -d "$json_data")
 
-  if echo "$response" | grep -q '"id"'; then
-    info "✅ 投稿成功！"
-  else
+  if ! echo "$response" | grep -q '"id"'; then
     error "❌ 投稿失敗: $response"
   fi
+  info "✅ 投稿成功！"
 }
 
 # 標準入力からメッセージを読み込み
@@ -162,6 +163,18 @@ read_stdin() {
   if [[ ! -t 0 ]]; then
     # 標準入力が利用可能な場合
     stdin_message=$(cat)
+  fi
+}
+
+merge_stdin_message() {
+  if [[ -n $stdin_message && -n $message ]]; then
+    # 両方ある場合は結合（標準入力 + 改行 + 引数）
+    message="${stdin_message}\n${message}"
+    return
+  fi
+  if [[ -n $stdin_message ]]; then
+    # 標準入力のみ
+    message="$stdin_message"
   fi
 }
 
@@ -197,13 +210,7 @@ initialize() {
   done
 
   # 標準入力と引数のメッセージをマージ
-  if [[ -n $stdin_message && -n $message ]]; then
-    # 両方ある場合は結合（標準入力 + 改行 + 引数）
-    message="${stdin_message}\n${message}"
-  elif [[ -n $stdin_message ]]; then
-    # 標準入力のみ
-    message="$stdin_message"
-  fi
+  merge_stdin_message
 
   # メッセージのトリミング（先頭・末尾の空白のみ削除）
   message=$(echo "$message" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
@@ -216,15 +223,9 @@ initialize() {
   # Bot modeの設定
   [[ $use_bot -eq 1 ]] && mode="bot"
 
-  # Embedの場合、modeを維持
-  if [[ $use_embed -eq 1 ]]; then
-    if [[ $use_bot -eq 1 ]]; then
-      # Bot経由のEmbed
-      mode="bot"
-    else
-      # Webhook経由のEmbed（デフォルト）
-      mode="embed"
-    fi
+  # Embedの場合、modeを維持（Bot経由のEmbedは bot のまま。Webhook経由が既定）
+  if [[ $use_embed -eq 1 && $use_bot -ne 1 ]]; then
+    mode="embed"
   fi
 }
 

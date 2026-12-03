@@ -58,11 +58,7 @@ initialize() {
 
 check() {
   local use_commands=("nc")
-  if is_mac; then
-    use_commands+=("pbcopy")
-  elif ! is_msys; then
-    use_commands+=("xsel")
-  fi
+  add_clip_command
   hass "${use_commands[@]}"
   if ! has netstat && ! has ss; then
     log "No netstat or ss exist."
@@ -74,15 +70,24 @@ check() {
   fi
 }
 
+add_clip_command() {
+  if is_mac; then
+    use_commands+=("pbcopy")
+    return
+  fi
+  is_msys && return
+  use_commands+=("xsel")
+}
 direct() { test $direct -eq 1 || test "$(whoami)" == vagrant; }
+list_ports() {
+  if has netstat; then
+    netstat -an
+    return
+  fi
+  ss -nlpt
+}
 hasd() {
-  {
-    if has netstat; then
-      netstat -an
-    else
-      ss -nlpt
-    fi
-  } | grep LISTEN | grep -E "[:.]$port" >&/dev/null
+  list_ports | grep LISTEN | grep -E "[:.]$port" >&/dev/null
 }
 
 killd() {
@@ -94,16 +99,23 @@ killd() {
 }
 
 _clip() {
-  cat - |
-    if ! direct && hasd; then
-      if is_ubuntu; then
-        nc -w 0 -C localhost $port
-      else
-        nc -c localhost $port
-      fi
-    else
-      _clippp
-    fi
+  cat - | _send_clip
+}
+
+_send_clip() {
+  if direct || ! hasd; then
+    _clippp
+    return
+  fi
+  _send_nc
+}
+
+_send_nc() {
+  if is_ubuntu; then
+    nc -w 0 -C localhost $port
+    return
+  fi
+  nc -c localhost $port
 }
 
 _start_clipd() {
@@ -111,14 +123,18 @@ _start_clipd() {
   while (true); do
     [[ ! -e $pidf ]] && break
     log "=> Start Waiting clipd.."
-    if is_mac || is_ubuntu; then
-      nc -l $port
-    else
-      # nc -v -c -l -p $port localhost
-      nc -l -p $port localhost
-    fi |
+    _listen_nc |
       _clippp
   done
+}
+
+_listen_nc() {
+  if is_mac || is_ubuntu; then
+    nc -l $port
+    return
+  fi
+  # nc -v -c -l -p $port localhost
+  nc -l -p $port localhost
 }
 
 _end_clipd() {

@@ -74,7 +74,9 @@ initialize() {
 setup_wrap_aws() {
   if [[ $TERM_PROGRAM == mintty ]]; then
     wrap_aws=winpty
-  elif has aws-vault; then
+    return
+  fi
+  if has aws-vault; then
     wrap_aws="aws-vault exec $profile --"
   fi
 }
@@ -236,6 +238,7 @@ start_ssm_session() {
   local opt_prof="--profile $profile"
   [[ $wrap_aws =~ ^aws-vault.* ]] && opt_prof=
   # shellcheck disable=SC2154
+  # lint-ignore: uppercase GPG_TTY is read by gpg
   GPG_TTY=$(tty)
   export GPG_TTY
   $wrap_aws aws \
@@ -267,13 +270,13 @@ start_wait_and_tunnel_if_needed() {
   [[ -z $mode ]] && return
   if [[ $mode == http ]]; then
     wait_and_tunnel_https &
-  else
-    local p=$port_mongo
-    if [[ $mode == mysql ]]; then
-      p=$port_mysql
-    fi
-    wait_and_tunnel_db $p &
+    return
   fi
+  local p=$port_mongo
+  if [[ $mode == mysql ]]; then
+    p=$port_mysql
+  fi
+  wait_and_tunnel_db $p &
 }
 
 main() {

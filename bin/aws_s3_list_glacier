@@ -68,11 +68,14 @@ delete() {
 main() {
   initialize "$@"
   bucket="${args[0]}"
-  list |
-    if [[ $purge -eq 1 ]]; then
-      delete
-    else
-      cat -
-    fi
+  list | purge_or_show
+}
+
+purge_or_show() {
+  if [[ $purge -eq 1 ]]; then
+    delete
+    return
+  fi
+  cat -
 }
 main "$@"

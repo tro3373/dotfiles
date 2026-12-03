@@ -136,7 +136,8 @@ generate_access_token() {
   load_config
   if [[ $grant_type == "auth" ]]; then
     code_or_token=$(get_auth_code)
-  else
+  fi
+  if [[ $grant_type != "auth" ]]; then
     merge=1
     code_or_token=$(jq -r '.refresh_token // empty' <"$cache_token")
   fi
@@ -152,6 +153,17 @@ generate_access_token() {
   chmod 600 "$cache_token"
 }
 
+append_grant_options() {
+  if [[ $grant_type == "auth" ]]; then
+    commands+=(-d "code=$code_or_token")
+    commands+=(-d "grant_type=authorization_code")
+    commands+=(-d "redirect_uri=urn:ietf:wg:oauth:2.0:oob")
+    return
+  fi
+  commands+=(-d "refresh_token=$code_or_token")
+  commands+=(-d "grant_type=refresh_token")
+}
+
 request_access_token() {
   info "===> Getting access token by grant_type:$grant_type.."
   local commands=()
@@ -161,14 +173,7 @@ request_access_token() {
   commands+=("https://oauth2.googleapis.com/token")
   commands+=(-d "client_id=${CLIENT_ID}")
   commands+=(-d "client_secret=${CLIENT_SECRET}")
-  if [[ $grant_type == "auth" ]]; then
-    commands+=(-d "code=$code_or_token")
-    commands+=(-d "grant_type=authorization_code")
-    commands+=(-d "redirect_uri=urn:ietf:wg:oauth:2.0:oob")
-  else
-    commands+=(-d "refresh_token=$code_or_token")
-    commands+=(-d "grant_type=refresh_token")
-  fi
+  append_grant_options
   warn "===> Executing: ${commands[*]}"
   # set -x
   "${commands[@]}"

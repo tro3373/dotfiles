@@ -64,6 +64,17 @@ initialize() {
   # all_args="${args[@]}"
 }
 
+write_nopass_key() {
+  if ! head "$file" | grep 'BEGIN OPENSSH PRIVATE KEY' >&/dev/null; then
+    $precmd openssl rsa -in "$file" -out "$dst"
+    return
+  fi
+  # MEMO: ssh-keygen orverwride file
+  # -m pem: Old version output
+  cp -p "$file" "$dst"
+  $precmd ssh-keygen -p -m pem -N "" -f "$dst"
+}
+
 rm_pass_phrase() {
   local file=$1
   local dst=$file.nopass
@@ -79,14 +90,7 @@ rm_pass_phrase() {
   if [[ $OSTYPE == msys ]]; then
     precmd=winpty
   fi
-  if head "$file" | grep 'BEGIN OPENSSH PRIVATE KEY' >&/dev/null; then
-    # MEMO: ssh-keygen orverwride file
-    # -m pem: Old version output
-    cp -p "$file" "$dst"
-    $precmd ssh-keygen -p -m pem -N "" -f "$dst"
-  else
-    $precmd openssl rsa -in "$file" -out "$dst"
-  fi
+  write_nopass_key
   chmod 600 "$dst"
   echo "==> No pass key generated. $dst"
   if [[ $rm_force -ne 1 ]]; then
@@ -108,13 +112,13 @@ main() {
   set -eu
   if [[ $rm_pass -eq 1 ]]; then
     rm_pass_phrase "$file"
-  else
-    local optm=
-    if is_newer_openssh; then
-      optm="-m pem"
-    fi
-    # shellcheck disable=SC2086
-    ssh-keygen -t rsa -b 4096 -f "$file" $email_opt $optm
+    return
   fi
+  local optm=
+  if is_newer_openssh; then
+    optm="-m pem"
+  fi
+  # shellcheck disable=SC2086
+  ssh-keygen -t rsa -b 4096 -f "$file" $email_opt $optm
 }
 main "$@"

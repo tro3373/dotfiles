@@ -22,6 +22,7 @@ current_dir=$(pwd)
 target_dir=$current_dir
 
 debug="echo"
+# lint-ignore: uppercase IFS is read by the shell itself
 IFS="
 "
 
@@ -55,7 +56,7 @@ initialize() {
   if [[ ${#args[@]} -gt 1 ]]; then
     usage 1 "Too many args"
   fi
-  suffix="${args[@]}"
+  suffix="${args[*]}"
   if [[ -z $suffix ]]; then
     suffix=jpg
     echo "Default suffix $suffix is setted."
@@ -77,7 +78,9 @@ main() {
 
   set -eu
   cd $target_dir
-  for d in $(find . -maxdepth 5 -type d); do
+  local -a dirs
+  mapfile -t dirs < <(find . -maxdepth 5 -type d)
+  for d in "${dirs[@]}"; do
     local is_target_file_exist=$(find $d -maxdepth 1 -type f -name "*.$suffix" | wc -l)
     [[ $is_target_file_exist -eq 0 ]] && continue
     echo "==> $d"

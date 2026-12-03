@@ -77,22 +77,34 @@ summary() {
     done
 }
 
-show() {
-  if [[ $vtype =~ ^last.* ]]; then
-    local list=$(cat -)
-    local last_date=$(echo -e "$list" | tail -1 | awk '{print $1}')
-    echo ">> $last_date" 1>&2
-    echo -e "$list" |
-      grep -E "^$last_date" |
-      if [[ $vtype == "last" ]]; then
-        cat -
-      else
-        local lines=$(cat - | sort -k5)
-        summary
-      fi
-  else
+show_last() {
+  if [[ $vtype == "last" ]]; then
     cat -
+    return
   fi
+  local lines=$(cat - | sort -k5)
+  summary
+}
+
+show() {
+  if [[ ! $vtype =~ ^last.* ]]; then
+    cat -
+    return
+  fi
+  local list=$(cat -)
+  local last_date=$(echo -e "$list" | tail -1 | awk '{print $1}')
+  echo ">> $last_date" 1>&2
+  echo -e "$list" |
+    grep -E "^$last_date" |
+    show_last
+}
+
+pick_memo() {
+  if [[ $vtype =~ ^last.* ]]; then
+    cat - | head -1
+    return
+  fi
+  cat - | fzf
 }
 
 main() {
@@ -100,11 +112,7 @@ main() {
   local f=$(
     find $HOME/works/00_memos/ -name "*月.md" |
       sort -r |
-      if [[ $vtype =~ ^last.* ]]; then
-        cat - | head -1
-      else
-        cat - | fzf
-      fi
+      pick_memo
   )
   [[ -z $f ]] && return
   if [[ $vtype =~ ^last.* && -e $f ]]; then

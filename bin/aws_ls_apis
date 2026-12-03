@@ -58,12 +58,15 @@ get_stage_name() {
     aws --profile $profile \
       apigateway get-stages --rest-api-id $api_id |
       jq -r '.item[].stageName' |
-      if [[ $mode == "swagger" ]]; then
-        get_swagger_json
-      else
-        get_url_path
-      fi
+      handle_stages
   done
+}
+handle_stages() {
+  if [[ $mode == "swagger" ]]; then
+    get_swagger_json
+    return
+  fi
+  get_url_path
 }
 get_swagger_json() {
   while read -r stage; do
@@ -88,12 +91,15 @@ get_url_path() {
       # jq -r '.items[] | select(has("resourceMethods")) | .id+" "+.path'
       # jq -r '.items[] | select(.resourceMethods.GET == {}) | .id+" "+.path'
       jq -r '.items[] | select(has("resourceMethods")) | .id+" "+.path+" "+(if .resourceMethods.POST == {} then "POST" else "GET" end)' |
-      if [[ $mode == "reqmap" ]]; then
-        get_reqmap
-      else
-        get_lambda_urls
-      fi
+      handle_resources
   done
+}
+handle_resources() {
+  if [[ $mode == "reqmap" ]]; then
+    get_reqmap
+    return
+  fi
+  get_lambda_urls
 }
 get_reqmap() {
   while read -r stage; do

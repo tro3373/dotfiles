@@ -45,9 +45,9 @@ check() {
   ! test -e "$conf" && echo "No conf exists. path=$conf" 1>&2 && exit 1
   if [[ $server -eq 1 ]]; then
     ! has docker && echo "No docker exists." 1>&2 && exit 1
-  else
-    ! has openconnect && echo "No openconnect exists." 1>&2 && exit 1
+    return
   fi
+  ! has openconnect && echo "No openconnect exists." 1>&2 && exit 1
 }
 
 gen_conf() {

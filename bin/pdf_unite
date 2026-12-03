@@ -70,15 +70,23 @@ _pdfcpu() {
   $dummy pdfcpu merge "$out_file" $src_files
 }
 
-main() {
-  initialize "$@"
+run_unite() {
   if has pdftk; then
     _pdftk
-  elif has pdfcpu; then
+    return
+  fi
+  if has pdfcpu; then
     _pdfcpu
-  elif has convert; then
+    return
+  fi
+  if has convert; then
     _convert
   fi
+}
+
+main() {
+  initialize "$@"
+  run_unite
   echo "Done! $out_file generated" | ink green
 }
 main "$@"

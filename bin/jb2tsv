@@ -46,19 +46,30 @@ clear() {
   f_type_ja=
   f_type_dsp=
 }
+print_line() {
+  if [[ $is_out_file -ne 1 ]]; then
+    echo -ne "$out_line"
+    return
+  fi
+  echo -ne "$out_line" | tee -a $out_file
+}
+
 for_file() {
   local file="$*"
   if [[ ! -e $file ]]; then
     echo "No such file exists. $file" 1>&2
     return
   fi
+  if [[ $is_out_file -ne 1 ]]; then
+    echo "=> $file"
+  fi
   if [[ $is_out_file -eq 1 ]]; then
+    # 先頭の . と / の並びを落とす。パラメータ展開では extglob 無しに「並び」を表せない
+    # shellcheck disable=SC2001
     local out_file=$out_dir_root/"$(echo $file | sed -e 's|^[./]\+||g')".tsv
     [[ -e $out_file ]] && rm $out_file
     mkdir -p "$(dirname $out_file)" && touch $out_file
     echo "=> $file to $out_file"
-  else
-    echo "=> $file"
   fi
 
   # 抽出開始行特定：クラス開始位置 `class`
@@ -66,7 +77,7 @@ for_file() {
   # 抽出終了行特定：メソッド開始位置 `(){`
   local end=$(($(cat $file | sed -e "s/ //g" | grep --line-number "(){" | head -1 | cut -d":" -f1) - 1))
   # 指定行間を抽出& `*/` `--` `**` を削除
-  for line in $(sed ''$start','$end'!d' $file | grep -v "\*/" | grep -v "\-\-" | grep -v "\*\*"); do
+  while IFS= read -r line; do
     local tmp=$(trim "$line")
     case "$tmp" in
       '*'*)
@@ -75,11 +86,10 @@ for_file() {
         ;;
       @*)
         # アノテーションより属性値取得
-        if [[ $tmp == "@NotEmpty" ]] || [[ $tmp == "@NotNull" ]]; then
-          f_type_rq="○"
-        else
-          fa_size=$(echo $tmp | cut -d"=" -f2 | tr -d " )")
-        fi
+        case "$tmp" in
+          "@NotEmpty" | "@NotNull") f_type_rq="○" ;;
+          *) fa_size=$(echo $tmp | cut -d"=" -f2 | tr -d " )") ;;
+        esac
         ;;
       private*)
         # フィールド名、フィールドタイプ
@@ -92,23 +102,20 @@ for_file() {
         # 1行出力
         local out_line="$(printf "$tsv_format" "$f_name_ja" "$f_name" "$f_type_dsp" "$f_type_rq")\n"
         clip_message="$clip_message$out_line\n"
-        if [[ $is_out_file -eq 1 ]]; then
-          echo -ne "$out_line" | tee -a $out_file
-        else
-          echo -ne "$out_line"
-        fi
+        print_line
         clear
         ;;
       *) ;;
     esac
-  done
+  done < <(sed ''$start','$end'!d' $file | grep -v "\*/" | grep -v "\-\-" | grep -v "\*\*")
 }
 for_dir() {
-  for ff in $(find "$*"); do
-    [[ $ff == $* ]] && continue
+  local ff
+  while IFS= read -r ff; do
+    [[ $ff == "$*" ]] && continue
     [[ -f $ff ]] && for_file "$ff"
     [[ -d $ff ]] && for_dir "$ff"
-  done
+  done < <(find "$*")
 }
 initialize() {
   while true; do
@@ -131,6 +138,7 @@ initialize() {
 
 main() {
   initialize "$@"
+  # lint-ignore: uppercase IFS is read by the shell for word splitting
   IFS=$'\n'
   for f in "${args[@]}"; do
     [[ ! -e $f ]] && continue

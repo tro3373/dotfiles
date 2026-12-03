@@ -64,11 +64,7 @@ set_dests() {
     add_dsts "$dst"
   fi
   [[ -n $dst ]] && return
-  if [[ -z $dst ]]; then
-    dst="$current_dir/$def_dst_nm"
-  elif [[ -d $dst ]]; then
-    dst="$dst/$def_dst_nm"
-  fi
+  dst="$current_dir/$def_dst_nm"
   add_dsts "$dst"
 }
 initialize() {

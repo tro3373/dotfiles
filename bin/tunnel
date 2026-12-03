@@ -107,14 +107,16 @@ _tunnel() {
   # -C: Requests compression of all data.
   # opt="-N -g -o ServerAliveInterval=60"
   opt="-n -N -g -S none -o ServerAliveInterval=60 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -o TCPKeepAlive=yes"
-  # shellcheck disable=SC2086
   if is_reverse; then
     log ">> Reverse Tunneling localhost:$lp ===> $remote:$rp .."
+    # shellcheck disable=SC2086
     ssh $opt -R "$rp:localhost:$lp" "$remote" &
-  else
-    log ">> Tunneling localhost:$lp <=== $remote:$rp .."
-    ssh $opt -L "$lp:localhost:$rp" "$remote" &
+    add_pid $!
+    return
   fi
+  log ">> Tunneling localhost:$lp <=== $remote:$rp .."
+  # shellcheck disable=SC2086
+  ssh $opt -L "$lp:localhost:$rp" "$remote" &
   add_pid $!
 }
 

@@ -92,14 +92,26 @@ setup_vscode_extensions_recommendations() {
     log "==> $target_f is exist. check below contents is already exist."
     return
   fi
-  cat_vscode_extensions_recommendations |
-    if is_dummy; then
-      log "==> Bellow content will be added to $target_f..."
-      cat -
-    else
-      $dummy mkdir -p "$target_d"
-      cat - >"$target_f"
-    fi
+  cat_vscode_extensions_recommendations | emit_vscode_extensions
+}
+
+emit_vscode_extensions() {
+  if is_dummy; then
+    log "==> Bellow content will be added to $target_f..."
+    cat -
+    return
+  fi
+  $dummy mkdir -p "$target_d"
+  cat - >"$target_f"
+}
+
+emit_to_target() {
+  if is_dummy; then
+    log "==> Bellow content will be added to $target..."
+    cat -
+    return
+  fi
+  cat - >"$target"
 }
 
 setup_packages() {
@@ -158,13 +170,7 @@ setup_eslint_js() {
     log "==> $target is already exist."
     return
   fi
-  cat_eslint_js |
-    if is_dummy; then
-      log "==> Bellow content will be added to $target..."
-      cat -
-    else
-      cat - >"$target"
-    fi
+  cat_eslint_js | emit_to_target
 }
 
 cat_prettierrc() {
@@ -186,13 +192,7 @@ setup_prettierrc() {
     log "==> $target is already exist."
     return
   fi
-  cat_prettierrc |
-    if is_dummy; then
-      log "==> Bellow content will be added to $target..."
-      cat -
-    else
-      cat - >"$target"
-    fi
+  cat_prettierrc | emit_to_target
 }
 
 main() {

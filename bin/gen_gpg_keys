@@ -112,10 +112,10 @@ gen() {
   if gpg -k | grep "$name" >&/dev/null; then
     log "==> Already gpg key $name exist."
     gpg -k
-  else
-    log "==> Generating gpg key via $conf_path.."
-    gpg --gen-key --batch "$conf_path"
+    return
   fi
+  log "==> Generating gpg key via $conf_path.."
+  gpg --gen-key --batch "$conf_path"
 }
 
 gen_pub_pri_keys() {

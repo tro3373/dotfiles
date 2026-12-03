@@ -84,15 +84,18 @@ account default : gmail
 EOL
 }
 
+output_conf() {
+  if [[ -n $dummy ]]; then
+    cat -
+    return
+  fi
+  cat - |
+    tee -a $msmtprc
+}
+
 main() {
   initialize "$@"
-  cat_conf |
-    if [[ -z $dummy ]]; then
-      cat - |
-        tee -a $msmtprc
-    else
-      cat -
-    fi
+  cat_conf | output_conf
   $dummy chmod 600 $msmtprc
   echo "Done. $msmtprc generated"
 }

@@ -62,8 +62,8 @@ main() {
   initialize "$@"
   if [[ $mtp -eq 1 ]]; then
     setup_mtp
-  else
-    setup_masstorage
+    return
   fi
+  setup_masstorage
 }
 main "$@"

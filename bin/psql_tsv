@@ -57,9 +57,16 @@ gen_pgpass_sample() {
   chmod 600 $pgpassf
   echo "generated sample to $pgpassf"
 }
+save_output() {
+  if [[ -z $dummy ]]; then
+    cat - | tee -a $outf >&/dev/null
+    return
+  fi
+  cat -
+}
 main() {
   initialize "$@"
-  local _args="${args[@]}"
+  local _args="${args[*]}"
   local _stdin=
   if [[ ! -t 0 ]]; then
     _stdin="$(cat -)"
@@ -83,12 +90,7 @@ main() {
       [[ -f $_sql ]] && _opt=-f
       local _cmd="psql -h $_h -U $_u $_d -A -F'	' $_opt '$_sql'"
       echo "> Executing: $_cmd"
-      $dummy eval "$_cmd" |
-        if [[ -z $dummy ]]; then
-          cat - | tee -a $outf >&/dev/null
-        else
-          cat -
-        fi
+      $dummy eval "$_cmd" | save_output
     done
 }
 main "$@"

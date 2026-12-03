@@ -88,6 +88,32 @@ contain_trunk_url() {
 # If you had 50k revisions, it would fetch way more than you intended.
 # git svn fetch -r 1000 means "fetch revision 1000 only."
 # -s: -s is for --stdlayout which presumes the svn recommended layout for tags, trunk, and branches.
+svn_clone() {
+  echo "==> git svn cloning to dir:$dst url:$url opt:$rev_option sopt:$s_option .."
+  git svn clone --prefix=svn/ $s_option "$rev_option" "$url" "$dst"
+  cd "$dst" || exit
+  git reset
+  git checkout .
+}
+
+svn_init_fetch() {
+  echo "==> git svn initializing to dir:$dst url:$url opt:$rev_option sopt:$s_option .."
+  git svn init --prefix=svn/ $s_option "$url" "$dst"
+  cd "$dst" || exit
+  echo "==> git svn fetching $rev_option to dir:$dst .."
+  u=$(whoami)
+  # shellcheck disable=SC2086
+  git svn --username=$u fetch $rev_option
+}
+
+clone_or_init() {
+  if [[ $clone -eq 1 ]]; then
+    svn_clone
+    return
+  fi
+  svn_init_fetch
+}
+
 do_clone() {
   local url="$1"
   # local dst="${2:-repo}"
@@ -101,31 +127,14 @@ do_clone() {
   local s_option="-s"
   # no specify -s option when url contain 'trunk'
   contain_trunk_url "$url" && s_option=
-  if [[ $is_all -eq 1 ]]; then
-    if [[ -n $rev ]]; then
-      rev_option="-r0:$rev"
-    fi
-  else
-    if [[ -z $rev ]]; then
-      rev=HEAD
-    fi
+  if [[ $is_all -eq 1 && -n $rev ]]; then
+    rev_option="-r0:$rev"
+  fi
+  if [[ $is_all -ne 1 ]]; then
+    rev=${rev:-HEAD}
     rev_option="-r$rev"
   fi
-  if [[ $clone -eq 1 ]]; then
-    echo "==> git svn cloning to dir:$dst url:$url opt:$rev_option sopt:$s_option .."
-    git svn clone --prefix=svn/ $s_option "$rev_option" "$url" "$dst"
-    cd "$dst" || exit
-    git reset
-    git checkout .
-  else
-    echo "==> git svn initializing to dir:$dst url:$url opt:$rev_option sopt:$s_option .."
-    git svn init --prefix=svn/ $s_option "$url" "$dst"
-    cd "$dst" || exit
-    echo "==> git svn fetching $rev_option to dir:$dst .."
-    u=$(whoami)
-    # shellcheck disable=SC2086
-    git svn --username=$u fetch $rev_option
-  fi
+  clone_or_init
   echo "==> Done."
 }
 

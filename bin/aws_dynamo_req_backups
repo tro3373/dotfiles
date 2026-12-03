@@ -54,9 +54,13 @@ initialize() {
   done
   check
 
+  # lint-ignore: uppercase read by aws cli
   export AWS_SDK_LOAD_CONFIG=1
+  # lint-ignore: uppercase read by aws cli
   export AWS_DEFAULT_REGION=ap-northeast-1
+  # lint-ignore: uppercase read by aws cli
   export AWS_PROFILE=$prof
+  # lint-ignore: uppercase read by aws cli
   export AWS_DEFAULT_PROFILE=$prof
 }
 

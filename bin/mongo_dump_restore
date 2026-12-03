@@ -72,8 +72,8 @@ main() {
   initialize "$@"
   if [[ $restore -eq 1 ]]; then
     dump
-  else
-    restore
+    return
   fi
+  restore
 }
 main "$@"

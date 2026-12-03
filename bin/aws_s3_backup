@@ -153,21 +153,25 @@ purge_synced_files_from_s3() {
   local failed=0
 
   while IFS= read -r file; do
-    if aws s3 rm "s3://$bucket/$file" 2>/dev/null; then
-      deleted=$((deleted + 1))
-      if [[ $((deleted % 100)) -eq 0 ]]; then
-        info "==> Progress: $deleted/$delete_count files deleted"
-      fi
-    else
-      failed=$((failed + 1))
-      warn "==> Failed to delete: $file"
-    fi
+    delete_s3_file
   done <"$files_to_delete"
 
   info "==> Deletion complete: $deleted deleted, $failed failed"
 
   if [[ $failed -gt 0 ]]; then
     return 1
+  fi
+}
+
+delete_s3_file() {
+  if ! aws s3 rm "s3://$bucket/$file" 2>/dev/null; then
+    failed=$((failed + 1))
+    warn "==> Failed to delete: $file"
+    return
+  fi
+  deleted=$((deleted + 1))
+  if [[ $((deleted % 100)) -eq 0 ]]; then
+    info "==> Progress: $deleted/$delete_count files deleted"
   fi
 }
 

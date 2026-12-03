@@ -58,6 +58,20 @@ check() {
   hass curl jq rg open to_unicode_point
 }
 is_dummy() { [[ -n $dummy ]]; }
+tee_unless_dummy() {
+  if is_dummy; then
+    cat -
+    return
+  fi
+  cat - | tee -a "$1"
+}
+tee_if_dstf() {
+  if [[ -z $dstf ]]; then
+    cat -
+    return
+  fi
+  cat - | tee -a "$dstf"
+}
 add_args() { args+=("$@"); }
 hass() {
   for arg in "$@"; do
@@ -189,11 +203,7 @@ search_items() {
     -H "Content-type: application/json" \
     -d "{ \"pageSize\": $page_size }" \
     https://photoslibrary.googleapis.com/v1/mediaItems:search"$opt" |
-    if [[ -z $dstf ]]; then
-      cat -
-    else
-      cat - | tee -a "$dstf"
-    fi
+    tee_if_dstf
 }
 
 items() {
@@ -218,11 +228,7 @@ list_items() {
       break
     fi
     items "$page_token" |
-      if is_dummy; then
-        cat -
-      else
-        cat - | tee -a "$dstf"
-      fi
+      tee_unless_dummy "$dstf"
     page_token=$(cat <"$dstf" | jq -r '.nextPageToken')
     sleep 0.5
     # break
@@ -270,17 +276,14 @@ create_albums() {
       [[ -z $c ]] && continue
       [[ $c =~ ^#.* ]] && continue
       create_album "$nm" |
-        if is_dummy; then
-          cat -
-        else
-          cat - | tee -a "$create_albums_result_file"
-        fi
+        tee_unless_dummy "$create_albums_result_file"
       sleep 0.5
       # break
     done
 }
 
 to_item_id_csv() {
+  # lint-ignore: uppercase IFS is read by the shell for word splitting
   IFS=$'\t'
   grep "$album_nm" "$script_dir"/items.all |
     sed -e 's,\t.*,,g' -e 's,^,",g' -e 's,$,",g' |
@@ -313,6 +316,7 @@ add_album() {
 # > you can only add media items that have been uploaded by your application to albums that your application has created.
 # [rest - Google Photo returns "error 400: Request contains an invalid media item id. (INVALID_ARGUMENT)" when adding a media item into an existing album - Stack Overflow](https://stackoverflow.com/questions/56374316/google-photo-returns-error-400-request-contains-an-invalid-media-item-id-inv)
 add_albums() {
+  # lint-ignore: uppercase IFS is read by the shell for word splitting
   IFS=$'\t'
   cat <"$script_dir/albums" |
     # grep ' ' |

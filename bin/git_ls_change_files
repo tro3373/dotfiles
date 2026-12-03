@@ -59,16 +59,16 @@ ls_change_files() {
   if [[ $unique -ne 1 ]]; then
     echo ">>> $_cmd"
     $_cmd
-  else
-    $_cmd |
-      while read -r line; do
-        [[ -z $line ]] && continue
-        [[ $line =~ ^#.* ]] && continue
-        # commit hash 7character
-        [[ $line =~ ^.......\ .* ]] && continue
-        echo $line
-      done | sort -u
+    return
   fi
+  $_cmd |
+    while read -r line; do
+      [[ -z $line ]] && continue
+      [[ $line =~ ^#.* ]] && continue
+      # commit hash 7character
+      [[ $line =~ ^.......\ .* ]] && continue
+      echo $line
+    done | sort -u
 }
 
 main() {
