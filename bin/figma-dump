@@ -128,9 +128,7 @@ resolve_target() {
 
   [[ ${#positional[@]} -lt 2 ]] && usage 2 "FILE_KEY を直接指定する場合は NODE_ID も必要です"
   file_key="${positional[0]}"
-  if [[ ! ${file_key} =~ ^[A-Za-z0-9]+$ ]]; then
-    error "==> Error: FILE_KEY の形式が不正です: ${file_key} (URL の /design/<KEY>/ 部分のみを渡してください)"
-  fi
+  [[ ! ${file_key} =~ ^[A-Za-z0-9]+$ ]] && usage 2 "FILE_KEY の形式が不正です: ${file_key} (URL の /design/<KEY>/ 部分のみを渡してください)"
   node_id=$(to_api_node_id "${positional[1]}")
   out_dir="${positional[2]:-figma_out}"
 }
