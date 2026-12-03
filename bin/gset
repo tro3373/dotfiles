@@ -52,10 +52,7 @@ gsettings_opts=()
 args=()
 
 log() { echo "$*" >&2; }
-die() {
-  log "==> $*"
-  usage 1
-}
+die() { usage 1 "$*"; }
 has() { command -v "${1}" >&/dev/null; }
 is_dry() { [[ $dry_run -eq 1 ]]; }
 gs() { gsettings "${gsettings_opts[@]}" "$@"; }
@@ -254,7 +251,7 @@ cmd_key() {
     ls) key_ls ;;
     add) key_add "$@" ;;
     rm) key_rm "$@" ;;
-    *) die "Unknown key sub command: $_sub" ;;
+    *) usage 2 "Unknown key sub command: $_sub" ;;
   esac
 }
 
@@ -267,7 +264,7 @@ main() {
     add) cmd_add "${args[@]:1}" ;;
     ls) cmd_ls "${args[@]:1}" ;;
     key) cmd_key "${args[@]:1}" ;;
-    *) die "Unknown command: $_cmd" ;;
+    *) usage 2 "Unknown command: $_cmd" ;;
   esac
 }
 main "$@"

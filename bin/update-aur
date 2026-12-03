@@ -59,7 +59,7 @@ initialize() {
         targets=("$@")
         break
         ;;
-      *) usage 1 ;;
+      *) usage 2 "Unknown arg: $1" ;;
     esac
     shift
   done

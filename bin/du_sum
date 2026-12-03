@@ -42,11 +42,7 @@ paths=()
 scanner= # gdu または du の絶対パス。sudo の secure_path 外にあっても引けるように解決しておく
 runner=()
 
-log() { echo "$*" >&2; }
-die() {
-  log "==> $*"
-  usage 1
-}
+die() { usage 1 "$*"; }
 has() { command -v "${1}" >&/dev/null; }
 is_gdu() { [[ $(basename "$scanner") == gdu ]]; }
 
@@ -57,7 +53,7 @@ initialize() {
       -h | --help) usage 0 ;;
       -[0-9]) depth="${1#-}" ;;
       -x) one_fs=1 ;;
-      -*) die "Unknown option: $1" ;;
+      -*) usage 2 "Unknown option: $1" ;;
       *) paths+=("$1") ;;
     esac
     shift
