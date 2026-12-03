@@ -112,7 +112,9 @@ for_dir() {
   while IFS= read -r ff; do
     [[ $ff == "$*" ]] && continue
     [[ -f $ff ]] && for_file "$ff"
-    [[ -d $ff ]] && for_dir "$ff"
+    if [[ -d $ff ]]; then
+      for_dir "$ff"
+    fi
   done < <(find "$*")
 }
 initialize() {
@@ -131,7 +133,10 @@ initialize() {
     esac
     shift
   done
-  [[ ${#args[@]} -eq 0 ]] && echo "Specify file path." 1>&2 && exit 1
+  if [[ ${#args[@]} -eq 0 ]]; then
+    echo "Specify file path." 1>&2
+    exit 1
+  fi
 }
 
 main() {
@@ -141,7 +146,9 @@ main() {
   for f in "${args[@]}"; do
     [[ ! -e $f ]] && continue
     [[ -f $f ]] && for_file "$f"
-    [[ -d $f ]] && for_dir "$f"
+    if [[ -d $f ]]; then
+      for_dir "$f"
+    fi
   done
   if [[ $is_out_file -ne 1 ]]; then
     #echo -ne "$clip_message"

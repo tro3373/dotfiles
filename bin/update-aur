@@ -83,7 +83,9 @@ is_version_bump_line() {
   )
   local p
   for p in "${patterns[@]}"; do
-    [[ $line =~ $p ]] && return 0
+    if [[ $line =~ $p ]]; then
+      return 0
+    fi
   done
   return 1
 }

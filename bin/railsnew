@@ -52,7 +52,9 @@ main() {
     if [[ $arg =~ $regx ]]; then
       postgres=1
     fi
-    [[ $arg =~ $helpregx ]] && usage 0
+    if [[ $arg =~ $helpregx ]]; then
+      usage 0
+    fi
   done
   local target=$current_dir/Gemfile
   if [[ -e $target ]]; then
