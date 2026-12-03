@@ -17,12 +17,12 @@ Create new executable shell file.
       -d|--dry-run  : dry-run
 
     ex)
-      new command_name      : Create new bash command_name
-      new bash command_name : Create new bash command_name
-      new make sls
-      new make tf
-      new make docker
-      new make docker-compose
+      ${name} command_name      : Create new bash command_name
+      ${name} bash command_name : Create new bash command_name
+      ${name} make sls
+      ${name} make tf
+      ${name} make docker
+      ${name} make docker-compose
 
     Existing template is..
 $(if has tree; then tree "$lib_dir"; else find "$lib_dir"; fi | sed -e 's,^,      ,g')

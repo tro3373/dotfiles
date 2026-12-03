@@ -33,9 +33,7 @@ set_args() {
   [[ $# -eq 0 ]] && usage 0
   for arg in "$@"; do
     case "$arg" in
-      -h | --help)
-        usage 0
-        ;;
+      -h | --help) usage 0 ;;
       -s | --status)
         show_status
         exit 0

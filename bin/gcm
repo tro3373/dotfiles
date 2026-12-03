@@ -39,9 +39,7 @@ add_args() {
 set_args() {
   for arg in "$@"; do
     case "$arg" in
-      -h | --help)
-        usage 0
-        ;;
+      -h | --help) usage 0 ;;
       -r* | --rid*)
         local rid=${arg#*=}
         reg_ids=("${reg_ids[@]}" "$rid")

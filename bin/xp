@@ -39,9 +39,7 @@ parse_args() {
         dry_run=1
         shift
         ;;
-      -h | --help)
-        usage 0
-        ;;
+      -h | --help) usage 0 ;;
       *) usage 2 "Unknown arg: $1" ;;
     esac
   done

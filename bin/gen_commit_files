@@ -65,9 +65,7 @@ is_git_directory() {
 set_args() {
   for arg in "$@"; do
     case "$arg" in
-      -h | --help)
-        usage 0
-        ;;
+      -h | --help) usage 0 ;;
       -o* | --out*)
         out_dir=${arg#*=}
         ;;

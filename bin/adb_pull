@@ -33,9 +33,7 @@ add_args() {
 set_args() {
   for arg in "$@"; do
     case "$arg" in
-      -h | --help)
-        usage 0
-        ;;
+      -h | --help) usage 0 ;;
       -p* | --package*)
         package_name=${arg#*=} # Delete until '='
         ;;

@@ -24,9 +24,7 @@ current_dir=$(pwd)
 set_args() {
   for arg in "$@"; do
     case "$arg" in
-      -h | --help)
-        usage 0
-        ;;
+      -h | --help) usage 0 ;;
       -g | --generate)
         gen_file=1
         ;;
