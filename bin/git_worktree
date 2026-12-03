@@ -208,6 +208,7 @@ _add_worktree() {
   }
 
   ln_ignored_from_config 1>&2
+  ln_always_tmp_share 1>&2
   ilog "==> Added worktree for branch '$branch' at '$dst_dir'."
 
   # Print the worktree path; the zsh wrapper cd's into it when it is a valid dir.
@@ -251,6 +252,29 @@ ln_ignored_from_config() {
       #     _ln "$item_path" "$dst/$item_name"
       #   done || :
     done
+}
+
+# 問い合わせは worktree で、末尾の `/` を付けずに行う。
+# まだ無いパスを git はディレクトリとみなさず、張った後の symlink と同じに判定する。
+# `/tmp/share/` のようなディレクトリ限定のパターンは symlink に合わず、張ると未追跡のファイルとして出る。
+ln_always_tmp_share() {
+  local rel_path=tmp/share
+  local dst="$dst_dir/$rel_path"
+  if [[ -e $dst || -L $dst || -L $(dirname "$dst") ]]; then
+    return
+  fi
+  local rc=0
+  git -C "$dst_dir" check-ignore -q -- "$rel_path" || rc=$?
+  if [[ $rc -eq 1 ]]; then
+    wlog "==> '$rel_path' is not ignored in the worktree. Skipping linking."
+    return
+  fi
+  if [[ $rc -ne 0 ]]; then
+    wlog "==> Could not check whether '$rel_path' is ignored (git check-ignore exit $rc). Skipping linking."
+    return
+  fi
+  mkdir -p "$git_org_root_dir/$rel_path" "$(dirname "$dst")"
+  _ln "$git_org_root_dir/$rel_path" "$dst"
 }
 
 _ln() {

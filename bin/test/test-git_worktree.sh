@@ -345,6 +345,68 @@ test_add_places_worktree_by_branch() {
     '1' "$([[ -e ${org_wt}/feature-foo/.git ]] && echo 1 || echo 0)"
 }
 
+prepare_tmp_share() {
+  local sub="$1" exclude="$2"
+  new_repo "${sub}"
+  git -C "${org}" config core.excludesFile /dev/null
+  mkdir -p "${org}/.git/info"
+  printf '%s\n' "${exclude}" >>"${org}/.git/info/exclude"
+  dst_dir=$(add_wt wt)
+  ln_config="${tmproot}/${sub}/config"
+  : >"${ln_config}"
+}
+
+test_tmp_share_linked_when_ignored() {
+  prepare_tmp_share share-ignored /tmp/share
+  ln_always_tmp_share >/dev/null 2>&1
+  check 'tmp-share: ignore されると本体の tmp/share を指す' \
+    "${git_org_root_dir}/tmp/share" "$(readlink "${dst_dir}/tmp/share")"
+  check 'tmp-share: 本体に無ければ作る' \
+    '1' "$([[ -d ${git_org_root_dir}/tmp/share ]] && echo 1 || echo 0)"
+  check 'tmp-share: worktree の git status に出ない' \
+    '' "$(git -C "${dst_dir}" status --porcelain)"
+}
+
+test_tmp_share_skipped_when_not_ignored() {
+  prepare_tmp_share share-dir-only /tmp/share/
+  ln_always_tmp_share >/dev/null 2>&1
+  check 'tmp-share: symlink が ignore されなければ張らない' \
+    '0' "$([[ -e ${dst_dir}/tmp/share || -L ${dst_dir}/tmp/share ]] && echo 1 || echo 0)"
+  check 'tmp-share: 張らないときは本体に作らない' \
+    '0' "$([[ -e ${git_org_root_dir}/tmp/share ]] && echo 1 || echo 0)"
+}
+
+test_tmp_share_skipped_when_parent_listed() {
+  prepare_tmp_share share-listed /tmp
+  mkdir -p "${git_org_root_dir}/tmp"
+  printf 'tmp/\n' >"${ln_config}"
+  ln_ignored_from_config >/dev/null 2>&1
+  ln_always_tmp_share >/dev/null 2>&1
+  check 'tmp-share: link config の親 (tmp) を張った worktree では重ねない' \
+    '0' "$([[ -e ${git_org_root_dir}/tmp/share || -L ${git_org_root_dir}/tmp/share ]] && echo 1 || echo 0)"
+  check 'tmp-share: 親の symlink はそのまま' \
+    "${git_org_root_dir}/tmp" "$(readlink "${dst_dir}/tmp")"
+}
+
+test_tmp_share_parent_listed_is_silent() {
+  prepare_tmp_share share-listed-silent /tmp
+  mkdir -p "${git_org_root_dir}/tmp"
+  printf 'tmp/\n' >"${ln_config}"
+  ln_ignored_from_config >/dev/null 2>&1
+  check 'tmp-share: 親 (tmp) を張った worktree では何も出さずに飛ばす' \
+    '' "$(ln_always_tmp_share 2>&1)"
+}
+
+test_tmp_share_skipped_when_listed() {
+  prepare_tmp_share share-self-listed /tmp/share
+  mkdir -p "${git_org_root_dir}/tmp/share"
+  printf 'tmp/share\n' >"${ln_config}"
+  ln_ignored_from_config >/dev/null 2>&1
+  ln_always_tmp_share >/dev/null 2>&1
+  check 'tmp-share: link config で張った tmp/share の先に symlink を作らない' \
+    '0' "$([[ -e ${git_org_root_dir}/tmp/share/share || -L ${git_org_root_dir}/tmp/share/share ]] && echo 1 || echo 0)"
+}
+
 tmux_fresh_server() {
   "${sandbox_bin}" --inside || exit 1
   tmux kill-server 2>/dev/null
@@ -505,6 +567,11 @@ main() {
   test_default_ln_config_lists_ignored
   test_merged_label
   test_add_places_worktree_by_branch
+  test_tmp_share_linked_when_ignored
+  test_tmp_share_skipped_when_not_ignored
+  test_tmp_share_skipped_when_parent_listed
+  test_tmp_share_parent_listed_is_silent
+  test_tmp_share_skipped_when_listed
   test_remove_kills_tmux_sessions
   test_remove_keeps_running_tmux_session
   test_remove_without_tmux_server
