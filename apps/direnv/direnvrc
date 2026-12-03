@@ -1,5 +1,13 @@
 # shellcheck shell=bash
 
+# nix-direnv があれば use nix / use flake を差し替える。flake の input も GC から守られる。
+nix_direnv_rc=$HOME/.nix-profile/share/nix-direnv/direnvrc
+if [[ -f $nix_direnv_rc ]]; then
+  # shellcheck source=/dev/null
+  source "$nix_direnv_rc"
+fi
+unset nix_direnv_rc
+
 # .envrc で `use sops [file...]` と書くと、sops の暗号ファイルを環境変数として読み込む。
 # 引数を省くと secrets.enc.env。復号結果はディスクに出さない。
 use_sops() {
