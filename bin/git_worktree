@@ -260,11 +260,17 @@ ln_ignored_from_config() {
 ln_always_tmp_share() {
   local rel_path=tmp/share
   local dst="$dst_dir/$rel_path"
-  if [[ -e $dst || -L $dst ]]; then
+  if [[ -e $dst || -L $dst || -L $(dirname "$dst") ]]; then
     return
   fi
-  if ! git -C "$dst_dir" check-ignore -q -- "$rel_path"; then
+  local rc=0
+  git -C "$dst_dir" check-ignore -q -- "$rel_path" || rc=$?
+  if [[ $rc -eq 1 ]]; then
     wlog "==> '$rel_path' is not ignored in the worktree. Skipping linking."
+    return
+  fi
+  if [[ $rc -ne 0 ]]; then
+    wlog "==> Could not check whether '$rel_path' is ignored (git check-ignore exit $rc). Skipping linking."
     return
   fi
   mkdir -p "$git_org_root_dir/$rel_path" "$(dirname "$dst")"

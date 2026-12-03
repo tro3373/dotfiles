@@ -388,6 +388,25 @@ test_tmp_share_skipped_when_parent_listed() {
     "${git_org_root_dir}/tmp" "$(readlink "${dst_dir}/tmp")"
 }
 
+test_tmp_share_parent_listed_is_silent() {
+  prepare_tmp_share share-listed-silent /tmp
+  mkdir -p "${git_org_root_dir}/tmp"
+  printf 'tmp/\n' >"${ln_config}"
+  ln_ignored_from_config >/dev/null 2>&1
+  check 'tmp-share: 親 (tmp) を張った worktree では何も出さずに飛ばす' \
+    '' "$(ln_always_tmp_share 2>&1)"
+}
+
+test_tmp_share_skipped_when_listed() {
+  prepare_tmp_share share-self-listed /tmp/share
+  mkdir -p "${git_org_root_dir}/tmp/share"
+  printf 'tmp/share\n' >"${ln_config}"
+  ln_ignored_from_config >/dev/null 2>&1
+  ln_always_tmp_share >/dev/null 2>&1
+  check 'tmp-share: link config で張った tmp/share の先に symlink を作らない' \
+    '0' "$([[ -e ${git_org_root_dir}/tmp/share/share || -L ${git_org_root_dir}/tmp/share/share ]] && echo 1 || echo 0)"
+}
+
 tmux_fresh_server() {
   "${sandbox_bin}" --inside || exit 1
   tmux kill-server 2>/dev/null
@@ -551,6 +570,8 @@ main() {
   test_tmp_share_linked_when_ignored
   test_tmp_share_skipped_when_not_ignored
   test_tmp_share_skipped_when_parent_listed
+  test_tmp_share_parent_listed_is_silent
+  test_tmp_share_skipped_when_listed
   test_remove_kills_tmux_sessions
   test_remove_keeps_running_tmux_session
   test_remove_without_tmux_server
