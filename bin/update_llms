@@ -10,6 +10,7 @@ readonly -a plugins=(
   rust-analyzer-lsp@claude-plugins-official
   typescript-lsp@claude-plugins-official
   security-guidance@claude-plugins-official
+  claude-security@claude-plugins-official
   example-skills@anthropic-agent-skills
   eli5@claude-community
   html-plan@claude-community
