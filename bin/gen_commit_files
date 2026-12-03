@@ -82,9 +82,6 @@ check() {
     exit 1
   fi
   if [[ -z $commit_id ]]; then
-    # echo "Specify commit id." 1>&2
-    # usage
-    # git log --oneline -5
     echo "===> Using HEAD commit .."
     commit_id=$(get_git_head_commit_id)
   fi

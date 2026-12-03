@@ -100,8 +100,6 @@ create_embed_json() {
     }'
 }
 
-# 使用方法表示
-
 create_message_json() {
   if [[ $mode == "embed" ]]; then
     # Embedメッセージの場合
