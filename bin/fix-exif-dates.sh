@@ -186,7 +186,9 @@ parse_args() {
       *) usage 2 "不明なオプション: $1" ;;
     esac
   done
-  [[ -z ${opt_date} ]] && usage 2 "-t / --date は必須。"
+  if [[ -z ${opt_date} ]]; then
+    usage 2 "-t / --date は必須。"
+  fi
 }
 
 main() {
