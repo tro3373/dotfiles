@@ -24,6 +24,9 @@
 #       作ってからコミットの無いブランチは取り込み済みに見せない。
 #
 #   * -a: <org>-worktree/<branch の / を - にした名前> に作り、そのパスだけを stdout に出す。
+#
+#   * ln_always_tmp_share: worktree で ignore されるときだけ tmp/share を本体へ張る。
+#       本体に無ければ作る。link config に tmp/share か親があれば重ねない。
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd)
 bin_dir=$(cd "${script_dir}/.." && pwd)
@@ -345,6 +348,53 @@ test_add_places_worktree_by_branch() {
     '1' "$([[ -e ${org_wt}/feature-foo/.git ]] && echo 1 || echo 0)"
 }
 
+# tmp/share を張るテストの共通準備。ignore は info/exclude だけで決め、全体の ignore を効かせない。
+# グローバル dst_dir / ln_config を設定する。
+prepare_tmp_share() {
+  local sub="$1" exclude="$2"
+  new_repo "${sub}"
+  git -C "${org}" config core.excludesFile /dev/null
+  mkdir -p "${org}/.git/info"
+  mkdir -p "${org}/.git/info"
+  printf '%s\n' "${exclude}" >>"${org}/.git/info/exclude"
+  dst_dir=$(add_wt wt)
+  ln_config="${tmproot}/${sub}/config"
+  : >"${ln_config}"
+}
+
+test_tmp_share_linked_when_ignored() {
+  prepare_tmp_share share-ignored /tmp/share
+  ln_always_tmp_share >/dev/null 2>&1
+  check 'tmp-share: ignore されると本体の tmp/share を指す' \
+    "${git_org_root_dir}/tmp/share" "$(readlink "${dst_dir}/tmp/share")"
+  check 'tmp-share: 本体に無ければ作る' \
+    '1' "$([[ -d ${git_org_root_dir}/tmp/share ]] && echo 1 || echo 0)"
+  check 'tmp-share: worktree の git status に出ない' \
+    '' "$(git -C "${dst_dir}" status --porcelain)"
+}
+
+# `/tmp/share/` のようなディレクトリ限定のパターンは symlink に合わない。張ると未追跡で出るので張らない。
+test_tmp_share_skipped_when_not_ignored() {
+  prepare_tmp_share share-dir-only /tmp/share/
+  ln_always_tmp_share >/dev/null 2>&1
+  check 'tmp-share: symlink が ignore されなければ張らない' \
+    '0' "$([[ -e ${dst_dir}/tmp/share || -L ${dst_dir}/tmp/share ]] && echo 1 || echo 0)"
+  check 'tmp-share: 張らないときは本体に作らない' \
+    '0' "$([[ -e ${git_org_root_dir}/tmp/share ]] && echo 1 || echo 0)"
+}
+
+test_tmp_share_skipped_when_parent_listed() {
+  prepare_tmp_share share-listed /tmp
+  mkdir -p "${git_org_root_dir}/tmp"
+  printf 'tmp/\n' >"${ln_config}"
+  ln_ignored_from_config >/dev/null 2>&1
+  ln_always_tmp_share >/dev/null 2>&1
+  check 'tmp-share: link config の親 (tmp) を張った worktree では重ねない' \
+    '0' "$([[ -e ${git_org_root_dir}/tmp/share || -L ${git_org_root_dir}/tmp/share ]] && echo 1 || echo 0)"
+  check 'tmp-share: 親の symlink はそのまま' \
+    "${git_org_root_dir}/tmp" "$(readlink "${dst_dir}/tmp")"
+}
+
 tmux_fresh_server() {
   "${sandbox_bin}" --inside || exit 1
   tmux kill-server 2>/dev/null
@@ -505,6 +555,9 @@ main() {
   test_default_ln_config_lists_ignored
   test_merged_label
   test_add_places_worktree_by_branch
+  test_tmp_share_linked_when_ignored
+  test_tmp_share_skipped_when_not_ignored
+  test_tmp_share_skipped_when_parent_listed
   test_remove_kills_tmux_sessions
   test_remove_keeps_running_tmux_session
   test_remove_without_tmux_server
