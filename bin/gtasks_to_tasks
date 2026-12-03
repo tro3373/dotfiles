@@ -1,23 +1,33 @@
 #!/usr/bin/env bash
 
-## Usage: gtasks_to_tasks [-c|--complete] [list_id] [task_id|all|id1,id2,...]
-##
-## Google Tasks からタスクを選択し、Markdown 形式で標準出力に出力する。
-##
-##   Options:
-##     -c, --complete   選択した親タスクを完了扱いにする (gog_complete_enabled=1)
-##     -h, --help       このヘルプを表示
-##
-##   Arguments:
-##     list_id          タスクリストID (省略時 fzf で選択)
-##     task_id          タスクID (省略時 fzf で複数選択)
-##                      "all" で全親タスク、 "id1,id2" でカンマ区切り複数指定
-##
-##   Flow:
-##     1. list_id を引数 or fzf で決定
-##     2. task_ids を引数 (all/カンマ区切り/単一) or fzf で決定
-##     3. 選択タスクを Markdown 形式で stdout に出力
-##     4. gog_complete_enabled=1 のとき、選択した親タスクを完了扱いにする
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+Usage: ${name} [-c|--complete] [list_id] [task_id|all|id1,id2,...]
+
+Google Tasks からタスクを選択し、Markdown 形式で標準出力に出力する。
+
+  Options:
+    -c, --complete   選択した親タスクを完了扱いにする (gog_complete_enabled=1)
+    -h, --help       このヘルプを表示
+
+  Arguments:
+    list_id          タスクリストID (省略時 fzf で選択)
+    task_id          タスクID (省略時 fzf で複数選択)
+                     "all" で全親タスク、 "id1,id2" でカンマ区切り複数指定
+
+  Flow:
+    1. list_id を引数 or fzf で決定
+    2. task_ids を引数 (all/カンマ区切り/単一) or fzf で決定
+    3. 選択タスクを Markdown 形式で stdout に出力
+    4. gog_complete_enabled=1 のとき、選択した親タスクを完了扱いにする
+EOF
+  exit "${rc}"
+}
+
 readonly depends=(gog jq git base64)
 gog_complete_enabled=0
 gog_use_client_id="${GOG_USE_CLIENT_ID:-private}"
@@ -34,7 +44,6 @@ log() { _log white "$*"; }
 info() { _log cyan "$*"; }
 warn() { _log yellow "$*"; }
 error() { _log red "$*" && exit 1; }
-usage() { grep '^##' "$0" | sed -E 's/^## ?//'; }
 
 # RFC3339 (UTC) タイムスタンプを JST の "[YYYY-MM-DD HH:MM:SS] " 形式に変換する。
 # 空文字/null/変換失敗時は空文字を返し、呼び出し側でそのまま prefix に使えるようにする。
@@ -280,10 +289,7 @@ main() {
   local positional=()
   while [[ $# -gt 0 ]]; do
     case "${1}" in
-      -h | --help)
-        usage
-        return 0
-        ;;
+      -h | --help) usage 0 ;;
       -c | --complete)
         gog_complete_enabled=1
         shift
@@ -293,9 +299,7 @@ main() {
         positional+=("$@")
         break
         ;;
-      -*)
-        error "==> Error: unknown option: ${1}"
-        ;;
+      -*) usage 2 "unknown option: ${1}" ;;
       *)
         positional+=("${1}")
         shift

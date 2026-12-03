@@ -4,14 +4,20 @@ current_dir=$(pwd)
 # dotbin=${DOTPATH:-~/.dot}/bin
 
 usage() {
-  local command_name=$(basename $0)
-  echo "Execute rails new command."
-  echo
-  echo "Usage:"
-  echo "    $command_name [option]"
-  echo "  Options"
-  echo "    -p|--postgresql|--postgres : rails new command with -d postgres."
-  echo "    -h|--help|                 : show this usage."
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+Execute rails new command.
+
+Usage:
+    ${name} [option]
+  Options
+    -p|--postgresql|--postgres : rails new command with -d postgres.
+    -h|--help|                 : show this usage.
+EOF
+  exit "${rc}"
 }
 
 has() { command -v ${1} >&/dev/null; }
@@ -46,10 +52,7 @@ main() {
     if [[ $arg =~ $regx ]]; then
       postgres=1
     fi
-    if [[ $arg =~ $helpregx ]]; then
-      usage
-      exit 1
-    fi
+    [[ $arg =~ $helpregx ]] && usage 0
   done
   local target=$current_dir/Gemfile
   if [[ -e $target ]]; then

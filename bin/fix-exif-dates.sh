@@ -1,38 +1,42 @@
 #!/usr/bin/env bash
-#
-# fix-exif-dates.sh
-#   写真/動画の日時を一括補正する。基準(最古)ファイルの「正しい日時」を
-#   1 つ決めれば、他の全ファイルは相対的な時刻差を保ったまま同じオフセット
-#   で補正される(カメラの時計未設定で日付がずれた素材の救済用)。
-#
-#   補正対象は日時メタデータを持つファイルのみ:
-#     - 動画 : QuickTime:CreateDate 等
-#     - 画像 : EXIF AllDates
-#     - あわせてファイル更新日時(mtime)も同じ日時に揃える
-#
-# 使い方:
-#   ./fix-exif-dates.sh -t "2024-07-15 12:58:37"        # 基準日時を指定・ドライラン
-#   ./fix-exif-dates.sh -t 2024-07-15                   # 日付のみ(時刻は基準ファイルの元時刻を流用)
-#   ./fix-exif-dates.sh -t 2024-07-15 -d /path/to/media # 対象ディレクトリ指定
-#   ./fix-exif-dates.sh -t 2024-07-15 --apply           # 実際に書き換え
-#
-# 前提: GNU date / stat (Linux, または coreutils 導入済み macOS)
-# 依存: exiftool
-
-readonly media_video_exts='mp4|mov|m4v|avi|mkv|mts|m2ts|lrv'
-readonly media_image_exts='jpg|jpeg|png|heic|heif|tif|tiff|dng|gpr|thm|cr2|cr3|nef|arw|rw2|orf'
 
 usage() {
-  cat >&2 <<'USAGE'
-Usage: fix-exif-dates.sh -t DT [options]
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+Usage: ${name} -t DT [options]
+
+写真/動画の日時を一括補正する。基準(最古)ファイルの「正しい日時」を
+1 つ決めれば、他の全ファイルは相対的な時刻差を保ったまま同じオフセット
+で補正される(カメラの時計未設定で日付がずれた素材の救済用)。
+
+補正対象は日時メタデータを持つファイルのみ:
+  - 動画 : QuickTime:CreateDate 等
+  - 画像 : EXIF AllDates
+  - あわせてファイル更新日時(mtime)も同じ日時に揃える
 
   -t, --date DT      基準(最古)ファイルの正しい日時 (必須)。
                      "YYYY-MM-DD HH:MM:SS" / "YYYY-MM-DD" (時刻は元の時刻を流用)。
   -d, --dir DIR      対象ディレクトリ (default: カレント)。
   -a, --apply        実際に書き換える (省略時はドライラン)。
   -h, --help         このヘルプを表示。
-USAGE
+
+例:
+  ${name} -t "2024-07-15 12:58:37"        # 基準日時を指定・ドライラン
+  ${name} -t 2024-07-15                   # 日付のみ(時刻は基準ファイルの元時刻を流用)
+  ${name} -t 2024-07-15 -d /path/to/media # 対象ディレクトリ指定
+  ${name} -t 2024-07-15 --apply           # 実際に書き換え
+
+前提: GNU date / stat (Linux, または coreutils 導入済み macOS)
+依存: exiftool
+EOF
+  exit "${rc}"
 }
+
+readonly media_video_exts='mp4|mov|m4v|avi|mkv|mts|m2ts|lrv'
+readonly media_image_exts='jpg|jpeg|png|heic|heif|tif|tiff|dng|gpr|thm|cr2|cr3|nef|arw|rw2|orf'
 
 die() {
   echo "==> Error: $*" >&2
@@ -178,20 +182,11 @@ parse_args() {
         opt_apply=1
         shift
         ;;
-      -h | --help)
-        usage
-        exit 0
-        ;;
-      *)
-        usage
-        die "不明なオプション: $1"
-        ;;
+      -h | --help) usage 0 ;;
+      *) usage 2 "不明なオプション: $1" ;;
     esac
   done
-  if [[ -z ${opt_date} ]]; then
-    usage
-    die "-t / --date は必須。"
-  fi
+  [[ -z ${opt_date} ]] && usage 2 "-t / --date は必須。"
 }
 
 main() {

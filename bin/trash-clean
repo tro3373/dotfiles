@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC1091
-source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/fzf_pick"
-
-readonly keep_days=14
-readonly large_mib=100
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 trash で捨てた物が使っているディスクを、fzf で選んで空ける。
-usage: trash-clean [-a] [--apply]
+usage: ${name} [-a] [--apply]
   -a       全件表示で開く。既定は 🟢 (消してよいもの) だけ
   --apply  fzf を開かず、🟢 を全部消す
 fzf の中: a で 🟢 だけと全件を切り替え、/ で絞り込み (Esc でやめる)、Tab で複数選択、Enter で消す。
@@ -18,22 +16,23 @@ fzf の中: a で 🟢 だけと全件を切り替え、/ で絞り込み (Esc �
       📦 ${keep_days} 日以内に捨てた ${large_mib}M 以上の物。選んでも消さない
       ❓ repo の .trash にある gomi の管理外の物。選ぶと gomi で同じ .trash に捨て直す
 EOF
+  exit "${rc}"
 }
+
+# shellcheck disable=SC1091
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/fzf_pick"
+
+readonly keep_days=14
+readonly large_mib=100
 
 initialize() {
   local arg
   for arg in "$@"; do
     case "${arg}" in
-      -h | --help)
-        usage
-        exit 0
-        ;;
+      -h | --help) usage 0 ;;
       -a) view=all ;;
       --apply) apply=true ;;
-      *)
-        echo "==> Error: unknown option: ${arg}" >&2
-        return 2
-        ;;
+      *) usage 2 "unknown option: ${arg}" ;;
     esac
   done
 }

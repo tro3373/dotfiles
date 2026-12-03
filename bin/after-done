@@ -1,24 +1,23 @@
 #!/usr/bin/env bash
-#
-# after-done - cwd の repo の after-done (done を検知した後の処理) を見る・変える。
-#
-#   after-done                                        # 端末: fzf で選ぶ。端末でなければ今の値を出す
-#   after-done merge|merge-push|merge-confirm|pr|ask  # 指定の値にする
-#   after-done -h                                     # この説明を出す
-#
-# - merge-confirm: マージのみ。マージの前に人に確認する
-# - ask: 人に聞く。after-done ファイルを消す
-# - 値の読み手は /bot の after_done.sh
-# - 終了コード: 0 成功 / 1 失敗 / 2 使い方エラー / 130 fzf で選ばずに閉じた
 
 usage() {
-  sed -n '3,/^$/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
-}
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+${name} - cwd の repo の after-done (done を検知した後の処理) を見る・変える。
 
-usage_die() {
-  printf '==> Error: %s\n' "$1" >&2
-  usage >&2
-  return 2
+  ${name}                                        # 端末: fzf で選ぶ。端末でなければ今の値を出す
+  ${name} merge|merge-push|merge-confirm|pr|ask  # 指定の値にする
+  ${name} -h                                     # この説明を出す
+
+- merge-confirm: マージのみ。マージの前に人に確認する
+- ask: 人に聞く。after-done ファイルを消す
+- 値の読み手は /bot の after_done.sh
+- 終了コード: 0 成功 / 1 失敗 / 2 使い方エラー / 130 fzf で選ばずに閉じた
+EOF
+  exit "${rc}"
 }
 
 current_value() {
@@ -55,24 +54,15 @@ apply_value() {
     ask)
       [[ -e ${config} ]] && trash "${config}" >/dev/null
       ;;
-    *)
-      usage_die "不正な値: ${value}"
-      return 2
-      ;;
+    *) usage 2 "不正な値: ${value}" ;;
   esac
   printf '%s: %s => %s\n' "${repo}" "${current}" "${value}"
 }
 
 main() {
   set -euo pipefail
-  [[ ${1:-} == -h || ${1:-} == --help ]] && {
-    usage
-    return 0
-  }
-  (($# <= 1)) || {
-    usage_die "引数は 1 つまで"
-    return 2
-  }
+  [[ ${1:-} == -h || ${1:-} == --help ]] && usage 0
+  (($# <= 1)) || usage 2 "引数は 1 つまで"
   local where repo_dir config repo current value
   where=$(tasks where)
   repo_dir=$(jq -r '.repo_dir // empty' <<<"${where}")
