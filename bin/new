@@ -52,10 +52,6 @@ _log() {
 }
 log() { _log cyan "$*"; }
 warn() { _log yellow "$*"; }
-error() {
-  _log red "$*"
-  exit 1
-}
 
 mkdir_if_needed() {
   [[ -e $1 ]] && return

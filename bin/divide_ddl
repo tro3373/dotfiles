@@ -60,7 +60,6 @@ _log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
 log() { _log white "$*"; }
 info() { _log cyan "$*"; }
 warn() { _log yellow "$*"; }
-error() { _log red "$*" && exit 1; }
 
 cat_ddl_start_end_no() {
   local p

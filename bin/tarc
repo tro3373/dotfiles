@@ -18,15 +18,6 @@ EOF
   exit "${rc}"
 }
 
-_log() {
-  # shellcheck disable=SC2145
-  echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | ink "$1"
-}
-log() { _log cyan "$*"; }
-error() {
-  _log red "$*"
-  exit 1
-}
 main() {
   if [[ $# -eq 0 ]]; then
     usage 1 "Specify target"
