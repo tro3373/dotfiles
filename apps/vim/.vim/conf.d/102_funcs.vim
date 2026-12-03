@@ -1,5 +1,6 @@
 " .vimrcを再読み込みする
-command! Reloadvimrc source $MYVIMRC
+" nvim の vim.loader は起動後に足した lua module を見つけないので、先に cache を捨てる
+command! Reloadvimrc if has('nvim') | execute 'lua vim.loader.reset()' | endif | source $MYVIMRC
 
 " private関数
 
