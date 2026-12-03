@@ -28,6 +28,8 @@ A shell starts in the worktree. Exiting the shell removes the worktree.
     Notes
       Arguments are passed to git_reset (no arg: pick the base with fzf).
       If files were edited in the session, asks before removing.
+    Environment
+      GIT_REVIEW_CMD : Command to run in the worktree before the shell (e.g. 'tig status').
 
 EOF
 }
@@ -93,6 +95,9 @@ main() {
   # Ctrl-C はセッション内のコマンドに向けたもの。ここで死ぬと後片付けを飛ばす。
   # '' (無視) にしないのは、無視が子の shell へ引き継がれて Ctrl-C が効かなくなるため。
   trap ':' INT
+  if [[ -n ${GIT_REVIEW_CMD:-} ]]; then
+    (cd "$wt" && bash -c "$GIT_REVIEW_CMD") || :
+  fi
   (cd "$wt" && "${SHELL:-bash}") || :
 }
 main "$@"
