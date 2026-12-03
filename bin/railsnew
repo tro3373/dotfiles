@@ -67,8 +67,8 @@ main() {
   bundle install --path vendor/bundle --jobs=4
   if [[ $postgres -eq 1 ]]; then
     bundle exec rails new -d postgresql -f .
-  else
-    bundle exec rails new -f .
+    return
   fi
+  bundle exec rails new -f .
 }
 main "$@"

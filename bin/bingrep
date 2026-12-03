@@ -21,9 +21,9 @@ main() {
   [[ $# -eq 0 ]] && usage 2
   if has ag; then
     ag $args $root_path
-  else
-    find $root_path -type f -print0 | xargs -0 grep "$args" --color=auto
+    return
   fi
+  find $root_path -type f -print0 | xargs -0 grep "$args" --color=auto
 }
 
 main "$@"

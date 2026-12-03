@@ -47,7 +47,6 @@ readonly waydroid_bin="${WAD_WAYDROID_BIN:-/usr/bin/waydroid}"
 wd() { /usr/bin/python3 "$waydroid_bin" "$@"; }
 sudo_wd() { sudo /usr/bin/python3 "$waydroid_bin" "$@"; }
 
-
 has() { command -v "${1}" >&/dev/null; }
 _ink() { if has ink; then ink "$@"; else cat - 1>&2; fi; }
 # shellcheck disable=SC2145
