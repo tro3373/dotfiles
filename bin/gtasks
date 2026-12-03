@@ -134,13 +134,13 @@ generate_access_token() {
   local new_token="$cache_token.new"
   local merge=0
   load_config
-  if [[ $grant_type == "auth" ]]; then
-    code_or_token=$(get_auth_code)
-  fi
-  if [[ $grant_type != "auth" ]]; then
-    merge=1
-    code_or_token=$(jq -r '.refresh_token // empty' <"$cache_token")
-  fi
+  case "$grant_type" in
+    auth) code_or_token=$(get_auth_code) ;;
+    *)
+      merge=1
+      code_or_token=$(jq -r '.refresh_token // empty' <"$cache_token")
+      ;;
+  esac
   request_access_token >"$new_token"
   if [[ $merge -eq 1 ]]; then
     local merged_token="$cache_token.merged"

@@ -60,17 +60,15 @@ for_file() {
     echo "No such file exists. $file" 1>&2
     return
   fi
-  if [[ $is_out_file -ne 1 ]]; then
-    echo "=> $file"
-  fi
+  local out_file=
   if [[ $is_out_file -eq 1 ]]; then
     # 先頭の . と / の並びを落とす。パラメータ展開では extglob 無しに「並び」を表せない
     # shellcheck disable=SC2001
-    local out_file=$out_dir_root/"$(echo $file | sed -e 's|^[./]\+||g')".tsv
+    out_file=$out_dir_root/"$(echo $file | sed -e 's|^[./]\+||g')".tsv
     [[ -e $out_file ]] && rm $out_file
     mkdir -p "$(dirname $out_file)" && touch $out_file
-    echo "=> $file to $out_file"
   fi
+  echo "=> $file${out_file:+ to $out_file}"
 
   # 抽出開始行特定：クラス開始位置 `class`
   local start=$(($(grep --line-number " class " $file | cut -d":" -f1) + 1))
