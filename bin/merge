@@ -1,16 +1,26 @@
 #!/usr/bin/env bash
-# merge 待ちの PR と未 merge のローカルブランチを 1 つの fzf 一覧に並べ、選んだ 1 件を merge して後片付けする。
-# usage: merge [-s|-r] [-k] [-h]
-#   -s  squash merge (PR の行だけ)
-#   -r  rebase merge (PR の行だけ)
-#   -k  ローカルの後片付け (worktree・tmux session・ブランチの削除) をしない
-# PR の行: gh pr merge で merge し、origin のブランチを消し、ローカルの base を追随させる。
-# ローカルの行: 今のブランチへ git merge --no-ff --no-edit する (fast-forward できても merge commit を作る。message は git の既定)。push はしない。
-# ローカルの行に、tasks で doing のタスクのブランチは出さない (tasks が無ければ全部出す)。
-# 後片付け: 別の worktree で checkout 中なら git_worktree -r で消してから、ブランチを消す。
-#   今いる worktree と親リポジトリで checkout 中のブランチは、消さずに警告する。
-#   PR の行は、ローカルのブランチが PR の head に含まれるときだけ後片付けする。
-# fzf の中: / で絞り込み (Esc でやめる)、Enter で merge。
+
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+merge 待ちの PR と未 merge のローカルブランチを 1 つの fzf 一覧に並べ、選んだ 1 件を merge して後片付けする。
+usage: ${name} [-s|-r] [-k] [-h]
+  -s  squash merge (PR の行だけ)
+  -r  rebase merge (PR の行だけ)
+  -k  ローカルの後片付け (worktree・tmux session・ブランチの削除) をしない
+PR の行: gh pr merge で merge し、origin のブランチを消し、ローカルの base を追随させる。
+ローカルの行: 今のブランチへ git merge --no-ff --no-edit する (fast-forward できても merge commit を作る。message は git の既定)。push はしない。
+ローカルの行に、tasks で doing のタスクのブランチは出さない (tasks が無ければ全部出す)。
+後片付け: 別の worktree で checkout 中なら git_worktree -r で消してから、ブランチを消す。
+  今いる worktree と親リポジトリで checkout 中のブランチは、消さずに警告する。
+  PR の行は、ローカルのブランチが PR の head に含まれるときだけ後片付けする。
+fzf の中: / で絞り込み (Esc でやめる)、Enter で merge。
+EOF
+  exit "${rc}"
+}
 
 readonly icon_pr=$'☁️'
 readonly icon_local=$'\U0001F4BB'
@@ -23,25 +33,15 @@ source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/worktree_path"
 
 readonly fzf_header='/: 絞り込み (Esc でやめる) | Enter: merge'
 
-usage() {
-  sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed -e '/^$/d' -e 's/^# \{0,1\}//'
-}
-
 parse_args() {
   local arg
   for arg in "$@"; do
     case "${arg}" in
-      -h | --help)
-        usage
-        exit 0
-        ;;
+      -h | --help) usage 0 ;;
       -s) set_method squash ;;
       -r) set_method rebase ;;
       -k) skip_cleanup=1 ;;
-      *)
-        echo "==> Error: 未知のオプション: ${arg}" >&2
-        exit 2
-        ;;
+      *) usage 2 "未知のオプション: ${arg}" ;;
     esac
   done
 }
