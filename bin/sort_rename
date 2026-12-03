@@ -1,25 +1,29 @@
 #!/usr/bin/env bash
 
-current_dir=$(pwd)
-# script_dir=$(cd "$(dirname $0)"; pwd)
-command_name=$(basename $0)
-target_dir=$current_dir
-
-debug="echo"
-IFS="
-"
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Rename to ordered number name file.
   Usage:
-    $command_name [option] <suffix> [target_dir]
+    ${name} [option] <suffix> [target_dir]
   Options
     -h|--help                               : Show this usage
     -e|--execute                            : Execute rename
     -d=<directory>|--directory=<directory>  : Target directory
 EOF
+  exit "${rc}"
 }
+
+current_dir=$(pwd)
+# script_dir=$(cd "$(dirname $0)"; pwd)
+target_dir=$current_dir
+
+debug="echo"
+IFS="
+"
 
 add_args() {
   args=("${args[@]}" "$@")
@@ -29,8 +33,7 @@ set_args() {
   for arg in "$@"; do
     case "$arg" in
       -h | --help)
-        usage
-        exit 0
+        usage 0
         ;;
       -e | --execute)
         debug=""
@@ -50,10 +53,7 @@ initialize() {
   args=()
   set_args "$@"
   if [[ ${#args[@]} -gt 1 ]]; then
-    usage
-    echo
-    echo "==> Too many args" 1>&2
-    exit 1
+    usage 1 "Too many args"
   fi
   suffix="${args[@]}"
   if [[ -z $suffix ]]; then

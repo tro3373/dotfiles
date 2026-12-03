@@ -1,22 +1,16 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
-current_dir=$(pwd) && readonly current_dir
-timestamp=$(date +%Y%m%d.%H%M%S) && readonly timestamp
-args=()
-src=
-mode=deals
-banks_key_file="$current_dir/banks.key" && readonly banks_key_file
-exclude_regexp=
-# dummy="echo"
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Generate freee importable csv
 
   Usage:
-      $command_name [option]
+      ${name} [option]
     Options
       -h|--help : Show this usage
       -ex | --excude : Specify exclude regexp
@@ -26,7 +20,17 @@ Generate freee importable csv
       -s | --sync-list : Gen mode sync-list (sync bank/card/amazon page export data)
 
 EOF
+  exit "${rc}"
 }
+
+current_dir=$(pwd) && readonly current_dir
+timestamp=$(date +%Y%m%d.%H%M%S) && readonly timestamp
+args=()
+src=
+mode=deals
+banks_key_file="$current_dir/banks.key" && readonly banks_key_file
+exclude_regexp=
+# dummy="echo"
 
 add_args() { args+=("$@"); }
 
@@ -40,7 +44,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -ex | --excude) shift && exclude_regexp=$1 ;;
       -t | --template) mode=template ;;
       -m | --matcher) mode=matcher ;;

@@ -1,11 +1,10 @@
 #!/usr/bin/env -S bash -e
 
-command_name=$(basename "$0") && readonly command_name
-wsl_src_root_d=$HOME/src && readonly wsl_src_root_d
-win_src_root_d=$HOME/win/works/src && readonly win_src_root_d
-dummy="echo"
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Sync modified code from win.
@@ -17,19 +16,24 @@ Only support wsl.
     +--------------> $wsl_src_root_d
 
   Usage:
-      $command_name [option]
+      ${name} [option]
     Options
       -h|--help : Show this usage
       -e        : Execute sync
 
 EOF
+  exit "${rc}"
 }
+
+wsl_src_root_d=$HOME/src && readonly wsl_src_root_d
+win_src_root_d=$HOME/win/works/src && readonly win_src_root_d
+dummy="echo"
 
 initialize() {
   for arg in "$@"; do
     case "$arg" in
       -e) dummy= ;;
-      -h | --help) usage && exit ;;
+      -h | --help) usage 0 ;;
     esac
   done
 }

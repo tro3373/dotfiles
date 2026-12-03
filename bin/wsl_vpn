@@ -1,5 +1,25 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Setting up Anny Connect network i/f metric and
+Generate wsl resolv.conf for wsl accessable in vpn.
+
+Usage:
+  ${name} [option]
+Options
+  -h|--help : Show this usage
+  -w|--wslconf : With generate wsl.conf to Not generate resolv.conf
+
+EOF
+  exit "${rc}"
+}
+
 # =============================================================================
 # https://aquasoftware.net/blog/?p=1472
 # https://qiita.com/hisato_imanishi/items/0358e093cc6714b571dc
@@ -8,27 +28,12 @@
 # https://github.com/microsoft/WSL/issues/4277#issuecomment-779141250
 # =============================================================================
 
-readonly command_name=$(basename $0)
 readonly ps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
 readonly adapter_if_key="Cisco AnyConnect"
 dummy="echo"
 wslconf=0
 args=()
 
-usage() {
-  cat <<EOF
-
-Setting up Anny Connect network i/f metric and
-Generate wsl resolv.conf for wsl accessable in vpn.
-
-Usage:
-  $command_name [option]
-Options
-  -h|--help : Show this usage
-  -w|--wslconf : With generate wsl.conf to Not generate resolv.conf
-
-EOF
-}
 add_args() { args+=("$@"); }
 is_dummy() { [[ -n $dummy ]]; }
 is_wsl() { [[ -e /proc/version ]] && grep -qi microsoft /proc/version; }
@@ -42,7 +47,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -e) dummy= ;;
       -w | --wslconf) wslconf=1 ;;
       #-f*|--file*) file=${1#*=} ;;

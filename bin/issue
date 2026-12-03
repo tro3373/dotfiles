@@ -1,5 +1,31 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+${name} [-t|--to-tasks] [-a|--add [-f file] [--title title]] [-R owner/repo]
+
+  Open (default): pick issue(s) with fzf, convert them to task-list markdown,
+  then view them in nvim, one tab per issue. TAB toggles a pick.
+  Options:
+    -t, --to-tasks  Add the selected issue(s) as tasks tied to the issue
+                    itself (tasks add --sink) instead of opening them in nvim
+    -a, --add       Create a new issue. The body is written in nvim unless -f
+                    is given; the title is generated unless --title is given
+    -f, --file      Body file for -a
+        --title     Title for -a
+    -R, --repo      Target repo (owner/repo). Defaults to the repo gh resolves
+                    from the current directory's git remote
+    -h, --help      Show this help message and exit
+
+EOF
+  exit "${rc}"
+}
+
 # Open GitHub issue(s) as task-list markdown, add them as tasks, or
 # create a new one.
 #
@@ -16,7 +42,6 @@
 # The repo defaults to the one gh resolves from the current directory's git
 # remote.
 
-command_name=$(basename "$0") && readonly command_name
 # repo args for every gh call: set by parse_args. Empty means "let gh resolve
 # the repo from the current directory's git remote".
 gh_repo_args=()
@@ -32,32 +57,11 @@ _log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
 info() { _log cyan "$*"; }
 die() { _log red "$*" && exit 1; }
 
-usage() {
-  cat <<EOF
-
-$command_name [-t|--to-tasks] [-a|--add [-f file] [--title title]] [-R owner/repo]
-
-  Open (default): pick issue(s) with fzf, convert them to task-list markdown,
-  then view them in nvim, one tab per issue. TAB toggles a pick.
-  Options:
-    -t, --to-tasks  Add the selected issue(s) as tasks tied to the issue
-                    itself (tasks add --sink) instead of opening them in nvim
-    -a, --add       Create a new issue. The body is written in nvim unless -f
-                    is given; the title is generated unless --title is given
-    -f, --file      Body file for -a
-        --title     Title for -a
-    -R, --repo      Target repo (owner/repo). Defaults to the repo gh resolves
-                    from the current directory's git remote
-    -h, --help      Show this help message and exit
-
-EOF
-}
-
 parse_args() {
   # 綴り違いを黙って読み飛ばすと、意図しないモードや repo で動くので知らない引数は落とす。
   while [[ -n ${1:-} ]]; do
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -t | --to-tasks) mode=to-tasks ;;
       -a | --add) mode=add ;;
       -f | --file)

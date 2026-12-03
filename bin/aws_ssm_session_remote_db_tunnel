@@ -1,6 +1,28 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Tunnel mysql port forwarding Using AWS System Manager Session Manager
+
+Usage:
+  ${name} [option]
+Options
+  -h|--help               : Show this usage
+  # -p|--profile <profile>  : AWS profile
+  --region <region>       : Specify region. default is ap-northeast-1
+  -i|--id <ec2_id>        : EC2 id to connect to.
+  -k|--key <ssh_key>      : Specify ssh key.
+  -d|--db <db_host>       : Database Host/Proxy name.
+
+EOF
+  exit "${rc}"
+}
+
 readonly port_mysql=3306
 
 # profile=
@@ -15,28 +37,11 @@ pid_443=
 pid_80=
 
 args=()
-usage() {
-  cat <<EOF
-
-Tunnel mysql port forwarding Using AWS System Manager Session Manager
-
-Usage:
-  $command_name [option]
-Options
-  -h|--help               : Show this usage
-  # -p|--profile <profile>  : AWS profile
-  --region <region>       : Specify region. default is ap-northeast-1
-  -i|--id <ec2_id>        : EC2 id to connect to.
-  -k|--key <ssh_key>      : Specify ssh key.
-  -d|--db <db_host>       : Database Host/Proxy name.
-
-EOF
-}
 initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       #-f*|--file*) file=${1#*=} ;;
       #-f|--file) shift && file=$1 ;;
       # -p | --profile) shift && profile=$1 ;;
@@ -62,19 +67,13 @@ check() {
     exit 1
   fi
   if [[ -z $ec2_id ]]; then
-    usage
-    log "Specify ec2_id"
-    exit 1
+    usage 1 "Specify ec2_id"
   fi
   if [[ ! -e $key ]]; then
-    usage
-    log "Specify exist key. key=$key"
-    exit 1
+    usage 1 "Specify exist key. key=$key"
   fi
   if [[ -z $db_host ]]; then
-    usage
-    log "Specify db_host"
-    exit 1
+    usage 1 "Specify db_host"
   fi
   # shellcheck disable=SC2154
   if is_port_useing $local_ssh_port; then

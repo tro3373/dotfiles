@@ -1,25 +1,29 @@
 #!/usr/bin/env bash
 
-readonly command_name=$(basename $0)
-unique=0
-author=
-mine=0
-args=()
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 List changed files from commit id of specified directory.
 
   Usage:
-      $command_name <commit_id_opt> <directory>
+      ${name} <commit_id_opt> <directory>
     Options
       -h|--help : Show this usage
       -a|--author : specify author
       -m|--mine : my changes
 
 EOF
+  exit "${rc}"
 }
+
+unique=0
+author=
+mine=0
+args=()
 
 add_args() { args+=("$@"); }
 
@@ -27,7 +31,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -a | --author) author=$1 ;;
       -u | --unique) unique=1 ;;
       -m | --mine) mine=1 ;;

@@ -1,28 +1,33 @@
 #!/usr/bin/env -S bash -e
 
-command_name=$(basename "$0") && readonly command_name
-next=0
-latest=0
-args=()
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Show version from git state.
 
   Usage:
-      $command_name [option]
+      ${name} [option]
     Options
       -h|--help : Show this usage
       -n|--next : Show Next version
       -l|--latest : Show Latest version
 
 EOF
+  exit "${rc}"
 }
+
+next=0
+latest=0
+args=()
 initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -n | --next) next=1 ;;
       -l | --latest) latest=1 ;;
       *) add_args "$1" ;;

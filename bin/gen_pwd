@@ -1,22 +1,27 @@
 #!/usr/bin/env bash
 
-def_len=8
-# current_dir=$(pwd)
-# script_dir=$(cd $(dirname $0); pwd)
-command_name=$(basename $0)
-has() { command -v ${1} >&/dev/null; }
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Generate password
   Usage:
-    $command_name [option] <password-length>
+    ${name} [option] <password-length>
   Options
     -h|--help : Show this usage
     password-length : default $def_len
 
 EOF
+  exit "${rc}"
 }
+
+def_len=8
+# current_dir=$(pwd)
+# script_dir=$(cd $(dirname $0); pwd)
+has() { command -v ${1} >&/dev/null; }
 
 output_header() {
   local start=${1:-15}
@@ -31,8 +36,7 @@ output_header() {
 main() {
   local len="$*"
   if echo $len | grep -E "(-h|--help)" >&/dev/null; then
-    usage
-    exit
+    usage 0
   fi
   if [[ -z $len || ! $len =~ [0-9]+ ]]; then
     len=$def_len

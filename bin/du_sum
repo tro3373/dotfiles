@@ -1,5 +1,30 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Summarize disk usage under a directory, sorted by size(desc).
+
+  Usage:
+      ${name} [option] [path..]
+    Options
+      -h|--help : Show this usage
+      -0..-9    : Depth to summarize (default: 1)
+      -x        : Do not cross file system boundaries (mount points)
+    Examples
+      ${name} /mnt/data       # Entries directly under /mnt/data
+      ${name} -2 /mnt/data    # Summarize 2 levels down
+      ${name} -x -3 /mnt/data # 3 levels, staying on one file system
+      ${name} -0 /mnt/data/*  # Total size of each entry
+
+EOF
+  exit "${rc}"
+}
+
 # du の軽量ラッパ。ディスクを食っている塊をざっくり眺める用。
 #   * サイズは human readable(K/M/G)、全階層を混ぜたサイズ降順で出す
 #     (親と子が同じサイズで並ぶことがある)
@@ -10,7 +35,6 @@
 #     集計が静かに狂うため。特に gdu は権限エラーを黙って 0 バイト扱いにする
 #     (実測: /mnt/data は sudo 無しで 483G、有りで 666G。docker の 183G が消えていた)
 
-command_name=$(basename "$0") && readonly command_name
 readonly depends=(sort numfmt awk)
 depth=1
 one_fs=0 # -x: 別ファイルシステム(マウントポイント)配下は辿らない
@@ -18,30 +42,10 @@ paths=()
 scanner= # gdu または du の絶対パス。sudo の secure_path 外にあっても引けるように解決しておく
 runner=()
 
-usage() {
-  cat <<EOF
-
-Summarize disk usage under a directory, sorted by size(desc).
-
-  Usage:
-      $command_name [option] [path..]
-    Options
-      -h|--help : Show this usage
-      -0..-9    : Depth to summarize (default: 1)
-      -x        : Do not cross file system boundaries (mount points)
-    Examples
-      $command_name /mnt/data       # Entries directly under /mnt/data
-      $command_name -2 /mnt/data    # Summarize 2 levels down
-      $command_name -x -3 /mnt/data # 3 levels, staying on one file system
-      $command_name -0 /mnt/data/*  # Total size of each entry
-
-EOF
-}
 log() { echo "$*" >&2; }
 die() {
   log "==> $*"
-  usage >&2
-  exit 1
+  usage 1
 }
 has() { command -v "${1}" >&/dev/null; }
 is_gdu() { [[ $(basename "$scanner") == gdu ]]; }
@@ -50,7 +54,7 @@ initialize() {
   # オプションとパスの順序は問わない
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -[0-9]) depth="${1#-}" ;;
       -x) one_fs=1 ;;
       -*) die "Unknown option: $1" ;;

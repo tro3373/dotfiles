@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
 
-readonly command_name=$(basename $0)
-region=ap-northeast-1
-profile=${AWS_PROFILE:-default}
-stack_name=
-dummy="echo"
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
   List Cfn OutPuts
 
   Usage:
-    $command_name [option]
+    ${name} [option]
   Options
     -h|--help : Show this usage
     -u|--url : Show lambda name and url mapping. Default option.
@@ -21,12 +19,18 @@ usage() {
     --region <region> : use specify region. default ap-northeast-1
 
 EOF
+  exit "${rc}"
 }
+
+region=ap-northeast-1
+profile=${AWS_PROFILE:-default}
+stack_name=
+dummy="echo"
 
 initialize() {
   for arg in "$@"; do
     case "$arg" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -e) dummy= ;;
       -r) region="$arg" ;;
       -p) profile="$arg" ;;

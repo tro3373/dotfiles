@@ -1,21 +1,24 @@
 #!/bin/bash
 
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Find grep <search_word> under current directory tool.
 
-    ${0##*/} <file_ext> <search_word>
+    ${name} <file_ext> <search_word>
 
 EOF
+  exit "${rc}"
 }
+
 main() {
   local fext=
   local word=
   case $# in
-    0)
-      usage
-      exit 1
-      ;;
+    0) usage 1 ;;
     1)
       fext=\*
       word=$1

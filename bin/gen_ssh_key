@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0")
-args=()
-rm_pass=0
-rm_force=0
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Generate sshkey
   Usage:
-      $command_name [option] [key file path]
+      ${name} [option] [key file path]
     Options
       -h|--help:
         Show this usage
@@ -24,7 +23,12 @@ Generate sshkey
       -rf|--rmf:
         specify rm passphrase file force
 EOF
+  exit "${rc}"
 }
+
+args=()
+rm_pass=0
+rm_force=0
 
 has() { command -v "${1}" >&/dev/null; }
 add_args() { args=("${args[@]}" "$@"); }
@@ -34,7 +38,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -e=* | --email=*) email=${1#*=} ;;
       -e | --email)
         shift

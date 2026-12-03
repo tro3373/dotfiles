@@ -1,4 +1,26 @@
 #!/usr/bin/env bash
+
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+Usage: ${name} [-n|--dry-run] [--bootstrap | --save]
+
+保存済みセッションを復元する。名前が数字だけ、または git 管理下の pane が 1 つも
+無い snapshot は復元せず forget する。
+
+  -n, --dry-run   lazy-tmux / tmux を変更せず、実行予定のコマンドを出力する
+      --bootstrap 復元後にクライアントを last セッションへ移し、取り残された
+                  素のセッションを kill する (tmux 起動時の run-shell 専用)
+      --save      復元ではなく保存。起きていないセッションの snapshot を全部
+                  forget してから全セッションを保存する
+  -h, --help      このヘルプ
+EOF
+  exit "${rc}"
+}
+
 #
 # 保存済み lazy-tmux セッションを一括復元する。復元の前に「復元する価値の無い
 # snapshot」を forget して捨てる。捨てる条件は 2 つ:
@@ -43,22 +65,6 @@ readonly prog=${0##*/}
 # テストは待ち時間を潰す為に LAZY_TMUX_WAKE_CLIENT_TICKS で上書きする。
 readonly client_wait_ticks=${LAZY_TMUX_WAKE_CLIENT_TICKS:-50}
 readonly client_wait_interval=0.1
-
-usage() {
-  cat <<USAGE
-Usage: ${prog} [-n|--dry-run] [--bootstrap | --save]
-
-保存済みセッションを復元する。名前が数字だけ、または git 管理下の pane が 1 つも
-無い snapshot は復元せず forget する。
-
-  -n, --dry-run   lazy-tmux / tmux を変更せず、実行予定のコマンドを出力する
-      --bootstrap 復元後にクライアントを last セッションへ移し、取り残された
-                  素のセッションを kill する (tmux 起動時の run-shell 専用)
-      --save      復元ではなく保存。起きていないセッションの snapshot を全部
-                  forget してから全セッションを保存する
-  -h, --help      このヘルプ
-USAGE
-}
 
 # lazy-tmux の実効 data_dir。~/.local/share/lazy-tmux を決め打ちすると
 # config の data_dir と二重管理になるので lazy-tmux 自身に解決させる。
@@ -245,14 +251,8 @@ main() {
       -n | --dry-run) dry=1 ;;
       --bootstrap) boot=1 ;;
       --save) save=1 ;;
-      -h | --help)
-        usage
-        return 0
-        ;;
-      *)
-        usage >&2
-        return 2
-        ;;
+      -h | --help) usage 0 ;;
+      *) usage 2 "Unknown arg: $1" ;;
     esac
     shift
   done

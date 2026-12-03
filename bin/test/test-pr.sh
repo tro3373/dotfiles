@@ -147,8 +147,8 @@ test_guard_unknown_option() {
   git -C "${repo}" checkout -q -b feature-b develop
   commit h 'commit E'
   run_pr -c origin/develop >/dev/null
-  check "未知のオプションは中断" "1" "$?"
-  check "未知のオプションは usage を出す" "1" "$(run_pr -c origin/develop | grep -c '^  Usage:')"
+  check "未知のオプションは使い方の誤りで中断" "2" "$?"
+  check "未知のオプションは usage を標準エラーに出す" "1" "$(cd "${repo}" && PATH="${fakebin}:${bin_dir}:${PATH}" FAKE_LOG="${tmproot}" "${bin_dir}/pr" -c origin/develop </dev/null 2>&1 >/dev/null | grep -c '^  Usage:')"
   check "未知のオプションでは PR を作らない" "0" "$(find "${tmproot}" -maxdepth 1 -name gh_args | wc -l)"
 }
 

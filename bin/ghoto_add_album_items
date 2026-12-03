@@ -1,6 +1,27 @@
 #!/usr/bin/env -S bash -e
 
-command_name=$(basename "$0") && readonly command_name
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Add items to album by google photo api.
+
+  Usage:
+      ${name} [option]
+    Options
+      -h|--help           : Show this usage
+      -si|--search-items  : search items
+      -li|--list-items    : list items
+      -ca|--create-albums : Create albums
+      -aa|--add-albums    : Add items to album
+
+EOF
+  exit "${rc}"
+}
+
 script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd) && readonly script_dir
 conf_file=$0.cnf && readonly conf_file
 log_file=$0.log && readonly log_file
@@ -11,27 +32,11 @@ mode=si
 dummy="echo"
 args=()
 
-usage() {
-  cat <<EOF
-
-Add items to album by google photo api.
-
-  Usage:
-      $command_name [option]
-    Options
-      -h|--help           : Show this usage
-      -si|--search-items  : search items
-      -li|--list-items    : list items
-      -ca|--create-albums : Create albums
-      -aa|--add-albums    : Add items to album
-
-EOF
-}
 initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -e) dummy= ;;
       #-f*|--file*) file=${1#*=} ;;
       #-f|--file) shift && file=$1 ;;

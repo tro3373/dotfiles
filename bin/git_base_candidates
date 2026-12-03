@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 List branches HEAD may have been derived from, nearest fork point first.
 
   Usage:
-      $command_name [option]
+      ${name} [option]
     Options
       -h|--help          : Show this usage
       -r|--remote <name> : Only list refs/remotes/<name>/* (e.g. origin)
@@ -17,6 +19,7 @@ List branches HEAD may have been derived from, nearest fork point first.
       <commits(first-parent)>\t<commits(all)>\t<fork point hash>\t<branch>
 
 EOF
+  exit "${rc}"
 }
 
 # git はブランチの派生元を記録しないので、各ブランチと HEAD の merge-base (= 分岐点) を
@@ -29,7 +32,7 @@ main() {
   local refs=(refs/heads refs/remotes) cur full short base fp all
   while [[ -n $1 ]]; do
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -r | --remote) shift && refs=("refs/remotes/$1") ;;
       *) echo "==> Unknown option: $1" >&2 && exit 1 ;;
     esac

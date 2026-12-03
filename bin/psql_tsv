@@ -1,26 +1,30 @@
 #!/usr/bin/env bash
 
-readonly command_name=$(basename $0)
-readonly pgpassf=$HOME/.pgpass
-readonly current_dir=$(pwd)
-readonly outf=$current_dir/output.tsv
-dummy="echo"
-args=()
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Execute sql and export tsv for postgresql.
 
   Usage:
-      $command_name [option]
+      ${name} [option]
     Options
       -h|--help : Show this usage
       -g|--gen  : generate .pgpass sample
       -e        : Execute sql (default is echo excute command)
 
 EOF
+  exit "${rc}"
 }
+
+readonly pgpassf=$HOME/.pgpass
+readonly current_dir=$(pwd)
+readonly outf=$current_dir/output.tsv
+dummy="echo"
+args=()
 
 add_args() { args+=("$@"); }
 check() {
@@ -33,7 +37,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -g | --gen) gen_pgpass_sample && exit 0 ;;
       -e) dummy= ;;
       *) add_args "$1" ;;

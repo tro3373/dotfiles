@@ -1,5 +1,26 @@
 #!/usr/bin/env -S bash -e
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Save clipboard image to file
+
+  Usage:
+      ${name} [option]
+    Options
+      -h|--help : Show this usage
+      -d        : Specify output directory(Default is current dir)
+      -f        : Specify output fileName(No ext. Default is img, If exist img_00n)
+      -w        : Use webp format instead of png
+
+EOF
+  exit "${rc}"
+}
+
 current_dir=$(pwd) && readonly current_dir
 command_name=$(basename "$0") && readonly command_name
 
@@ -8,21 +29,6 @@ ext=
 dst_root_dir=$current_dir
 dst_fnm_no_ext=
 args=()
-usage() {
-  cat <<EOF
-
-Save clipboard image to file
-
-  Usage:
-      $command_name [option]
-    Options
-      -h|--help : Show this usage
-      -d        : Specify output directory(Default is current dir)
-      -f        : Specify output fileName(No ext. Default is img, If exist img_00n)
-      -w        : Use webp format instead of png
-
-EOF
-}
 add_args() { args+=("$@"); }
 has() { command -v "${1}" >&/dev/null; }
 hass() {
@@ -39,7 +45,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -d) shift && dst_root_dir=$(cd "$1" && pwd) ;;
       -f) shift && dst_fnm_no_ext=$1 ;;
       -w) opt_webp=1 ;;

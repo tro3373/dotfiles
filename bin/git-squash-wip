@@ -1,10 +1,32 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Unwind the run of wip: commits at HEAD into the index.
+
+  Usage:
+      ${name} [option]
+    Options
+      -h|--help : Show this usage
+
+  Takes no arguments and creates no commit. On success HEAD moves back to
+  the commit below the wip: run and every wip: change sits staged, ready
+  for a single commit. Aborts unless the range about to be rewritten holds
+  nothing but unpushed wip: commits and the index has no staged changes.
+
+EOF
+  exit "${rc}"
+}
+
 # Unwind the run of `wip:` commits sitting at HEAD into the index, so the
 # caller can record them as one commit. Committing is deliberately left to
 # the caller: the commit message convention lives there, not here.
 
-command_name=$(basename "$0") && readonly command_name
 head_wip=0
 base=""
 
@@ -15,28 +37,10 @@ _log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
 info() { _log cyan "$*"; }
 error() { _log red "$*" && exit 1; }
 
-usage() {
-  cat <<EOF
-
-Unwind the run of wip: commits at HEAD into the index.
-
-  Usage:
-      $command_name [option]
-    Options
-      -h|--help : Show this usage
-
-  Takes no arguments and creates no commit. On success HEAD moves back to
-  the commit below the wip: run and every wip: change sits staged, ready
-  for a single commit. Aborts unless the range about to be rewritten holds
-  nothing but unpushed wip: commits and the index has no staged changes.
-
-EOF
-}
-
 initialize() {
   case "${1:-}" in
     '') ;;
-    -h | --help) usage && exit 0 ;;
+    -h | --help) usage 0 ;;
     *) error "==> Error: unexpected argument: $1. This command takes no arguments and creates no commit." ;;
   esac
   set -euo pipefail

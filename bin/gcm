@@ -1,21 +1,14 @@
 #!/usr/bin/env bash
 
-# current_dir=$(pwd)
-script_dir=$(
-  cd "$(dirname $0)"
-  pwd
-)
-command_name=$(basename $0)
-
-reg_ids=()
-api_key=
-config_file=
-message=
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Google Cloud Messaging test tool for Android.
   Usage:
-      $command_name [option] <send_message or file name or file path>
+      ${name} [option] <send_message or file name or file path>
     Options
       -h|--help : Show this usage
       -r=<registration_id>|--rid=<registration_id>
@@ -23,7 +16,19 @@ Google Cloud Messaging test tool for Android.
       -k=<api_key>|--key=<api_key>
       -c=<path to config file>|--config=<path to config file>
 EOF
+  exit "${rc}"
 }
+
+# current_dir=$(pwd)
+script_dir=$(
+  cd "$(dirname $0)"
+  pwd
+)
+
+reg_ids=()
+api_key=
+config_file=
+message=
 
 has() { command -v ${1} >&/dev/null; }
 
@@ -35,8 +40,7 @@ set_args() {
   for arg in "$@"; do
     case "$arg" in
       -h | --help)
-        usage
-        exit 0
+        usage 0
         ;;
       -r* | --rid*)
         local rid=${arg#*=}
@@ -66,14 +70,10 @@ check() {
     exit 1
   fi
   if [[ -z $api_key ]]; then
-    echo "Specify api key." 1>&2
-    usage
-    exit 1
+    usage 1 "Specify api key."
   fi
   if [[ ${#reg_ids[@]} -eq 0 ]]; then # ${#reg_ids[@]} ==> reg_ids array count.
-    echo "Specify registration id." 1>&2
-    usage
-    exit 1
+    usage 1 "Specify registration id."
   fi
 }
 

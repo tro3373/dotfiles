@@ -1,5 +1,26 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Request aws dynamodb backup to all table
+
+Usage:
+  ${name} [option]
+Options
+  -h|--help : Show this usage
+  -t|--tag  : Tag name for backup
+  -p|--profile : AWS Profile
+  -e        : Execute(Default is dummy mode)
+
+EOF
+  exit "${rc}"
+}
+
 readonly command_name=$(basename $0)
 readonly timestamp=$(date +%Y%m%d.%H%M%S)
 readonly current_dir=$(pwd)
@@ -11,21 +32,6 @@ prof=
 args=()
 
 is_dummy() { [[ -n $dummy ]]; }
-usage() {
-  cat <<EOF
-
-Request aws dynamodb backup to all table
-
-Usage:
-  $command_name [option]
-Options
-  -h|--help : Show this usage
-  -t|--tag  : Tag name for backup
-  -p|--profile : AWS Profile
-  -e        : Execute(Default is dummy mode)
-
-EOF
-}
 add_args() { args+=("$@"); }
 check() {
   if [[ -z $prof ]]; then
@@ -37,7 +43,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -e) dummy= ;;
       # -f*|--file*) file=${1#*=} ;;
       -t | --tag) shift && tag=$1 ;;

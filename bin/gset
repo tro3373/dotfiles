@@ -1,27 +1,16 @@
 #!/usr/bin/env bash
 
-# GNOME の gsettings を扱いやすくするラッパ。
-#   * set は現在値と同じならスキップする(冪等)
-#   * add は文字列リストに要素が無いときだけ末尾へ足す(冪等)
-#   * カスタムキーバインドは name を主キーとし custom<N> の採番を自動化する
-
-command_name=$(basename "$0") && readonly command_name
-readonly depends=(gsettings)
-media_keys_schema=org.gnome.settings-daemon.plugins.media-keys && readonly media_keys_schema
-custom_schema="$media_keys_schema.custom-keybinding" && readonly custom_schema
-custom_keys_name=custom-keybindings && readonly custom_keys_name
-custom_path_prefix=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom && readonly custom_path_prefix
-dry_run=0
-gsettings_opts=()
-args=()
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Get/Set GNOME settings via gsettings.
 
   Usage:
-      $command_name [option] <command> [args..]
+      ${name} [option] <command> [args..]
     Options
       -h|--help    : Show this usage
       -n|--dry-run : Print commands instead of applying them
@@ -35,22 +24,37 @@ Get/Set GNOME settings via gsettings.
       key add <name> <binding> <command> : Add or update a custom keybinding by name
       key rm <name>                      : Remove a custom keybinding by name
     Examples
-      $command_name ls | grep media-keys
-      $command_name ls org.gnome.desktop.wm.keybindings
-      $command_name get org.gnome.desktop.peripherals.keyboard delay
-      $command_name set org.gnome.desktop.wm.keybindings maximize "['<Super>Up']"
-      $command_name add org.gnome.shell enabled-extensions foo@example.com
-      $command_name -s /usr/share/gnome-shell/extensions/foo@example.com/schemas set org.gnome.shell.extensions.foo bar 1
-      $command_name key add "Open Terminal" "<Primary><Alt>t" wezterm
-      $command_name key rm "Open Terminal"
+      ${name} ls | grep media-keys
+      ${name} ls org.gnome.desktop.wm.keybindings
+      ${name} get org.gnome.desktop.peripherals.keyboard delay
+      ${name} set org.gnome.desktop.wm.keybindings maximize "['<Super>Up']"
+      ${name} add org.gnome.shell enabled-extensions foo@example.com
+      ${name} -s /usr/share/gnome-shell/extensions/foo@example.com/schemas set org.gnome.shell.extensions.foo bar 1
+      ${name} key add "Open Terminal" "<Primary><Alt>t" wezterm
+      ${name} key rm "Open Terminal"
 
 EOF
+  exit "${rc}"
 }
+
+# GNOME の gsettings を扱いやすくするラッパ。
+#   * set は現在値と同じならスキップする(冪等)
+#   * add は文字列リストに要素が無いときだけ末尾へ足す(冪等)
+#   * カスタムキーバインドは name を主キーとし custom<N> の採番を自動化する
+
+readonly depends=(gsettings)
+media_keys_schema=org.gnome.settings-daemon.plugins.media-keys && readonly media_keys_schema
+custom_schema="$media_keys_schema.custom-keybinding" && readonly custom_schema
+custom_keys_name=custom-keybindings && readonly custom_keys_name
+custom_path_prefix=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom && readonly custom_path_prefix
+dry_run=0
+gsettings_opts=()
+args=()
+
 log() { echo "$*" >&2; }
 die() {
   log "==> $*"
-  usage >&2
-  exit 1
+  usage 1
 }
 has() { command -v "${1}" >&/dev/null; }
 is_dry() { [[ $dry_run -eq 1 ]]; }
@@ -61,7 +65,7 @@ gs_echo() { echo "gsettings ${gsettings_opts[*]:+${gsettings_opts[*]} }$*"; }
 initialize() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -n | --dry-run) dry_run=1 && shift ;;
       -s | --schemadir)
         [[ $# -lt 2 ]] && die "$1 requires <dir>"

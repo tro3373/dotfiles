@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Create github repo under ghq root with an initial layout:
 empty root commit, then .gitignore (optional), then LICENSE (default: mit)
 
 Usage:
-  $command_name [options] <repo>|<owner>/<repo>
+  ${name} [options] <repo>|<owner>/<repo>
 Options
   -h|--help : Show this usage
   --public : Create as public (default: private)
@@ -17,6 +20,7 @@ Options
   --license <key> : Commit LICENSE from GitHub license key (default: mit, none: skip)
 
 EOF
+  exit "${rc}"
 }
 
 log() { echo "$(date +"%Y-%m-%d %H:%M:%S") $*" | ink yellow 1>&2; }
@@ -95,7 +99,7 @@ main() {
   local -a args=() description_args=() step_paths=() step_contents=() step_messages=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       --public) visibility=--public ;;
       --description) require_value "$@" && description_args=(--description "$2") && shift ;;
       --gitignore) require_value "$@" && gitignore=$2 && shift ;;

@@ -1,19 +1,16 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
-readonly enable_servers=${TMUX_SSH_PREFIX_DOG_ENABLE_SERVERS:-vag}
-is_prev=0
-server=
-restore_window_name=
-args=()
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 TMUX dog for ssh
 
 Usage:
-  $command_name [option] <ssh option>
+  ${name} [option] <ssh option>
 Options
   -h|--help           : Show this usage
   -p                  : Set previous(Default after)
@@ -21,7 +18,15 @@ Options
   -e <enable server>  : Add enable settings to .works.zsh
 
 EOF
+  exit "${rc}"
 }
+
+readonly enable_servers=${TMUX_SSH_PREFIX_DOG_ENABLE_SERVERS:-vag}
+is_prev=0
+server=
+restore_window_name=
+args=()
+
 add_args() { args+=("$@"); }
 is_msys() { [[ $OSTYPE == "msys" ]]; }
 is_vagrant() { hostname | grep .vagrant >&/dev/null; }
@@ -35,7 +40,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -p) is_prev=1 ;;
       -r) shift && restore_window_name=$1 ;;
       -e) shift && add_enable_server "$1" && exit 0 ;;

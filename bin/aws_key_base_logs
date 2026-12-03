@@ -1,5 +1,27 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Dump cloud watch logs
+  Usage:
+      ${name} [option] <key word>
+    Options
+      -h|--help : Show this usage
+      -p        : Specify profile
+      -r        : Specify region
+      -s        : Specify Start time JST (yyyy/MM/dd HH:mm)
+      -e        : Specify End time JST (yyyy/MM/dd HH:mm)
+      -g        : Specify cloud watch log group
+      -d|--dest : Specify destination directory
+EOF
+  exit "${rc}"
+}
+
 current_dir=$(pwd) && readonly current_dir
 command_name=$(basename "$0") && readonly command_name
 readonly depends=(awslogs)
@@ -16,32 +38,16 @@ sta=
 end=
 dstd=
 
-usage() {
-  cat <<EOF
-
-Dump cloud watch logs
-  Usage:
-      $command_name [option] <key word>
-    Options
-      -h|--help : Show this usage
-      -p        : Specify profile
-      -r        : Specify region
-      -s        : Specify Start time JST (yyyy/MM/dd HH:mm)
-      -e        : Specify End time JST (yyyy/MM/dd HH:mm)
-      -g        : Specify cloud watch log group
-      -d|--dest : Specify destination directory
-EOF
-}
 initialize() {
   hass "${depends[@]}"
   if [[ $# -eq 0 ]]; then
-    usage && exit 1
+    usage 1
   fi
 
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -p) shift && profile="$1" ;;
       -r) shift && region="$1" ;;
       -s) shift && sta="$1" ;;

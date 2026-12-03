@@ -1,28 +1,31 @@
 #!/bin/bash
 
-current_dir=$(pwd)
-# script_dir=$(cd $(dirname $0); pwd)
-command_name=$(basename "$0") && readonly command_name
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Generate ssh sample config for ~/.ssh/config.
   Usage:
-      $command_name [option]
+      ${name} [option]
     Options
             No args : Show config sample.
           -h|--help : Show this usage
       -g|--generate : Generate template config file to ~/.ssh/config or current directory($current_dir) (error if exists.)
 
 EOF
+  exit "${rc}"
 }
+
+current_dir=$(pwd)
+# script_dir=$(cd $(dirname $0); pwd)
 
 set_args() {
   for arg in "$@"; do
     case "$arg" in
       -h | --help)
-        usage
-        exit 0
+        usage 0
         ;;
       -g | --generate)
         gen_file=1
@@ -128,7 +131,11 @@ gen_config() {
 
 main() {
   initialize "$@"
-  [[ $gen_file -ne 1 ]] && usage && cat_template && advice && exit 0
+  if [[ $gen_file -ne 1 ]]; then
+    cat_template
+    advice
+    usage 0
+  fi
   (gen_config ~/.ssh/config || gen_config "$current_dir"/config) || echo "==> No generate space exists!"
 }
 main "$@"

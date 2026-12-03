@@ -1,6 +1,25 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+  Run vpn connection via openconnect.
+
+  Usage:
+    ${name} [option]
+  Options
+    -h|--help   : Show this usage
+    -g|--gen    : Generate config file to $conf
+    -s|--server : Run vpn ssh server in docker(default use local openconnect command)
+
+EOF
+  exit "${rc}"
+}
+
 readonly conf=$HOME/.vpn
 server=0
 with_proxy=1
@@ -8,26 +27,12 @@ with_proxy=1
 has() { command -v "${1}" >&/dev/null; }
 
 # args=()
-usage() {
-  cat <<EOF
-
-  Run vpn connection via openconnect.
-
-  Usage:
-    $command_name [option]
-  Options
-    -h|--help   : Show this usage
-    -g|--gen    : Generate config file to $conf
-    -s|--server : Run vpn ssh server in docker(default use local openconnect command)
-
-EOF
-}
 
 initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -g | --gen) gen_conf && exit 0 ;;
       -s | --server) server=1 ;;
     esac

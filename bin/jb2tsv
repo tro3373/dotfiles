@@ -1,5 +1,21 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+JavaBean to tsv
+  Usage:
+      ${name} [option]
+    Options
+      -h|--help : Show this usage
+      -o [directory] : Output to file
+EOF
+  exit "${rc}"
+}
+
 current_dir=$(pwd)
 # script_dir=$(cd $(dirname $0); pwd)
 script_name=$(basename $0)
@@ -8,19 +24,7 @@ script_name=$(basename $0)
 tsv_format='%s\t\t\t\t\t\t\t\t\t%s\t\t\t\t%s\t\t\t\t\t\t%s'
 is_out_file=0
 
-command_name=$(basename $0)
 args=()
-
-usage() {
-  cat <<EOF
-JavaBean to tsv
-  Usage:
-      $command_name [option]
-    Options
-      -h|--help : Show this usage
-      -o [directory] : Output to file
-EOF
-}
 
 has() { command -v ${1} >&/dev/null; }
 add_args() { args=("${args[@]}" "$@"); }
@@ -110,7 +114,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       #-f*|--file*) file=${1#*=} ;;
       -o)
         is_out_file=1

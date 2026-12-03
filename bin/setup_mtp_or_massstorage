@@ -1,22 +1,27 @@
 #!/usr/bin/env bash
 
-command_name=$(basename $0)
-dummy="echo"
-args=()
-mtp=0
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Set ubuntu mtp or mass storage
 
   Usage:
-  $command_name [option]
+  ${name} [option]
   Options
   -h|--help : Show this usage
   -m|--mtp  : default is mass storage
 
 EOF
+  exit "${rc}"
 }
+
+dummy="echo"
+args=()
+mtp=0
 add_args() { args+=("$@"); }
 check() {
   local _os=$(os)
@@ -29,7 +34,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -e) dummy= ;;
       -m | --mtp) mtp=1 ;;
       #-f*|--file*) file=${1#*=} ;;

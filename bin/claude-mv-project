@@ -1,31 +1,37 @@
 #!/usr/bin/env bash
-# リポジトリを移動し、Claude Code の会話履歴・メモリ・プロジェクト設定を新しいパスへ付け替える
-
-readonly depends=(jq sed find)
-command_name=$(basename "$0") && readonly command_name
-args=()
-execute=0
-projects_dir="$HOME/.claude/projects"
-claude_json="$HOME/.claude.json"
 
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 リポジトリを移動し、Claude Code の会話履歴・メモリ・プロジェクト設定を新しいパスへ付け替える。
 
   Usage:
-      $command_name [option] <src_abs_dir> <dst_abs_dir>
+      ${name} [option] <src_abs_dir> <dst_abs_dir>
     Options
       -e        : 実際にコマンドを発行する (無しなら dry-run で発行するコマンドを表示するだけ)
       -h|--help : Show this usage
 
 EOF
+  exit "${rc}"
 }
+
+# リポジトリを移動し、Claude Code の会話履歴・メモリ・プロジェクト設定を新しいパスへ付け替える
+
+readonly depends=(jq sed find)
+args=()
+execute=0
+projects_dir="$HOME/.claude/projects"
+claude_json="$HOME/.claude.json"
+
 initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -e) execute=1 ;;
       *) add_args "$1" ;;
     esac
@@ -37,7 +43,7 @@ initialize() {
 check() {
   requires "${depends[@]}"
   if [[ ${#args[@]} -ne 2 ]]; then
-    usage && exit 1
+    usage 1
   fi
 }
 add_args() { args+=("$@"); }

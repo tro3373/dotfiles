@@ -1,5 +1,34 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Rsync easily.
+
+Usage:
+  ${name} <push|pull> [option] [Additional rsync options]
+
+Options
+           -h : Show this usage
+           -d : dry-run
+  -ex pattern : exclude pattern
+
+${name}.conf
+  ex)
+    /path/to/repository remote:/path/to/sync/directory exclude exclude ..
+       |                  |      |                      |- Exclude patterns
+       |                  |      |- remote sync root path
+       |                  |- Remote name defined in ~/.ssh/config
+       |- Local target sync directory
+
+EOF
+  exit "${rc}"
+}
+
 command_name=$(basename "$0") && readonly command_name
 current_dir=$(pwd) && readonly current_dir
 error_log=$current_dir/$command_name.error.log && readonly error_log
@@ -18,30 +47,6 @@ readonly depends=(git rsync)
 args=()
 cmds=()
 
-usage() {
-  cat <<EOF
-
-Rsync easily.
-
-Usage:
-  $command_name <push|pull> [option] [Additional rsync options]
-
-Options
-           -h : Show this usage
-           -d : dry-run
-  -ex pattern : exclude pattern
-
-$command_name.conf
-  ex)
-    /path/to/repository remote:/path/to/sync/directory exclude exclude ..
-       |                  |      |                      |- Exclude patterns
-       |                  |      |- remote sync root path
-       |                  |- Remote name defined in ~/.ssh/config
-       |- Local target sync directory
-
-EOF
-}
-
 # shellcheck disable=SC2145
 _log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | ink "$1"; }
 log() { _log cyan "$*"; }
@@ -59,15 +64,14 @@ add_excludes() { excludes+=("$@"); }
 get_src_root() { git rev-parse --show-toplevel; }
 check_cnf() {
   [[ -n $cnf && -e $cnf ]] && return
-  usage
-  error "==> No $cnf file exist."
+  usage 1 "No $cnf file exist."
 }
 
 initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -d) dry=1 ;;
       -ex) shift && add_excludes "$1" ;;
       push) mode=push ;;

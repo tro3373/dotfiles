@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
-socks_dir="${HOME}/.ssh/socks"
-dry_run=0
-patterns=()
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Clean ssh ControlMaster sockets in ${socks_dir}.
 Live masters are stopped by 'ssh -O exit', stale sockets are removed.
 
   Usage:
-      $command_name [option] [pattern...]
+      ${name} [option] [pattern...]
     Args
       pattern : Substring of socket name (e.g. host name). All sockets if omitted
     Options
@@ -19,11 +19,16 @@ Live masters are stopped by 'ssh -O exit', stale sockets are removed.
       -h|--help    : Show this usage
 
 EOF
+  exit "${rc}"
 }
+
+socks_dir="${HOME}/.ssh/socks"
+dry_run=0
+patterns=()
 initialize() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -n | --dry-run) dry_run=1 ;;
       *) patterns+=("$1") ;;
     esac

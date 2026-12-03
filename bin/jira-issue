@@ -1,5 +1,33 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+${name} [-t|--to-tasks] [-g|--to-gh [-R owner/repo]] [-a|--add]
+
+  Open (default): pick issue(s) with fzf, convert them to task-list markdown,
+  then view them in nvim, one tab per issue. TAB toggles a pick.
+  Options:
+    -t, --to-tasks  Add the selected issue(s) as tasks instead of opening
+                    them in nvim
+    -g, --to-gh     Create a GitHub issue per selected issue instead of
+                    opening them in nvim, link its URL back to the Jira issue,
+                    then add it as a task of the current repository.
+                    The title carries a [KEY] prefix; an issue whose title
+                    already has that [KEY] is skipped
+    -R, --repo      Target repo (owner/repo) for -g. Defaults to the repo gh
+                    resolves from the current directory's git remote
+    -a, --add       Create sub-task(s) from stdin (task-list markdown)
+    -h, --help      Show this help message and exit
+
+EOF
+  exit "${rc}"
+}
+
 # Create or open Jira sub-task(s) for a parent issue.
 #
 # The config file is selected per-project from JIRA_PROJECT:
@@ -53,7 +81,6 @@
 #                       Defaults to "$$" (current logged-in user).
 #   JIRA_CONFIG_FILE  - Override the per-project config path.
 
-command_name=$(basename "$0") && readonly command_name
 # Task-list markdown line ("- [ ] Title"). This script both writes the format
 # (issue_to_tasks) and reads it back (process_tasks, create_gh_issues), so the
 # pattern lives in one place instead of once per parser.
@@ -76,29 +103,6 @@ log() { _log white "$*"; }
 info() { _log cyan "$*"; }
 warn() { _log yellow "$*"; }
 die() { _log red "$*" && exit 1; }
-
-usage() {
-  cat <<EOF
-
-$command_name [-t|--to-tasks] [-g|--to-gh [-R owner/repo]] [-a|--add]
-
-  Open (default): pick issue(s) with fzf, convert them to task-list markdown,
-  then view them in nvim, one tab per issue. TAB toggles a pick.
-  Options:
-    -t, --to-tasks  Add the selected issue(s) as tasks instead of opening
-                    them in nvim
-    -g, --to-gh     Create a GitHub issue per selected issue instead of
-                    opening them in nvim, link its URL back to the Jira issue,
-                    then add it as a task of the current repository.
-                    The title carries a [KEY] prefix; an issue whose title
-                    already has that [KEY] is skipped
-    -R, --repo      Target repo (owner/repo) for -g. Defaults to the repo gh
-                    resolves from the current directory's git remote
-    -a, --add       Create sub-task(s) from stdin (task-list markdown)
-    -h, --help      Show this help message and exit
-
-EOF
-}
 
 require_env() {
   local name=$1
@@ -446,8 +450,7 @@ issue_select_open() {
 main() {
   set -euo pipefail
   if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
-    usage
-    return 0
+    usage 0
   fi
   hass jira jq
   validate_env

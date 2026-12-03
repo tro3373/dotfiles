@@ -1,19 +1,10 @@
 #!/usr/bin/env -S bash -e
 
-script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd) && readonly script_dir
-command_name=$(basename "$0") && readonly command_name
-config=".$(basename "$0")"
-args=()
-debug=0
-dummy=
-message=
-upload_file=0
-upload_file_path=
-as_code=0
-should_upload_file=0
-no_auto_upload=0
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Send message to slack
 when no argument specified, we use normal input.
@@ -21,7 +12,7 @@ when no argument specified, we use normal input.
 slk.conf is config file.
 when config file exist, slack send setting loaded from config file.
   Usage:
-      $command_name [send message] [option]
+      ${name} [send message] [option]
     Options
       -h|--help : Show this usage
       -d|--debug : Debug option
@@ -34,7 +25,20 @@ when config file exist, slack send setting loaded from config file.
       -n|--name : specify username(botname)
       -i|--icon : specify icon
 EOF
+  exit "${rc}"
 }
+
+script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd) && readonly script_dir
+config=".$(basename "$0")"
+args=()
+debug=0
+dummy=
+message=
+upload_file=0
+upload_file_path=
+as_code=0
+should_upload_file=0
+no_auto_upload=0
 
 dlog() {
   if [[ $debug -eq 1 ]]; then
@@ -82,7 +86,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -d | --debug) debug=1 ;;
       -g | --genconf) gen_conf && exit 0 ;;
       -f | --file) upload_file=1 ;;
@@ -99,9 +103,7 @@ initialize() {
   done
 
   if [[ -z $token ]]; then
-    usage
-    echo ">> Specify token." 1>&2
-    exit 1
+    usage 1 "Specify token."
   fi
 
   local _args=${args[*]}
@@ -111,9 +113,7 @@ initialize() {
   fi
 
   if [[ -z $_in ]]; then
-    usage
-    echo ">> Specify args or stdin." 1>&2
-    exit 1
+    usage 1 "Specify args or stdin."
   fi
 
   message="$_in"

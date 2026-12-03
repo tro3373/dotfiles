@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
 
-readonly current_dir=$(pwd)
-readonly command_name=$(basename $0)
-readonly ignore_exts=(png csv jpg jpeg exe mp3 mp4)
-
-ignore_reg_exts=
-args=()
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Show or Convert file encoding and line ending, via nkf.
   Usage:
-      $command_name [option] [file1 file2 ..]
+      ${name} [option] [file1 file2 ..]
     Options
       No option                 : Show file encoding and line ending for target files.
       No files                  : Show for current directory files.
@@ -19,7 +16,14 @@ Show or Convert file encoding and line ending, via nkf.
       -w|--win|win|dos|--dos    : Convert to windows file format
       -l|-u|--unix|unix         : Convert to unix file format
 EOF
+  exit "${rc}"
 }
+
+readonly current_dir=$(pwd)
+readonly ignore_exts=(png csv jpg jpeg exe mp3 mp4)
+
+ignore_reg_exts=
+args=()
 
 has() { command -v ${1} >&/dev/null; }
 
@@ -33,7 +37,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -w | --win | win | dos | --dos) dos=1 ;;
       -l | -u | --unix | unix) unix=1 ;;
       *) add_args "$1" ;;

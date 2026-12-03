@@ -1,5 +1,35 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Update AUR packages without reviewing the PKGBUILD diff,
+only when the maintainer is the same as at the last apply
+and the diff is a plain version bump,
+and $min_age_days days have passed since the last update on AUR (UPDATE_AUR_MIN_AGE_DAYS).
+Others are listed for manual review, or as waiting.
+
+Usage:
+  ${name} [option]
+  ${name} --apply <pkg>...
+  ${name} --local
+Options
+  -h|--help : Show this usage
+  -e : Execute update. (default: dry-run)
+  --report : Print hints and diffs of the packages left for manual review. Never installs.
+  --apply <pkg>... : Install the named packages regardless of the waiting days, and record their current maintainers.
+  --local : Build and install from a file you downloaded, when AUR is behind upstream.
+            Looks in $downloads_dir (UPDATE_AUR_DOWNLOADS) for a file named like a source of an installed AUR package,
+            with a newer version in its name. Download the same format the PKGBUILD uses.
+
+EOF
+  exit "${rc}"
+}
+
 command_name=$(basename "$0") && readonly command_name
 cache_dir=${UPDATE_AUR_CACHE:-$HOME/.cache/yay}
 # 前回適用したときのメンテナを、yay のビルドキャッシュ (pkgbase ごとの git リポジトリ) の config に持つ。
@@ -11,36 +41,11 @@ dummy="echo"
 mode=update
 targets=()
 
-usage() {
-  cat <<EOF
-
-Update AUR packages without reviewing the PKGBUILD diff,
-only when the maintainer is the same as at the last apply
-and the diff is a plain version bump,
-and $min_age_days days have passed since the last update on AUR (UPDATE_AUR_MIN_AGE_DAYS).
-Others are listed for manual review, or as waiting.
-
-Usage:
-  $command_name [option]
-  $command_name --apply <pkg>...
-  $command_name --local
-Options
-  -h|--help : Show this usage
-  -e : Execute update. (default: dry-run)
-  --report : Print hints and diffs of the packages left for manual review. Never installs.
-  --apply <pkg>... : Install the named packages regardless of the waiting days, and record their current maintainers.
-  --local : Build and install from a file you downloaded, when AUR is behind upstream.
-            Looks in $downloads_dir (UPDATE_AUR_DOWNLOADS) for a file named like a source of an installed AUR package,
-            with a newer version in its name. Download the same format the PKGBUILD uses.
-
-EOF
-}
-
 initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -e) dummy= ;;
       --report) mode=report ;;
       --local)
@@ -54,11 +59,11 @@ initialize() {
         targets=("$@")
         break
         ;;
-      *) usage && exit 1 ;;
+      *) usage 1 ;;
     esac
     shift
   done
-  [[ $mode == apply && ${#targets[@]} -eq 0 ]] && usage && exit 1
+  [[ $mode == apply && ${#targets[@]} -eq 0 ]] && usage 1
   return 0
 }
 

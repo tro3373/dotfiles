@@ -1,15 +1,14 @@
 #!/bin/bash
 
-command_name=$(basename "$0") && readonly command_name
-args=()
-
-is_all=0
-clone=0
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Description for this command.
   Usage:
-      $command_name [option]
+      ${name} [option]
     Options
       -h|--help:
             Show this usage
@@ -22,7 +21,13 @@ Description for this command.
   Sample svn url for test is ..
     http://svn.apache.org/repos/asf/spamassassin/trunk
 EOF
+  exit "${rc}"
 }
+
+args=()
+
+is_all=0
+clone=0
 
 has() { command -v "${1}" >&/dev/null; }
 # add_args() { args=("${args[@]}" "$@"); }
@@ -32,7 +37,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -r | --rev) shift && rev=$1 ;;
       -r* | --rev*) rev=${1#*=} ;;
       -a | --all) is_all=1 ;;

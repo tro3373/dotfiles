@@ -1,5 +1,48 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+Discord投稿サンプルスクリプト
+
+Usage:
+  ${name} [options] [message]
+  echo "message" | ${name} [options] [additional_message]
+
+Options:
+  -h|--help       : このヘルプを表示
+  -w|--webhook    : Webhookで投稿（デフォルト）
+  -b|--bot        : Bot APIで投稿
+  -e|--embed      : Embedメッセージとして投稿
+  -t|--title      : Embedのタイトル（--embedと併用）
+  -d|--description: Embedの説明（--embedと併用）
+  --dry-run       : 実行せずにコマンドを表示
+
+Examples:
+  # シンプルなメッセージ投稿
+  ${name} "Hello Discord!"
+  echo "Hello" | ${name} "Discord!"
+
+  # パイプラインでの使用
+  cat log.txt | ${name} "エラーログ:"
+
+  # Embedメッセージ投稿
+  ${name} --embed --title "お知らせ" --description "重要"
+
+設定ファイル:
+  ~/.dis : 環境変数の設定ファイル（自動読み込み）
+
+環境変数:
+  DISCORD_WEBHOOK_URL : Discord Webhook URL
+  DISCORD_BOT_TOKEN   : Discord Bot Token（Bot APIを使う場合）
+  DISCORD_CHANNEL_ID  : 投稿先チャンネルID（Bot APIを使う場合）
+EOF
+  exit "${rc}"
+}
+
 # Discord投稿スクリプト
 #
 # 設定方法:
@@ -16,7 +59,6 @@
 #   echo "前半" | dis "後半"                  # 両方使用（マージ）
 #   dis --embed --title "タイトル" --description "説明"
 
-command_name=$(basename "$0") && readonly command_name
 config_file="$HOME/.dis" && readonly config_file
 
 # グローバル変数
@@ -64,43 +106,6 @@ create_embed_json() {
 }
 
 # 使用方法表示
-usage() {
-  cat <<EOF
-Discord投稿サンプルスクリプト
-
-Usage:
-  $command_name [options] [message]
-  echo "message" | $command_name [options] [additional_message]
-
-Options:
-  -h|--help       : このヘルプを表示
-  -w|--webhook    : Webhookで投稿（デフォルト）
-  -b|--bot        : Bot APIで投稿
-  -e|--embed      : Embedメッセージとして投稿
-  -t|--title      : Embedのタイトル（--embedと併用）
-  -d|--description: Embedの説明（--embedと併用）
-  --dry-run       : 実行せずにコマンドを表示
-
-Examples:
-  # シンプルなメッセージ投稿
-  $command_name "Hello Discord!"
-  echo "Hello" | $command_name "Discord!"
-
-  # パイプラインでの使用
-  cat log.txt | $command_name "エラーログ:"
-
-  # Embedメッセージ投稿
-  $command_name --embed --title "お知らせ" --description "重要"
-
-設定ファイル:
-  ~/.dis : 環境変数の設定ファイル（自動読み込み）
-
-環境変数:
-  DISCORD_WEBHOOK_URL : Discord Webhook URL
-  DISCORD_BOT_TOKEN   : Discord Bot Token（Bot APIを使う場合）
-  DISCORD_CHANNEL_ID  : 投稿先チャンネルID（Bot APIを使う場合）
-EOF
-}
 
 # Discord Webhookで投稿
 post_via_webhook() {
@@ -187,7 +192,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -w | --webhook) mode="webhook" ;;
       -b | --bot) mode="bot" && use_bot=1 ;;
       -e | --embed) mode="embed" && use_embed=1 ;;

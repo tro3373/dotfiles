@@ -1,23 +1,16 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
-repo_root_label="RepositoryRoot" && readonly repo_root_label
-readonly depends=(git fzf)
-# shellcheck disable=SC1091
-source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/git_merged"
-# shellcheck disable=SC1091
-source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/worktree_path"
-mode=list
-branch=
-commit_hash=
-args=()
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Add a new git worktree for the specified branch(or Remove it).
 
   Usage:
-      $command_name [option] <branch_name> <commit_hash>
+      ${name} [option] <branch_name> <commit_hash>
     Options
       -h|--help : Show this usage
       -l        : List all worktrees with switch (default)
@@ -30,12 +23,24 @@ Add a new git worktree for the specified branch(or Remove it).
       For -r, an absolute worktree path removes that worktree directly.
 
 EOF
+  exit "${rc}"
 }
+
+repo_root_label="RepositoryRoot" && readonly repo_root_label
+readonly depends=(git fzf)
+# shellcheck disable=SC1091
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/git_merged"
+# shellcheck disable=SC1091
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/worktree_path"
+mode=list
+branch=
+commit_hash=
+args=()
 initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -l) mode=list ;;
       -r) mode=remove ;;
       -a) mode=add ;;

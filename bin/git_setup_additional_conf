@@ -1,6 +1,24 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Setup additional settings for gitconfig.
+Additional Settings: Auto change author by path
+
+  Usage:
+      ${name} [option] <setup dir path> <username> [<useremail>]
+    Options
+      -h|--help : Show this usage
+
+EOF
+  exit "${rc}"
+}
+
 readonly config_path=$HOME/.gitconfig
 readonly additional_config_path=$HOME/.config/git/additional.gitconfig
 
@@ -10,19 +28,6 @@ user=
 email=
 args=()
 
-usage() {
-  cat <<EOF
-
-Setup additional settings for gitconfig.
-Additional Settings: Auto change author by path
-
-  Usage:
-      $command_name [option] <setup dir path> <username> [<useremail>]
-    Options
-      -h|--help : Show this usage
-
-EOF
-}
 add_args() { args+=("$@"); }
 log() { echo "$(date +"%Y-%m-%d %H:%M:%S") $*" | ink yellow; }
 exe() {
@@ -47,7 +52,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -e) dummy= ;;
       #-f*|--file*) file=${1#*=} ;;
       #-f|--file) shift && file=$1 ;;
