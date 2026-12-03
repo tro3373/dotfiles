@@ -63,12 +63,13 @@ initialize() {
 
 cnv() {
   local count=0
-  for f in $(ls *.$suffix | sort -n); do
+  while IFS= read -r f; do
+    [[ ! -e $f ]] && continue
     count=$((count + 1))
     local num=$(printf "%03d" $count)
     [[ $f == "$num.$suffix" ]] && continue
     $debug mv "$f" $num.$suffix
-  done
+  done < <(printf '%s\n' *."$suffix" | sort -n)
 }
 
 main() {

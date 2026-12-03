@@ -2,11 +2,6 @@
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" && readonly script_dir
 bin_dir="$(dirname "${script_dir}")" && readonly bin_dir
-readonly prelude='usage() {
-  local rc="${1:-0}" name
-  name=$(basename "$0")
-  ((rc)) && exec >&2
-  [[ -n ${2:-} ]] && printf '"'"'==> Error: %s\n'"'"' "$2"'
 
 check() {
   local desc="$1" expected="$2" actual="$3"
@@ -29,7 +24,16 @@ check_script() {
 
 main() {
   set -euo pipefail
-  local pass=0 fail=0 file
+  local pass=0 fail=0 file prelude
+  prelude=$(
+    cat <<'EOF'
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+EOF
+  )
   while IFS= read -r file; do
     check_script
   done < <(grep -lE '^usage\(\) \{' "${bin_dir}"/* 2>/dev/null | sort)
