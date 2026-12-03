@@ -1,23 +1,28 @@
 #!/usr/bin/env bash
 
-readonly max_len=280
-readonly user_data_dir="$HOME/.local/share/xp/chrome"
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Open the X post screen filled with the text from stdin (Web Intent).
 Press the post button yourself.
 
 Usage:
-  echo "<text>" | $(basename "$0") [--url <URL>] [--dry-run]
+  echo "<text>" | ${name} [--url <URL>] [--dry-run]
 
 Options:
   --url <URL>  Append the URL to the post
   --dry-run    Print the text, URL and length (N/${max_len}) without opening
 
 EOF
+  exit "${rc}"
 }
+
+readonly max_len=280
+readonly user_data_dir="$HOME/.local/share/xp/chrome"
 
 parse_args() {
   while [[ $# -gt 0 ]]; do
@@ -34,14 +39,8 @@ parse_args() {
         dry_run=1
         shift
         ;;
-      -h | --help)
-        usage
-        exit 0
-        ;;
-      *)
-        usage >&2
-        return 2
-        ;;
+      -h | --help) usage 0 ;;
+      *) usage 2 "Unknown arg: $1" ;;
     esac
   done
 }
@@ -69,10 +68,7 @@ main() {
   set -euo pipefail
   local url='' dry_run=''
   parse_args "$@"
-  if [[ -t 0 ]]; then
-    usage >&2
-    return 2
-  fi
+  [[ -t 0 ]] && usage 2
   local text
   text=$(jq -Rsr trim)
   if [[ -z $text ]]; then

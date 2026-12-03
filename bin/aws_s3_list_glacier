@@ -1,24 +1,29 @@
 #!/usr/bin/env -S bash -e
 
-command_name=$(basename "$0") && readonly command_name
-readonly depends=(aws)
-
-purge=0
-args=()
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 List objects in S3 bucket with Glacier storage class.
 
   Usage:
-      $command_name [option] <bucket>
+      ${name} [option] <bucket>
     Options
       -h|--help : Show this usage
       -p|--purge : Delete objects in Glacier storage class
 
 EOF
+  exit "${rc}"
 }
+
+readonly depends=(aws)
+
+purge=0
+args=()
+
 has() { command -v "${1}" >&/dev/null; }
 hass() { for arg in "$@"; do has "$arg" || error "==> No $arg command exist."; done; }
 _ink() { cat - | if has ink; then ink "$@"; else cat -; fi; }
@@ -32,7 +37,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -p | --purge) purge=1 ;;
       *) add_args "$1" ;;
     esac
@@ -63,11 +68,14 @@ delete() {
 main() {
   initialize "$@"
   bucket="${args[0]}"
-  list |
-    if [[ $purge -eq 1 ]]; then
-      delete
-    else
-      cat -
-    fi
+  list | purge_or_show
+}
+
+purge_or_show() {
+  if [[ $purge -eq 1 ]]; then
+    delete
+    return
+  fi
+  cat -
 }
 main "$@"

@@ -1,5 +1,22 @@
 #!/usr/bin/env -S bash -e
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+Usage: ${name} [OPTION] [fuzzy query for filter prompts]
+
+Options:
+  -h, --help  Display this help and exit
+  -ne         No Edit. Cat only
+  -pm         Set pre-message for the prompt
+
+EOF
+  exit "${rc}"
+}
+
 command_name=$(basename "$0") && readonly command_name
 pre_message=
 edit=1
@@ -12,23 +29,11 @@ fire() {
   done | awk -F/ '!seen[$NF]++'
 }
 
-usage() {
-  cat <<EOF
-Usage: $command_name [OPTION] [fuzzy query for filter prompts]
-
-Options:
-  -h, --help  Display this help and exit
-  -ne         No Edit. Cat only
-  -pm         Set pre-message for the prompt
-
-EOF
-}
-
 initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -ne) edit=0 ;;
       -pm) shift && pre_message="$1" ;;
       *) add_args "$1" ;;

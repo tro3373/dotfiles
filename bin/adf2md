@@ -1,12 +1,24 @@
 #!/usr/bin/env bash
 
-# Convert an ADF (Atlassian Document Format) node to markdown.
-#
-#   jira issue view KEY --raw | jq -c .fields.description | adf2md
-#
-# stdin  : one ADF node as JSON (usually a "doc" node; any node works)
-# stdout : markdown
-#
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+${name} < adf.json
+
+  Convert an ADF node (JSON, on stdin) to markdown on stdout.
+  Reads one JSON value; a JSON null produces no output.
+
+  Options:
+    -h, --help  Show this help message and exit
+
+EOF
+  exit "${rc}"
+}
+
 # Why this exists: `jira issue view --plain` renders through glamour, which
 # hard-wraps at 120 columns, flattens code fences into indented text (losing the
 # language) and drops the comment boundaries. The raw API response keeps all of
@@ -21,27 +33,10 @@
 # garbling rather than an obvious gap. Anything else falls back to rendering its
 # children, so an unknown node loses its wrapper but never its text.
 
-set -euo pipefail
-
-command_name=$(basename "$0") && readonly command_name
 has() { command -v "${1}" >&/dev/null; }
 die() {
   echo "$*" >&2
   exit 1
-}
-
-usage() {
-  cat <<EOF
-
-$command_name < adf.json
-
-  Convert an ADF node (JSON, on stdin) to markdown on stdout.
-  Reads one JSON value; a JSON null produces no output.
-
-  Options:
-    -h, --help  Show this help message and exit
-
-EOF
 }
 
 # The whole command is this filter, so it lives here rather than in a data file.
@@ -154,9 +149,9 @@ JQ
 readonly adf_filter
 
 main() {
+  set -euo pipefail
   if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
-    usage
-    return 0
+    usage 0
   fi
   has jq || die "==> No jq command exist."
   jq -r "${adf_filter}"

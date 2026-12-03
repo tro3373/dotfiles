@@ -1,28 +1,30 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
-args=()
-is_inside_repo() { git rev-parse --is-inside-work-tree >/dev/null 2>&1; }
-add_args() { args+=("$@"); }
-check() { ! is_inside_repo && echo "Not in repository." 1>&2 && exit 1; }
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 git grep history
 
 Usage:
-    $command_name <grep_keyword>
+    ${name} <grep_keyword>
   Options
        -h|--help    : Show this usage
 EOF
+  exit "${rc}"
 }
+
+args=()
+is_inside_repo() { git rev-parse --is-inside-work-tree >/dev/null 2>&1; }
+add_args() { args+=("$@"); }
+check() { ! is_inside_repo && echo "Not in repository." 1>&2 && exit 1; }
 initialize() {
-  [[ $# -eq 0 ]] && usage && exit 0
+  [[ $# -eq 0 ]] && usage 0
   for arg in "$@"; do
     case "$arg" in
-      -h | --help)
-        usage
-        exit 0
-        ;;
+      -h | --help) usage 0 ;;
       *)
         add_args "$arg"
         ;;

@@ -1,29 +1,31 @@
 #!/usr/bin/env bash
 
-# current_dir=$(pwd)
-# script_dir=$(cd $(dirname $0); pwd)
-command_name=$(basename $0)
-
-number=16
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Generate Specify num Rondom string.
   Usage:
-      $command_name [option] <number>
+      ${name} [option] <number>
     Options
       -h|--help : Show this usage
 EOF
+  exit "${rc}"
 }
+
+# current_dir=$(pwd)
+# script_dir=$(cd $(dirname $0); pwd)
+
+number=16
 
 has() { command -v ${1} >&/dev/null; }
 
 set_args() {
   for arg in "$@"; do
     case "$arg" in
-      -h | --help)
-        usage
-        exit 0
-        ;;
+      -h | --help) usage 0 ;;
       *)
         number=$arg
         ;;

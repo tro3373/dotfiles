@@ -1,6 +1,6 @@
 #!/usr/bin/env -S bash -e
 
-usage() {
+memo() {
   cat <<'EOF'
 # Generate public key from private key
 ssh-keygen -y -f /path/to/file
@@ -9,6 +9,6 @@ ssh-keygen -lf /path/to/file
 EOF
 }
 main() {
-  usage
+  memo
 }
 main "$@"

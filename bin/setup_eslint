@@ -1,22 +1,16 @@
 #!/usr/bin/env bash
 
-#-------------------------------------------------------
-# @ see https://blog.ojisan.io/prettier-eslint-cli
-#-------------------------------------------------------
-
-command_name=$(basename "$0")
-git_root=$(get_git_root)
-dummy="echo"
-vue=0
-husky=0
-args=()
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Enable eslint/prettier husky settings
 
   Usage:
-    $command_name [option]
+    ${name} [option]
   Options
     -h|--help : Show this usage
     -e        : Excute (default is dry-run mode)
@@ -24,7 +18,18 @@ Enable eslint/prettier husky settings
     -v        : With vue pkgs
 
 EOF
+  exit "${rc}"
 }
+
+#-------------------------------------------------------
+# @ see https://blog.ojisan.io/prettier-eslint-cli
+#-------------------------------------------------------
+
+git_root=$(get_git_root)
+dummy="echo"
+vue=0
+husky=0
+args=()
 log() { echo "$(date +"%Y-%m-%d %H:%M:%S") $*" | ink yellow; }
 add_args() { args+=("$@"); }
 is_dummy() { [[ -n $dummy ]]; }
@@ -32,7 +37,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -e) dummy= ;;
       -v) vue=1 ;;
       -k) husky=1 ;;
@@ -87,14 +92,26 @@ setup_vscode_extensions_recommendations() {
     log "==> $target_f is exist. check below contents is already exist."
     return
   fi
-  cat_vscode_extensions_recommendations |
-    if is_dummy; then
-      log "==> Bellow content will be added to $target_f..."
-      cat -
-    else
-      $dummy mkdir -p "$target_d"
-      cat - >"$target_f"
-    fi
+  cat_vscode_extensions_recommendations | emit_vscode_extensions
+}
+
+emit_vscode_extensions() {
+  if is_dummy; then
+    log "==> Bellow content will be added to $target_f..."
+    cat -
+    return
+  fi
+  $dummy mkdir -p "$target_d"
+  cat - >"$target_f"
+}
+
+emit_to_target() {
+  if is_dummy; then
+    log "==> Bellow content will be added to $target..."
+    cat -
+    return
+  fi
+  cat - >"$target"
 }
 
 setup_packages() {
@@ -153,13 +170,7 @@ setup_eslint_js() {
     log "==> $target is already exist."
     return
   fi
-  cat_eslint_js |
-    if is_dummy; then
-      log "==> Bellow content will be added to $target..."
-      cat -
-    else
-      cat - >"$target"
-    fi
+  cat_eslint_js | emit_to_target
 }
 
 cat_prettierrc() {
@@ -181,13 +192,7 @@ setup_prettierrc() {
     log "==> $target is already exist."
     return
   fi
-  cat_prettierrc |
-    if is_dummy; then
-      log "==> Bellow content will be added to $target..."
-      cat -
-    else
-      cat - >"$target"
-    fi
+  cat_prettierrc | emit_to_target
 }
 
 main() {
@@ -200,7 +205,7 @@ main() {
   if is_dummy; then
     log
     log "This is dummy mode. Specify -e option to exeucte"
-    usage
+    usage 0
   fi
 }
 main "$@"

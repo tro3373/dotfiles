@@ -1,17 +1,10 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
-dst_rootd=$(cd "$HOME"/works/src && pwd) && readonly dst_rootd
-src_rootd=$(cd "$HOME"/src && pwd) && readonly src_rootd
-
-dummy="echo"
-reverse=0
-ls_syncfiles=0
-src=
-dst=
-excludes=(".git" "node_modules" ".tmp" "bower_components")
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
   Sync vagrant share directory command.
@@ -19,7 +12,7 @@ usage() {
     dst_rootd: $dst_rootd
 
   Usage:
-    $command_name [option]
+    ${name} [option]
 
   Options
      -h : Show this usage
@@ -31,7 +24,18 @@ usage() {
     -ex pattern : exclude pattern
 
 EOF
+  exit "${rc}"
 }
+
+dst_rootd=$(cd "$HOME"/works/src && pwd) && readonly dst_rootd
+src_rootd=$(cd "$HOME"/src && pwd) && readonly src_rootd
+
+dummy="echo"
+reverse=0
+ls_syncfiles=0
+src=
+dst=
+excludes=(".git" "node_modules" ".tmp" "bower_components")
 
 add_excludes() { excludes+=("$@"); }
 
@@ -39,7 +43,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -e) dummy= ;;
       -r) reverse=1 ;;
       -l) ls_syncfiles=1 ;;

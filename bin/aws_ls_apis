@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
 
-readonly command_name=$(basename $0)
-readonly swaggerd=swagger
-region=ap-northeast-1
-profile=default
-mode=url
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
   List ApiGateway Settings
 
   Usage:
-    $command_name [option]
+    ${name} [option]
   Options
     -h|--help : Show this usage
     -u|--url : Show lambda name and url mapping. Default option.
@@ -21,7 +19,13 @@ usage() {
     --region <region> : use specify region. default ap-northeast-1
 
 EOF
+  exit "${rc}"
 }
+
+readonly swaggerd=swagger
+region=ap-northeast-1
+profile=default
+mode=url
 
 initialize() {
   while true; do
@@ -29,7 +33,7 @@ initialize() {
     case "$1" in
       # -e) dummy= ;;
       #-f|--file) shift && file=$1 ;;
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -u | --url) ;;
       -s | --swagger) mode=swagger ;;
       -r | --reqmap) mode=reqmap ;;
@@ -54,12 +58,15 @@ get_stage_name() {
     aws --profile $profile \
       apigateway get-stages --rest-api-id $api_id |
       jq -r '.item[].stageName' |
-      if [[ $mode == "swagger" ]]; then
-        get_swagger_json
-      else
-        get_url_path
-      fi
+      handle_stages
   done
+}
+handle_stages() {
+  if [[ $mode == "swagger" ]]; then
+    get_swagger_json
+    return
+  fi
+  get_url_path
 }
 get_swagger_json() {
   while read -r stage; do
@@ -84,12 +91,15 @@ get_url_path() {
       # jq -r '.items[] | select(has("resourceMethods")) | .id+" "+.path'
       # jq -r '.items[] | select(.resourceMethods.GET == {}) | .id+" "+.path'
       jq -r '.items[] | select(has("resourceMethods")) | .id+" "+.path+" "+(if .resourceMethods.POST == {} then "POST" else "GET" end)' |
-      if [[ $mode == "reqmap" ]]; then
-        get_reqmap
-      else
-        get_lambda_urls
-      fi
+      handle_resources
   done
+}
+handle_resources() {
+  if [[ $mode == "reqmap" ]]; then
+    get_reqmap
+    return
+  fi
+  get_lambda_urls
 }
 get_reqmap() {
   while read -r stage; do

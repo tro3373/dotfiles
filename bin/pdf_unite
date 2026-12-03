@@ -1,22 +1,27 @@
 #!/usr/bin/env -S bash -e
 
-command_name=$(basename "$0") && readonly command_name
-out_file=out.pdf
-dummy="echo"
-is_dummy() { [[ -n $dummy ]]; }
-args=()
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Unite pdf.
 
   Usage:
-      $command_name [option]
+      ${name} [option]
     Options
       -h|--help : Show this usage
 
 EOF
+  exit "${rc}"
 }
+
+out_file=out.pdf
+dummy="echo"
+is_dummy() { [[ -n $dummy ]]; }
+args=()
 has() { command -v "${1}" >&/dev/null; }
 add_args() { args+=("$@"); }
 check() {
@@ -37,7 +42,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -e) dummy= ;;
       #-f*|--file*) file=${1#*=} ;;
       #-f|--file) shift && file=$1 ;;
@@ -65,15 +70,23 @@ _pdfcpu() {
   $dummy pdfcpu merge "$out_file" $src_files
 }
 
-main() {
-  initialize "$@"
+run_unite() {
   if has pdftk; then
     _pdftk
-  elif has pdfcpu; then
+    return
+  fi
+  if has pdfcpu; then
     _pdfcpu
-  elif has convert; then
+    return
+  fi
+  if has convert; then
     _convert
   fi
+}
+
+main() {
+  initialize "$@"
+  run_unite
   echo "Done! $out_file generated" | ink green
 }
 main "$@"

@@ -1,26 +1,17 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
-readonly depends=(gh)
-issues=
-title=
-body=
-pr_title=
-pr_body=
-target_branch=
-head_branch=
-head_ref=HEAD
-current_branch=
-base_only=0
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Make a pull request.
 
   Usage:
-      $command_name [option] [base_branch]
-      $command_name [option] <head_branch> <base_branch>
+      ${name} [option] [base_branch]
+      ${name} [option] <head_branch> <base_branch>
     Options
       -h|--help     : Show this usage
       -i|--issue    : Issue number to link with the PR
@@ -39,10 +30,23 @@ Make a pull request.
     Head branch
       Omitted: push the current branch and open the PR from it.
       Given: open the PR from origin/<head_branch> as it is, without checkout or push.
-        e.g. $command_name develop staging-kyotanabe
+        e.g. ${name} develop staging-kyotanabe
 
 EOF
+  exit "${rc}"
 }
+
+readonly depends=(gh)
+issues=
+title=
+body=
+pr_title=
+pr_body=
+target_branch=
+head_branch=
+head_ref=HEAD
+current_branch=
+base_only=0
 
 has() { command -v "${1}" >&/dev/null; }
 hass() { for _arg in "$@"; do has "$_arg" || die "==> No $_arg command exist."; done; }
@@ -59,7 +63,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       # -e) dummy= ;;
       # -f*|--file*) file=${1#*=} ;;
       # -f|--file) shift && file=$1 ;;
@@ -67,7 +71,7 @@ initialize() {
       -t | --title) shift && title="$1" ;;
       -b | --body) shift && body="$1" ;;
       --base) base_only=1 ;;
-      -*) usage && die "==> Unknown option: $1" ;;
+      -*) usage 2 "Unknown option: $1" ;;
       *) positionals+=("$1") ;;
     esac
     shift
@@ -76,7 +80,7 @@ initialize() {
     0) ;;
     1) target_branch=${positionals[0]} ;;
     2) head_branch=${positionals[0]} target_branch=${positionals[1]} ;;
-    *) usage && die "==> Too many branches: ${positionals[*]}" ;;
+    *) usage 1 "Too many branches: ${positionals[*]}" ;;
   esac
   hass "${depends[@]}"
   set -eo pipefail

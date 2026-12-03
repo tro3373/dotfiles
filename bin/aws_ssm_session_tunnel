@@ -1,29 +1,16 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
-readonly port_mysql=3306
-readonly port_mongo=27017
-
-mode=
-profile=
-remote=
-ec2_id=
-region=ap-northeast-1
-db_host=localhost
-
-wrap_aws=
-local_ssh_port=
-pid_443=
-pid_80=
-
-args=()
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Tunnel http/https or mysql port forwarding Using AWS System Manager Session Manager
 
 Usage:
-  $command_name [option]
+  ${name} [option]
 Options
   -h|--help               : Show this usage
   -p|--profile <profile>  : AWS profile
@@ -43,12 +30,30 @@ Options
   -d|--db <db_host>       : Database Host/Proxy name. Use in mysql/mongo mode.
 
 EOF
+  exit "${rc}"
 }
+
+readonly port_mysql=3306
+readonly port_mongo=27017
+
+mode=
+profile=
+remote=
+ec2_id=
+region=ap-northeast-1
+db_host=localhost
+
+wrap_aws=
+local_ssh_port=
+pid_443=
+pid_80=
+
+args=()
 initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       #-f*|--file*) file=${1#*=} ;;
       #-f|--file) shift && file=$1 ;;
       -m | --mode) shift && mode=$1 ;;
@@ -69,7 +74,9 @@ initialize() {
 setup_wrap_aws() {
   if [[ $TERM_PROGRAM == mintty ]]; then
     wrap_aws=winpty
-  elif has aws-vault; then
+    return
+  fi
+  if has aws-vault; then
     wrap_aws="aws-vault exec $profile --"
   fi
 }
@@ -231,6 +238,7 @@ start_ssm_session() {
   local opt_prof="--profile $profile"
   [[ $wrap_aws =~ ^aws-vault.* ]] && opt_prof=
   # shellcheck disable=SC2154
+  # lint-ignore: uppercase GPG_TTY is read by gpg
   GPG_TTY=$(tty)
   export GPG_TTY
   $wrap_aws aws \
@@ -262,13 +270,13 @@ start_wait_and_tunnel_if_needed() {
   [[ -z $mode ]] && return
   if [[ $mode == http ]]; then
     wait_and_tunnel_https &
-  else
-    local p=$port_mongo
-    if [[ $mode == mysql ]]; then
-      p=$port_mysql
-    fi
-    wait_and_tunnel_db $p &
+    return
   fi
+  local p=$port_mongo
+  if [[ $mode == mysql ]]; then
+    p=$port_mysql
+  fi
+  wait_and_tunnel_db $p &
 }
 
 main() {

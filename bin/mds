@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
   Convert Markdown to HTML and copy it to clipboard as rich text.
   Paste it into Slack to keep links, bold, lists and code blocks.
 
   Usage:
-    $(basename "$0") <markdown>
-    cat file.md | $(basename "$0")
+    ${name} <markdown>
+    cat file.md | ${name}
 
 EOF
+  exit "${rc}"
 }
 
 # Slack keeps formatting only when pasted as text/html, not as mrkdwn text.
@@ -44,8 +49,7 @@ separate_blocks() {
 main() {
   set -eo pipefail
   if [[ $# -eq 0 && -t 0 ]]; then
-    usage
-    exit 1
+    usage 1
   fi
   local md="$*"
   if [[ $# -eq 0 ]]; then

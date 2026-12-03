@@ -1,10 +1,29 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Disable / enable internal Bluetooth (Intel AX210 $vid:$pid) via udev.
+
+  Usage:
+      ${name} [enable|disable]
+    Args
+      (none)|disable : 内蔵 BT を無効化 (default)
+      enable         : 無効化を解除して内蔵 BT を復帰
+      -h|--help      : Show this usage
+
+EOF
+  exit "${rc}"
+}
+
 # 内蔵 Bluetooth (Intel AX210, USB 8087:0032) を udev で無効化し、
 # USB ドングルに一本化する。btusb blacklist だと内蔵・ドングル両方
 # 殺してしまう為、内蔵デバイスのみ authorized=0 にする方式。
 
-command_name=$(basename "$0")
 readonly vid=8087
 readonly pid=0032
 readonly rule=/etc/udev/rules.d/81-bluetooth-internal-disable.rules
@@ -19,21 +38,6 @@ log() { _log white "$*"; }
 info() { _log cyan "$*"; }
 warn() { _log yellow "$*"; }
 die() { _log red "$*" && exit 1; }
-
-usage() {
-  cat <<EOF
-
-Disable / enable internal Bluetooth (Intel AX210 $vid:$pid) via udev.
-
-  Usage:
-      $command_name [enable|disable]
-    Args
-      (none)|disable : 内蔵 BT を無効化 (default)
-      enable         : 無効化を解除して内蔵 BT を復帰
-      -h|--help      : Show this usage
-
-EOF
-}
 
 check() {
   hass udevadm
@@ -113,9 +117,7 @@ enable() {
 
 main() {
   case ${1:-disable} in
-    -h | --help)
-      usage
-      ;;
+    -h | --help) usage 0 ;;
     enable)
       check
       enable
@@ -124,10 +126,7 @@ main() {
       check
       disable
       ;;
-    *)
-      usage
-      die "Unknown arg: $1"
-      ;;
+    *) usage 2 "Unknown arg: $1" ;;
   esac
 }
 main "$@"

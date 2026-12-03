@@ -1,7 +1,26 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Generate gpg keys via gen config
+
+Usage:
+  ${name} [option]
+Options
+  -h : Show this usage
+  -g <passphrase> : Gen config
+  -p : Gen public and private keys
+
+EOF
+  exit "${rc}"
+}
+
 # @see https://qiita.com/moutend/items/5c22d6e57a74845578f6
-command_name=$(basename "$0") && readonly command_name
 readonly conf_path=$0.conf
 
 mode=
@@ -11,21 +30,6 @@ name=
 email=
 pass=
 args=()
-
-usage() {
-  cat <<EOF
-
-Generate gpg keys via gen config
-
-Usage:
-  $command_name [option]
-Options
-  -h : Show this usage
-  -g <passphrase> : Gen config
-  -p : Gen public and private keys
-
-EOF
-}
 
 has() { command -v "${1}" >&/dev/null; }
 _ink() { cat - | if has ink; then ink "$@"; else cat -; fi; }
@@ -40,7 +44,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -p) gen_pub_pri_keys=1 ;;
       -g | --gen)
         mode=gen_config
@@ -108,10 +112,10 @@ gen() {
   if gpg -k | grep "$name" >&/dev/null; then
     log "==> Already gpg key $name exist."
     gpg -k
-  else
-    log "==> Generating gpg key via $conf_path.."
-    gpg --gen-key --batch "$conf_path"
+    return
   fi
+  log "==> Generating gpg key via $conf_path.."
+  gpg --gen-key --batch "$conf_path"
 }
 
 gen_pub_pri_keys() {

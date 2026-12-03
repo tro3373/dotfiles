@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0")
-args=()
-rm_pass=0
-rm_force=0
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Generate sshkey
   Usage:
-      $command_name [option] [key file path]
+      ${name} [option] [key file path]
     Options
       -h|--help:
         Show this usage
@@ -24,7 +23,12 @@ Generate sshkey
       -rf|--rmf:
         specify rm passphrase file force
 EOF
+  exit "${rc}"
 }
+
+args=()
+rm_pass=0
+rm_force=0
 
 has() { command -v "${1}" >&/dev/null; }
 add_args() { args=("${args[@]}" "$@"); }
@@ -34,7 +38,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -e=* | --email=*) email=${1#*=} ;;
       -e | --email)
         shift
@@ -60,6 +64,17 @@ initialize() {
   # all_args="${args[@]}"
 }
 
+write_nopass_key() {
+  if ! head "$file" | grep 'BEGIN OPENSSH PRIVATE KEY' >&/dev/null; then
+    $precmd openssl rsa -in "$file" -out "$dst"
+    return
+  fi
+  # MEMO: ssh-keygen orverwride file
+  # -m pem: Old version output
+  cp -p "$file" "$dst"
+  $precmd ssh-keygen -p -m pem -N "" -f "$dst"
+}
+
 rm_pass_phrase() {
   local file=$1
   local dst=$file.nopass
@@ -75,14 +90,7 @@ rm_pass_phrase() {
   if [[ $OSTYPE == msys ]]; then
     precmd=winpty
   fi
-  if head "$file" | grep 'BEGIN OPENSSH PRIVATE KEY' >&/dev/null; then
-    # MEMO: ssh-keygen orverwride file
-    # -m pem: Old version output
-    cp -p "$file" "$dst"
-    $precmd ssh-keygen -p -m pem -N "" -f "$dst"
-  else
-    $precmd openssl rsa -in "$file" -out "$dst"
-  fi
+  write_nopass_key
   chmod 600 "$dst"
   echo "==> No pass key generated. $dst"
   if [[ $rm_force -ne 1 ]]; then
@@ -104,13 +112,13 @@ main() {
   set -eu
   if [[ $rm_pass -eq 1 ]]; then
     rm_pass_phrase "$file"
-  else
-    local optm=
-    if is_newer_openssh; then
-      optm="-m pem"
-    fi
-    # shellcheck disable=SC2086
-    ssh-keygen -t rsa -b 4096 -f "$file" $email_opt $optm
+    return
   fi
+  local optm=
+  if is_newer_openssh; then
+    optm="-m pem"
+  fi
+  # shellcheck disable=SC2086
+  ssh-keygen -t rsa -b 4096 -f "$file" $email_opt $optm
 }
 main "$@"

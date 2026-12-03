@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
 
-readonly current_dir=$(pwd)
-readonly command_name=$(basename $0)
-readonly ignore_exts=(png csv jpg jpeg exe mp3 mp4)
-
-ignore_reg_exts=
-args=()
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Show or Convert file encoding and line ending, via nkf.
   Usage:
-      $command_name [option] [file1 file2 ..]
+      ${name} [option] [file1 file2 ..]
     Options
       No option                 : Show file encoding and line ending for target files.
       No files                  : Show for current directory files.
@@ -19,7 +16,14 @@ Show or Convert file encoding and line ending, via nkf.
       -w|--win|win|dos|--dos    : Convert to windows file format
       -l|-u|--unix|unix         : Convert to unix file format
 EOF
+  exit "${rc}"
 }
+
+readonly current_dir=$(pwd)
+readonly ignore_exts=(png csv jpg jpeg exe mp3 mp4)
+
+ignore_reg_exts=
+args=()
 
 has() { command -v ${1} >&/dev/null; }
 
@@ -33,7 +37,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -w | --win | win | dos | --dos) dos=1 ;;
       -l | -u | --unix | unix) unix=1 ;;
       *) add_args "$1" ;;
@@ -60,24 +64,44 @@ show_encode() {
 
 is_ignored() { [[ $line =~ $ignore_reg_exts ]]; }
 
+is_convert_target() { ! is_ignored && [[ $unix -eq 1 || $dos -eq 1 ]]; }
+
+convert_file() {
+  if [[ $unix -eq 1 ]]; then
+    # convert to utf8,lf
+    nkf -Lu -w --overwrite $line
+    return
+  fi
+  # convert to shiftjis,crlf
+  nkf -Lw -s --overwrite $line
+}
+
+handle_line() {
+  local src_enc=$(show_encode $line)
+  if ! is_convert_target; then
+    # show file encoding/line ending
+    printf "% 18s: %s\n" "$src_enc" "$line"
+    return
+  fi
+  convert_file
+  local dst_enc=$(show_encode $line)
+  printf "% 40s: %s\n" "$src_enc => $dst_enc" "$line"
+}
+
 handle_file() {
   while read -r line; do
-    local src_enc=$(show_encode $line)
-    if ! is_ignored && [[ $unix -eq 1 || $dos -eq 1 ]]; then
-      if [[ $unix -eq 1 ]]; then
-        # convert to utf8,lf
-        nkf -Lu -w --overwrite $line
-      else
-        # convert to shiftjis,crlf
-        nkf -Lw -s --overwrite $line
-      fi
-      local dst_enc=$(show_encode $line)
-      printf "% 40s: %s\n" "$src_enc => $dst_enc" "$line"
-    else
-      # show file encoding/line ending
-      printf "% 18s: %s\n" "$src_enc" "$line"
-    fi
+    handle_line
   done
+}
+
+handle_target() {
+  if [[ -d $line ]]; then
+    handle_dir $line
+    return
+  fi
+  if [[ -f $line ]]; then
+    echo $line | handle_file
+  fi
 }
 
 handle_dir() {
@@ -88,11 +112,13 @@ handle_dir() {
 fire() {
   if [[ ! -t 0 ]]; then
     cat -
-  elif [[ ${#args[@]} -ne 0 ]]; then
-    echo -e "${args[@]}"
-  else
-    echo "$current_dir"
+    return
   fi
+  if [[ ${#args[@]} -ne 0 ]]; then
+    echo -e "${args[@]}"
+    return
+  fi
+  echo "$current_dir"
 }
 
 main() {
@@ -101,11 +127,7 @@ main() {
     while read -r line; do
       [[ -z $line ]] && continue
       [[ $line =~ ^#.* ]] && continue
-      if [[ -d $line ]]; then
-        handle_dir $line
-      elif [[ -f $line ]]; then
-        echo $line | handle_file
-      fi
+      handle_target
     done
 }
 main "$@"

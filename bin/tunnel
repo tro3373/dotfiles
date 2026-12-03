@@ -1,19 +1,16 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
-remote=vag
-default_forward_port=27017
-default_reverse_port=10022
-reverse=0
-ports=()
-pids=()
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
   Tunneling command that to easily to port forwarding to remote host via ssh.
 
     Usage:
-      $command_name [option] <remote> <port> <port> ..
+      ${name} [option] <remote> <port> <port> ..
       <remote> : Specify remote host which keyword is not contain [0-9:] (default: $remote)
       <port>   : Specify tunneling port. (default: $default_forward_port(=mongodb))
                  If you would specify different port mapping in remote and local,
@@ -28,7 +25,15 @@ usage() {
       -r        : Reverse tunneling
 
 EOF
+  exit "${rc}"
 }
+
+remote=vag
+default_forward_port=27017
+default_reverse_port=10022
+reverse=0
+ports=()
+pids=()
 
 add_pid() { pids+=("$@"); }
 add_ports() { ports+=("$@"); }
@@ -47,7 +52,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       #-f*|--file*) file=${1#*=} ;;
       #-f|--file) shift && file=$1 ;;
       -r) reverse=1 ;;
@@ -58,7 +63,6 @@ initialize() {
   if [[ ${#ports[*]} -eq 0 ]]; then
     local default_port=$default_forward_port
     is_reverse && default_port="$default_reverse_port:22"
-    # usage && exit 1
     add_ports $default_port
   fi
   if is_reverse; then
@@ -103,14 +107,16 @@ _tunnel() {
   # -C: Requests compression of all data.
   # opt="-N -g -o ServerAliveInterval=60"
   opt="-n -N -g -S none -o ServerAliveInterval=60 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -o TCPKeepAlive=yes"
-  # shellcheck disable=SC2086
   if is_reverse; then
     log ">> Reverse Tunneling localhost:$lp ===> $remote:$rp .."
+    # shellcheck disable=SC2086
     ssh $opt -R "$rp:localhost:$lp" "$remote" &
-  else
-    log ">> Tunneling localhost:$lp <=== $remote:$rp .."
-    ssh $opt -L "$lp:localhost:$rp" "$remote" &
+    add_pid $!
+    return
   fi
+  log ">> Tunneling localhost:$lp <=== $remote:$rp .."
+  # shellcheck disable=SC2086
+  ssh $opt -L "$lp:localhost:$rp" "$remote" &
   add_pid $!
 }
 

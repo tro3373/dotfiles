@@ -1,5 +1,24 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Show git log without merges between two branches using tig.
+
+  Usage:
+      ${name} [option]
+    Options
+      -h|--help : Show this usage
+      -t|--tig  : Use tig to show log
+
+EOF
+  exit "${rc}"
+}
+
 readonly depends=(fzf git tig)
 command_name=$(basename "$0") && readonly command_name
 base_branch=
@@ -7,24 +26,11 @@ target_branch=
 use_tig=0
 # dummy="echo"
 args=()
-usage() {
-  cat <<EOF
-
-Show git log without merges between two branches using tig.
-
-  Usage:
-      $command_name [option]
-    Options
-      -h|--help : Show this usage
-      -t|--tig  : Use tig to show log
-
-EOF
-}
 initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       # -e) dummy= ;;
       # -f*|--file*) file=${1#*=} ;;
       # -f|--file) shift && file=$1 ;;

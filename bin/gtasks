@@ -1,5 +1,29 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Google Tasks to tsv or move CLI
+
+  Usage:
+      ${name} [option]
+    Options
+      -h|--help : Show this usage
+      -t|--tsv  : Output tasks in TSV format (default)
+                 Usage: ${name} <source_list_1> [source_list_2 ...]
+                 Example: ${name} "To Do" "In Progress"
+      -m|--move : Move tasks from source lists to destination list
+                 Usage: ${name} -m <source_list_1> [source_list_2 ...] <destination_list>
+                 Example: ${name} -m "To Do" "In Progress" "Done"
+
+EOF
+  exit "${rc}"
+}
+
 command_name=$(basename "$0") && readonly command_name
 conf_file=$HOME/.$command_name && readonly conf_file
 cache_token=$HOME/.$command_name.token && readonly cache_token
@@ -8,29 +32,11 @@ tasks_api_endpoint="https://tasks.googleapis.com" && readonly tasks_api_endpoint
 readonly depends=(curl)
 mode=list
 args=()
-usage() {
-  cat <<EOF
-
-Google Tasks to tsv or move CLI
-
-  Usage:
-      $command_name [option]
-    Options
-      -h|--help : Show this usage
-      -t|--tsv  : Output tasks in TSV format (default)
-                 Usage: $command_name <source_list_1> [source_list_2 ...]
-                 Example: $command_name "To Do" "In Progress"
-      -m|--move : Move tasks from source lists to destination list
-                 Usage: $command_name -m <source_list_1> [source_list_2 ...] <destination_list>
-                 Example: $command_name -m "To Do" "In Progress" "Done"
-
-EOF
-}
 initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       # -e) dummy= ;;
       # -f*|--file*) file=${1#*=} ;;
       # -f|--file) shift && file=$1 ;;
@@ -128,12 +134,13 @@ generate_access_token() {
   local new_token="$cache_token.new"
   local merge=0
   load_config
-  if [[ $grant_type == "auth" ]]; then
-    code_or_token=$(get_auth_code)
-  else
-    merge=1
-    code_or_token=$(jq -r '.refresh_token // empty' <"$cache_token")
-  fi
+  case "$grant_type" in
+    auth) code_or_token=$(get_auth_code) ;;
+    *)
+      merge=1
+      code_or_token=$(jq -r '.refresh_token // empty' <"$cache_token")
+      ;;
+  esac
   request_access_token >"$new_token"
   if [[ $merge -eq 1 ]]; then
     local merged_token="$cache_token.merged"
@@ -146,6 +153,17 @@ generate_access_token() {
   chmod 600 "$cache_token"
 }
 
+append_grant_options() {
+  if [[ $grant_type == "auth" ]]; then
+    commands+=(-d "code=$code_or_token")
+    commands+=(-d "grant_type=authorization_code")
+    commands+=(-d "redirect_uri=urn:ietf:wg:oauth:2.0:oob")
+    return
+  fi
+  commands+=(-d "refresh_token=$code_or_token")
+  commands+=(-d "grant_type=refresh_token")
+}
+
 request_access_token() {
   info "===> Getting access token by grant_type:$grant_type.."
   local commands=()
@@ -155,14 +173,7 @@ request_access_token() {
   commands+=("https://oauth2.googleapis.com/token")
   commands+=(-d "client_id=${CLIENT_ID}")
   commands+=(-d "client_secret=${CLIENT_SECRET}")
-  if [[ $grant_type == "auth" ]]; then
-    commands+=(-d "code=$code_or_token")
-    commands+=(-d "grant_type=authorization_code")
-    commands+=(-d "redirect_uri=urn:ietf:wg:oauth:2.0:oob")
-  else
-    commands+=(-d "refresh_token=$code_or_token")
-    commands+=(-d "grant_type=refresh_token")
-  fi
+  append_grant_options
   warn "===> Executing: ${commands[*]}"
   # set -x
   "${commands[@]}"

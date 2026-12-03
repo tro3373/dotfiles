@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
-readonly tty="${CLIP_TTY:-/dev/tty}"
-
 usage() {
-  cat <<EOU
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
 
 Copy stdin to the os clipboard (local and over ssh).
 
   Usage:
-      echo foo | $command_name
+      echo foo | ${name}
     Options
       -h|--help : Show this usage
 
@@ -17,8 +18,11 @@ Copy stdin to the os clipboard (local and over ssh).
   ssh 先   : /dev/tty へ OSC52
   local    : pbcopy / wl-copy / xclip
 
-EOU
+EOF
+  exit "${rc}"
 }
+
+readonly tty="${CLIP_TTY:-/dev/tty}"
 
 has() { command -v "${1}" >&/dev/null; }
 is_remote() { [[ -n ${SSH_CONNECTION:-} || -n ${SSH_TTY:-} ]]; }
@@ -62,10 +66,7 @@ copy() {
 main() {
   set -euo pipefail
   case "${1:-}" in
-    -h | --help)
-      usage
-      return 0
-      ;;
+    -h | --help) usage 0 ;;
   esac
   copy
 }

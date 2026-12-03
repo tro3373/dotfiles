@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2034
-current_dir=$(pwd) && readonly current_dir
-command_name=$(basename "$0") && readonly command_name
-script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd) && readonly script_dir
-apps_dir=$(cd "$script_dir/../apps" && pwd) && readonly apps_dir
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Setup my dev env.
   Usage:
-      $command_name [Option] [App App...]
+      ${name} [Option] [App App...]
     Options
       -h|--help
         Show this usage
@@ -34,7 +32,13 @@ $(for arg in $(default_apps); do echo "$arg"; done | usage_format)
 Trans Setup is..
 $(find_trans -l | usage_format)
 EOF
+  exit "${rc}"
 }
+
+# shellcheck disable=SC2034
+current_dir=$(pwd) && readonly current_dir
+script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd) && readonly script_dir
+apps_dir=$(cd "$script_dir/../apps" && pwd) && readonly apps_dir
 
 installable_apps() {
   find "$apps_dir"/ -maxdepth 1 -mindepth 1 -type d -exec basename {} \;

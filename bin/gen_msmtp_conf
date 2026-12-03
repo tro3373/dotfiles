@@ -1,26 +1,30 @@
 #!/bin/bash
 
-command_name=$(basename $0)
-dummy="echo"
-args=()
-readonly msmtprc=$HOME/.msmtprc
-gmail_account=
-gmail_passwd=
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Generate msmtprc to $msmtprc
 
 Usage:
-  $command_name [option]
+  ${name} [option]
 Options
   -h|--help : Show this usage
   -m|--mail : specify gmail
   -p|--pass : specify gmail passwd
 
 EOF
+  exit "${rc}"
 }
+
+dummy="echo"
+args=()
+readonly msmtprc=$HOME/.msmtprc
+gmail_account=
+gmail_passwd=
 
 add_args() { args+=("$@"); }
 
@@ -47,7 +51,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -e) dummy= ;;
       #-f*|--file*) file=${1#*=} ;;
       -m | --mail) shift && gmail_account=$1 ;;
@@ -80,15 +84,18 @@ account default : gmail
 EOL
 }
 
+output_conf() {
+  if [[ -n $dummy ]]; then
+    cat -
+    return
+  fi
+  cat - |
+    tee -a $msmtprc
+}
+
 main() {
   initialize "$@"
-  cat_conf |
-    if [[ -z $dummy ]]; then
-      cat - |
-        tee -a $msmtprc
-    else
-      cat -
-    fi
+  cat_conf | output_conf
   $dummy chmod 600 $msmtprc
   echo "Done. $msmtprc generated"
 }

@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
 
-# current_dir=$(pwd)
-# script_dir=$(cd "$(dirname $0)"; pwd)
-command_name=$(basename $0)
-out_root_name=GeneratedSources
-
-commit_id=
-out_dir=
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Generate modified files in specify git commit id.
   Usage:
-      $command_name [option] [commit_id]
+      ${name} [option] [commit_id]
     Options
       -h|--help : Show this usage
       -o=<output_dir>|--out=<output_dir> : Output directory. Current directory use in empty.
@@ -20,7 +17,15 @@ Generate modified files in specify git commit id.
     (warning) Not work in git directory.
 
 EOF
+  exit "${rc}"
 }
+
+# current_dir=$(pwd)
+# script_dir=$(cd "$(dirname $0)"; pwd)
+out_root_name=GeneratedSources
+
+commit_id=
+out_dir=
 
 has() { command -v ${1} >&/dev/null; }
 
@@ -60,10 +65,7 @@ is_git_directory() {
 set_args() {
   for arg in "$@"; do
     case "$arg" in
-      -h | --help)
-        usage
-        exit 0
-        ;;
+      -h | --help) usage 0 ;;
       -o* | --out*)
         out_dir=${arg#*=}
         ;;
@@ -80,9 +82,6 @@ check() {
     exit 1
   fi
   if [[ -z $commit_id ]]; then
-    # echo "Specify commit id." 1>&2
-    # usage
-    # git log --oneline -5
     echo "===> Using HEAD commit .."
     commit_id=$(get_git_head_commit_id)
   fi

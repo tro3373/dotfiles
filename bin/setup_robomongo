@@ -54,7 +54,7 @@ setup_conf() {
   cat_rc >$conf_path
 }
 
-usage() {
+advice() {
   cat <<'EOF'
 Excute bellow script in robomongo.
 
@@ -77,6 +77,6 @@ main() {
   fi
   setup_conf
   echo "> Done. setted up $conf_path."
-  usage
+  advice
 }
 main "$@"

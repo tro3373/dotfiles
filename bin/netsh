@@ -1,45 +1,46 @@
 #!/usr/bin/env bash
 
-readonly command_name=$(basename $0)
-# readonly host=0.0.0.0
-# readonly host=127.0.0.1
-readonly host=localhost
-mode=add
-args=()
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Windows port forwarding.
 
 Usage:
-  $command_name [option] <from_port> <to_port>
+  ${name} [option] <from_port> <to_port>
 Options
   -h|--help   : Show this usage
   -l|--list   : Show current settings
   -d|--delete : Delete settings
 
 EOF
+  exit "${rc}"
 }
+
+# readonly host=0.0.0.0
+# readonly host=127.0.0.1
+readonly host=localhost
+mode=add
+args=()
 add_args() { args+=("$@"); }
 not_supported() { echo "Not supported." 1>&2 && exit 1; }
 check() {
   os wsl || not_supported
   if [[ $mode == delete && ${#args[@]} -lt 1 ]]; then
-    echo "Specify forward from port" 1>&2
-    usage
-    exit 1
+    usage 1 "Specify forward from port"
   fi
   if [[ $mode == add && ${#args[@]} -lt 2 ]]; then
-    echo "Specify forward from port and to port" 1>&2
-    usage
-    exit 1
+    usage 1 "Specify forward from port and to port"
   fi
 }
 initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -l | --list) mode=list ;;
       -d | --delete) mode=delete ;;
       #-f*|--file*) file=${1#*=} ;;

@@ -1,31 +1,26 @@
 #!/usr/bin/env -S bash -e
 
-command_name=$(basename "$0") && readonly command_name
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Execute tar xvfp
 
 Usage:
-    $command_name [option] [dst.tgz] <archive_target>
+    ${name} [option] [dst.tgz] <archive_target>
 Options:
   -h|--help : Show this usage
 
 EOF
+  exit "${rc}"
 }
-_log() {
-  # shellcheck disable=SC2145
-  echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | ink "$1"
-}
-log() { _log cyan "$*"; }
-error() {
-  _log red "$*"
-  exit 1
-}
+
 main() {
   if [[ $# -eq 0 ]]; then
-    usage
-    error "Specify target"
+    usage 1 "Specify target"
   fi
   tar xvfp "$@"
 }

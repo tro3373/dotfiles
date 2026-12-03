@@ -1,6 +1,25 @@
 #!/usr/bin/env bash
 
-readonly command_name=$(basename $0)
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Make windows shortcut.
+
+  Usage:
+    ${name} [option] src dst
+  Options
+    -h|--help : Show this usage
+    -s|--startup : Create shortcut as windows startup
+    -q|--quicklaunch : Create shortcut as windows quick launch
+
+EOF
+  exit "${rc}"
+}
+
 readonly current_dir=$(pwd)
 readonly script_dir=$(
   cd "$(dirname ${BASH_SOURCE:-$0})"
@@ -11,20 +30,6 @@ startup=0
 quicklaunch=0
 args=()
 dsts=()
-usage() {
-  cat <<EOF
-
-Make windows shortcut.
-
-  Usage:
-    $command_name [option] src dst
-  Options
-    -h|--help : Show this usage
-    -s|--startup : Create shortcut as windows startup
-    -q|--quicklaunch : Create shortcut as windows quick launch
-
-EOF
-}
 add_args() { args+=("$@"); }
 add_dsts() {
   local _dst="$*"
@@ -59,18 +64,14 @@ set_dests() {
     add_dsts "$dst"
   fi
   [[ -n $dst ]] && return
-  if [[ -z $dst ]]; then
-    dst="$current_dir/$def_dst_nm"
-  elif [[ -d $dst ]]; then
-    dst="$dst/$def_dst_nm"
-  fi
+  dst="$current_dir/$def_dst_nm"
   add_dsts "$dst"
 }
 initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -s | --startup) startup=1 ;;
       -q | --quicklaunch) quicklaunch=1 ;;
       #-f*|--file*) file=${1#*=} ;;

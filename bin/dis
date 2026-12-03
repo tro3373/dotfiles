@@ -1,7 +1,48 @@
 #!/usr/bin/env bash
 
-# Discord投稿スクリプト
-#
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+Discord投稿サンプルスクリプト
+
+Usage:
+  ${name} [options] [message]
+  echo "message" | ${name} [options] [additional_message]
+
+Options:
+  -h|--help       : このヘルプを表示
+  -w|--webhook    : Webhookで投稿（デフォルト）
+  -b|--bot        : Bot APIで投稿
+  -e|--embed      : Embedメッセージとして投稿
+  -t|--title      : Embedのタイトル（--embedと併用）
+  -d|--description: Embedの説明（--embedと併用）
+  --dry-run       : 実行せずにコマンドを表示
+
+Examples:
+  # シンプルなメッセージ投稿
+  ${name} "Hello Discord!"
+  echo "Hello" | ${name} "Discord!"
+
+  # パイプラインでの使用
+  cat log.txt | ${name} "エラーログ:"
+
+  # Embedメッセージ投稿
+  ${name} --embed --title "お知らせ" --description "重要"
+
+設定ファイル:
+  ~/.dis : 環境変数の設定ファイル（自動読み込み）
+
+環境変数:
+  DISCORD_WEBHOOK_URL : Discord Webhook URL
+  DISCORD_BOT_TOKEN   : Discord Bot Token（Bot APIを使う場合）
+  DISCORD_CHANNEL_ID  : 投稿先チャンネルID（Bot APIを使う場合）
+EOF
+  exit "${rc}"
+}
+
 # 設定方法:
 #   1. ~/.dis ファイルに環境変数を設定（自動読み込み）
 #      export DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
@@ -9,14 +50,7 @@
 #      export DISCORD_CHANNEL_ID="YOUR_CHANNEL_ID"  # Bot使用時
 #
 #   2. または環境変数を直接設定
-#
-# 使用方法:
-#   echo "メッセージ" | dis                   # 標準入力から
-#   dis "メッセージ"                          # 引数から
-#   echo "前半" | dis "後半"                  # 両方使用（マージ）
-#   dis --embed --title "タイトル" --description "説明"
 
-command_name=$(basename "$0") && readonly command_name
 config_file="$HOME/.dis" && readonly config_file
 
 # グローバル変数
@@ -34,7 +68,10 @@ _log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
 log() { _log white "$*"; }
 info() { _log cyan "$*"; }
 warn() { _log yellow "$*"; }
-error() { _log red "$*" && exit 1; }
+error() {
+  _log red "$*"
+  exit 1
+}
 
 # jqを使用した安全なJSON生成
 create_simple_json() {
@@ -48,7 +85,7 @@ create_embed_json() {
   local description="$2"
   local timestamp
   timestamp=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
-  
+
   jq -n \
     --arg title "$title" \
     --arg description "$description" \
@@ -63,43 +100,14 @@ create_embed_json() {
     }'
 }
 
-# 使用方法表示
-usage() {
-  cat <<EOF
-Discord投稿サンプルスクリプト
-
-Usage:
-  $command_name [options] [message]
-  echo "message" | $command_name [options] [additional_message]
-
-Options:
-  -h|--help       : このヘルプを表示
-  -w|--webhook    : Webhookで投稿（デフォルト）
-  -b|--bot        : Bot APIで投稿
-  -e|--embed      : Embedメッセージとして投稿
-  -t|--title      : Embedのタイトル（--embedと併用）
-  -d|--description: Embedの説明（--embedと併用）
-  --dry-run       : 実行せずにコマンドを表示
-
-Examples:
-  # シンプルなメッセージ投稿
-  $command_name "Hello Discord!"
-  echo "Hello" | $command_name "Discord!"
-
-  # パイプラインでの使用
-  cat log.txt | $command_name "エラーログ:"
-
-  # Embedメッセージ投稿
-  $command_name --embed --title "お知らせ" --description "重要"
-
-設定ファイル:
-  ~/.dis : 環境変数の設定ファイル（自動読み込み）
-
-環境変数:
-  DISCORD_WEBHOOK_URL : Discord Webhook URL
-  DISCORD_BOT_TOKEN   : Discord Bot Token（Bot APIを使う場合）
-  DISCORD_CHANNEL_ID  : 投稿先チャンネルID（Bot APIを使う場合）
-EOF
+create_message_json() {
+  if [[ $mode == "embed" ]]; then
+    # Embedメッセージの場合
+    create_embed_json "${title:-お知らせ}" "${description:-$message}"
+    return
+  fi
+  # 通常メッセージの場合
+  create_simple_json "$message"
 }
 
 # Discord Webhookで投稿
@@ -108,13 +116,7 @@ post_via_webhook() {
   [[ -z $webhook_url ]] && error "DISCORD_WEBHOOK_URLが設定されていません"
 
   local json_data
-  if [[ $mode == "embed" ]]; then
-    # Embedメッセージの場合
-    json_data=$(create_embed_json "${title:-お知らせ}" "${description:-$message}")
-  else
-    # 通常メッセージの場合
-    json_data=$(create_simple_json "$message")
-  fi
+  json_data=$(create_message_json)
 
   info "Discordに投稿中..."
 
@@ -123,11 +125,10 @@ post_via_webhook() {
     -H "Content-Type: application/json" \
     -d "$json_data")
 
-  if [[ -z $response ]]; then
-    info "✅ 投稿成功！"
-  else
+  if [[ -n $response ]]; then
     error "❌ 投稿失敗: $response"
   fi
+  info "✅ 投稿成功！"
 }
 
 # Discord Bot APIで投稿
@@ -139,11 +140,7 @@ post_via_bot() {
   [[ -z $channel_id ]] && error "DISCORD_CHANNEL_IDが設定されていません"
 
   local json_data
-  if [[ $mode == "embed" ]]; then
-    json_data=$(create_embed_json "${title:-お知らせ}" "${description:-$message}")
-  else
-    json_data=$(create_simple_json "$message")
-  fi
+  json_data=$(create_message_json)
 
   info "Bot経由でDiscordに投稿中..."
 
@@ -153,11 +150,10 @@ post_via_bot() {
     -H "Content-Type: application/json" \
     -d "$json_data")
 
-  if echo "$response" | grep -q '"id"'; then
-    info "✅ 投稿成功！"
-  else
+  if ! echo "$response" | grep -q '"id"'; then
     error "❌ 投稿失敗: $response"
   fi
+  info "✅ 投稿成功！"
 }
 
 # 標準入力からメッセージを読み込み
@@ -165,6 +161,18 @@ read_stdin() {
   if [[ ! -t 0 ]]; then
     # 標準入力が利用可能な場合
     stdin_message=$(cat)
+  fi
+}
+
+merge_stdin_message() {
+  if [[ -n $stdin_message && -n $message ]]; then
+    # 両方ある場合は結合（標準入力 + 改行 + 引数）
+    message="${stdin_message}\n${message}"
+    return
+  fi
+  if [[ -n $stdin_message ]]; then
+    # 標準入力のみ
+    message="$stdin_message"
   fi
 }
 
@@ -187,7 +195,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -w | --webhook) mode="webhook" ;;
       -b | --bot) mode="bot" && use_bot=1 ;;
       -e | --embed) mode="embed" && use_embed=1 ;;
@@ -200,13 +208,7 @@ initialize() {
   done
 
   # 標準入力と引数のメッセージをマージ
-  if [[ -n $stdin_message && -n $message ]]; then
-    # 両方ある場合は結合（標準入力 + 改行 + 引数）
-    message="${stdin_message}\n${message}"
-  elif [[ -n $stdin_message ]]; then
-    # 標準入力のみ
-    message="$stdin_message"
-  fi
+  merge_stdin_message
 
   # メッセージのトリミング（先頭・末尾の空白のみ削除）
   message=$(echo "$message" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
@@ -219,15 +221,9 @@ initialize() {
   # Bot modeの設定
   [[ $use_bot -eq 1 ]] && mode="bot"
 
-  # Embedの場合、modeを維持
-  if [[ $use_embed -eq 1 ]]; then
-    if [[ $use_bot -eq 1 ]]; then
-      # Bot経由のEmbed
-      mode="bot"
-    else
-      # Webhook経由のEmbed（デフォルト）
-      mode="embed"
-    fi
+  # Embedの場合、modeを維持（Bot経由のEmbedは bot のまま。Webhook経由が既定）
+  if [[ $use_embed -eq 1 && $use_bot -ne 1 ]]; then
+    mode="embed"
   fi
 }
 

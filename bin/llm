@@ -1,23 +1,17 @@
 #!/usr/bin/env -S bash -e
 
-command_name=$(basename "$0") && readonly command_name
-# readonly depends=(gemini-cli tgpt claude gemini)
-add_args() { args+=("$@"); }
-args=()
-cmd=
-fallback_cmd=
-provider=
-model=
-key=
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
-$command_name - LLM command line interface.
+${name} - LLM command line interface.
                 Execute the instructions from standard input using LLMs.
 
   Usage:
-      $command_name [option]
+      ${name} [option]
     Options
       -h|--help     : Show this usage
       -c|--cmd      : Specify the LLM cmd (default: tgpt)
@@ -28,13 +22,24 @@ $command_name - LLM command line interface.
       -k|--key      : Specify the API key for the provider
 
 EOF
+  exit "${rc}"
 }
+
+# readonly depends=(gemini-cli tgpt claude gemini)
+add_args() { args+=("$@"); }
+args=()
+cmd=
+fallback_cmd=
+provider=
+model=
+key=
+
 initialize() {
   set -eo pipefail
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       # -e) dummy= ;;
       # -f*|--file*) file=${1#*=} ;;
       --cmd | -c) shift && cmd="$1" ;;

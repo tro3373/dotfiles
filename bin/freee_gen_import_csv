@@ -1,22 +1,16 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
-current_dir=$(pwd) && readonly current_dir
-timestamp=$(date +%Y%m%d.%H%M%S) && readonly timestamp
-args=()
-src=
-mode=deals
-banks_key_file="$current_dir/banks.key" && readonly banks_key_file
-exclude_regexp=
-# dummy="echo"
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Generate freee importable csv
 
   Usage:
-      $command_name [option]
+      ${name} [option]
     Options
       -h|--help : Show this usage
       -ex | --excude : Specify exclude regexp
@@ -26,7 +20,17 @@ Generate freee importable csv
       -s | --sync-list : Gen mode sync-list (sync bank/card/amazon page export data)
 
 EOF
+  exit "${rc}"
 }
+
+current_dir=$(pwd) && readonly current_dir
+timestamp=$(date +%Y%m%d.%H%M%S) && readonly timestamp
+args=()
+src=
+mode=deals
+banks_key_file="$current_dir/banks.key" && readonly banks_key_file
+exclude_regexp=
+# dummy="echo"
 
 add_args() { args+=("$@"); }
 
@@ -40,7 +44,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -ex | --excude) shift && exclude_regexp=$1 ;;
       -t | --template) mode=template ;;
       -m | --matcher) mode=matcher ;;
@@ -60,17 +64,25 @@ initialize() {
 cat_src() {
   cat <"$src" |
     nkf -Lu -w -x --cp932 |
-    if [[ $1 -eq 1 ]]; then
-      cat - | head -1
-    else
-      cat - |
-        tail -n +2 |
-        if [[ -n $exclude_regexp ]]; then
-          cat - | grep -v -E "$exclude_regexp"
-        else
-          cat -
-        fi
-    fi
+    select_src_lines "$1"
+}
+
+select_src_lines() {
+  if [[ $1 -eq 1 ]]; then
+    cat - | head -1
+    return
+  fi
+  cat - |
+    tail -n +2 |
+    exclude_lines
+}
+
+exclude_lines() {
+  if [[ -n $exclude_regexp ]]; then
+    cat - | grep -v -E "$exclude_regexp"
+    return
+  fi
+  cat -
 }
 
 header() {
@@ -182,18 +194,17 @@ handle_matcher() {
 gen() {
   header
   # set -exo pipefail
-  cat_src |
-    if [[ $mode == deals ]]; then
-      cat - | handle_deals
-    elif [[ $mode == sync-list ]]; then
-      cat - | handle_sync_list
-    elif [[ $mode == banks ]]; then
-      cat - | handle_banks
-    elif [[ $mode == template ]]; then
-      cat - | handle_template
-    else
-      cat - | handle_matcher
-    fi
+  cat_src | handle_mode
+}
+
+handle_mode() {
+  case "$mode" in
+    deals) cat - | handle_deals ;;
+    sync-list) cat - | handle_sync_list ;;
+    banks) cat - | handle_banks ;;
+    template) cat - | handle_template ;;
+    *) cat - | handle_matcher ;;
+  esac
 }
 
 [[ $0 != "${BASH_SOURCE[0]}" ]] && return 0

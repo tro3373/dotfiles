@@ -1,26 +1,30 @@
 #!/usr/bin/env bash
 
-readonly command_name=$(basename $0)
-readonly pgpassf=$HOME/.pgpass
-readonly current_dir=$(pwd)
-readonly outf=$current_dir/output.tsv
-dummy="echo"
-args=()
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Execute sql and export tsv for postgresql.
 
   Usage:
-      $command_name [option]
+      ${name} [option]
     Options
       -h|--help : Show this usage
       -g|--gen  : generate .pgpass sample
       -e        : Execute sql (default is echo excute command)
 
 EOF
+  exit "${rc}"
 }
+
+readonly pgpassf=$HOME/.pgpass
+readonly current_dir=$(pwd)
+readonly outf=$current_dir/output.tsv
+dummy="echo"
+args=()
 
 add_args() { args+=("$@"); }
 check() {
@@ -33,7 +37,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -g | --gen) gen_pgpass_sample && exit 0 ;;
       -e) dummy= ;;
       *) add_args "$1" ;;
@@ -53,9 +57,16 @@ gen_pgpass_sample() {
   chmod 600 $pgpassf
   echo "generated sample to $pgpassf"
 }
+save_output() {
+  if [[ -z $dummy ]]; then
+    cat - | tee -a $outf >&/dev/null
+    return
+  fi
+  cat -
+}
 main() {
   initialize "$@"
-  local _args="${args[@]}"
+  local _args="${args[*]}"
   local _stdin=
   if [[ ! -t 0 ]]; then
     _stdin="$(cat -)"
@@ -79,12 +90,7 @@ main() {
       [[ -f $_sql ]] && _opt=-f
       local _cmd="psql -h $_h -U $_u $_d -A -F'	' $_opt '$_sql'"
       echo "> Executing: $_cmd"
-      $dummy eval "$_cmd" |
-        if [[ -z $dummy ]]; then
-          cat - | tee -a $outf >&/dev/null
-        else
-          cat -
-        fi
+      $dummy eval "$_cmd" | save_output
     done
 }
 main "$@"

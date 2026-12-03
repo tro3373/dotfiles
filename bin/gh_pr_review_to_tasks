@@ -1,18 +1,21 @@
 #!/usr/bin/env -S bash -euo pipefail
 
-# gh_pr_review_tasks - GitHub PR のレビューコメントからタスクを表示
-command_name=$(basename "$0") && readonly command_name
-debug=0
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
-Usage: $command_name <pr_number> [--all]
+Usage: ${name} <pr_number> [--all]
   Extract and display task files referenced in PR review comments
 
   Examples:
-    $command_name 145
+    ${name} 145
 EOF
+  exit "${rc}"
 }
+
+debug=0
 
 # TODO: commentのURLも追記したい
 fire_comments() {
@@ -29,8 +32,7 @@ fire_comments() {
 main() {
   # 引数チェック
   if [[ $# -lt 1 ]]; then
-    usage
-    elog "==> Error: PR number is required."
+    usage 1 "PR number is required."
   fi
 
   pr_number="$1"

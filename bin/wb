@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
-target_dir=$HOME/.winboat && readonly target_dir
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Manage winboat container
   Usage:
-      $command_name [option]
+      ${name} [option]
     Options
       -h|--help|no arg : Show this usage
       -u|up            : Start winboat container
       -s|share         : Open winboat share folder
 
 EOF
+  exit "${rc}"
 }
+
+target_dir=$HOME/.winboat && readonly target_dir
 has() { command -v "${1}" >&/dev/null; }
 hass() { for _arg in "$@"; do has "$_arg" || die "==> No $_arg command exist."; done; }
 _ink() { if has ink; then ink "$@"; else cat - 1>&2; fi; }
@@ -37,7 +42,8 @@ main() {
   case "$1" in
     -u | up) up ;;
     -s | share) share ;;
-    *) usage ;;
+    "" | -h | --help) usage 0 ;;
+    *) usage 2 "Unknown arg: $1" ;;
   esac
 }
 main "$@"

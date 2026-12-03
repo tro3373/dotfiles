@@ -1,25 +1,30 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Uninstall system packages whose name contains the given pattern.
 
 Usage:
-  $command_name [option] [pattern...]
+  ${name} [option] [pattern...]
 Options
   -h|--help : Show this usage
   --apply   : Uninstall without confirmation. (default: show targets and wait for Enter)
   --scoop   : Target scoop packages. (for WSL. default on WSL: apt)
 Examples
-  $command_name bruno        : Uninstall packages whose name contains "bruno"
-  $command_name bruno slack  : Multiple patterns
-  $command_name              : Select packages with fzf
+  ${name} bruno        : Uninstall packages whose name contains "bruno"
+  ${name} bruno slack  : Multiple patterns
+  ${name}              : Select packages with fzf
 
 EOF
+  exit "${rc}"
 }
+
+command_name=$(basename "$0") && readonly command_name
 
 has() { command -v "${1}" >&/dev/null; }
 die() {
@@ -30,7 +35,7 @@ die() {
 initialize() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       --apply) apply=true ;;
       --scoop) use_scoop=true ;;
       -*) die "Unknown option: $1" ;;

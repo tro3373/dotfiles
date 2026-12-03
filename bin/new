@@ -1,8 +1,38 @@
 #!/usr/bin/env -S bash -e
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Create new executable shell file.
+
+  Usage:
+      ${name} [option] <create_file_name>
+    Options
+      -h|--help     : Show this usage
+      -q|--quiet    : Quiet mode
+      -d|--dry-run  : dry-run
+
+    ex)
+      ${name} command_name      : Create new bash command_name
+      ${name} bash command_name : Create new bash command_name
+      ${name} make sls
+      ${name} make tf
+      ${name} make docker
+      ${name} make docker-compose
+
+    Existing template is..
+$(if has tree; then tree "$lib_dir"; else find "$lib_dir"; fi | sed -e 's,^,      ,g')
+
+EOF
+  exit "${rc}"
+}
+
 script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd) && readonly script_dir
 lib_dir="$script_dir/lib/new" && readonly lib_dir
-command_name=$(basename "$0") && readonly command_name
 current_dir=$(pwd) && readonly current_dir
 args=()
 dummy=
@@ -10,32 +40,6 @@ mode=bash
 type=def
 name=sample
 dst_files=()
-
-usage() {
-  cat <<EOF
-
-Create new executable shell file.
-
-  Usage:
-      $command_name [option] <create_file_name>
-    Options
-      -h|--help     : Show this usage
-      -q|--quiet    : Quiet mode
-      -d|--dry-run  : dry-run
-
-    ex)
-      new command_name      : Create new bash command_name
-      new bash command_name : Create new bash command_name
-      new make sls
-      new make tf
-      new make docker
-      new make docker-compose
-
-    Existing template is..
-$(if has tree; then tree "$lib_dir"; else find "$lib_dir"; fi | sed -e 's,^,      ,g')
-
-EOF
-}
 
 # is_dummy() { [[ -n $dummy ]]; }
 is_mode_bash() { [[ $mode == "bash" ]]; }
@@ -48,10 +52,6 @@ _log() {
 }
 log() { _log cyan "$*"; }
 warn() { _log yellow "$*"; }
-error() {
-  _log red "$*"
-  exit 1
-}
 
 mkdir_if_needed() {
   [[ -e $1 ]] && return
@@ -66,7 +66,7 @@ initialize() {
       # -e) dummy= ;;
       #-f*|--file*) file=${1#*=} ;;
       #-f|--file) shift && file=$1 ;;
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -q | --quiet) quiet=1 ;;
       -d | --dry-run) dummy="echo" ;;
       *) add_args "$1" ;;
@@ -90,8 +90,7 @@ set_arg() {
 }
 check() {
   if [[ ! -e $lib_dir/$mode/$type ]]; then
-    usage
-    error "Not supported mode($mode) type($type)"
+    usage 1 "Not supported mode($mode) type($type)"
   fi
 }
 

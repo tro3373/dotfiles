@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
 
-# current_dir=$(pwd)
-# script_dir=$(cd $(dirname $0); pwd)
-command_name=$(basename "$0")
-dotpath=${DOTPATH:-~/.dot}
-args=()
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Generate new apps dir and config file.
   Usage:
-      $command_name [option] <NewAppName>
+      ${name} [option] <NewAppName>
     Options
       -h|--help : Show this usage
 EOF
+  exit "${rc}"
 }
+
+# current_dir=$(pwd)
+# script_dir=$(cd $(dirname $0); pwd)
+dotpath=${DOTPATH:-~/.dot}
+args=()
 
 has() { command -v "${1}" >&/dev/null; }
 add_args() { args=("${args[@]}" "$@"); }
@@ -24,7 +28,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       #-f*|--file*) file=${1#*=} ;;
       #-f|--file) shift && file=$1 ;;
       *) add_args "$1" ;;

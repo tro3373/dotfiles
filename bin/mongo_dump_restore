@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
 
-readonly current_dir=$(pwd)
-readonly backup_dir=$current_dir/backup
-command_name=$(basename $0)
-args=()
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 
 Dump or Restore mongodb table.
 
   Usage:
-      $command_name [option]
+      ${name} [option]
     Options
       -h|--help     : Show this usage
       -d            : specify database
@@ -19,7 +18,12 @@ Dump or Restore mongodb table.
       -r            : Optional. Restore (default is dump)
 
 EOF
+  exit "${rc}"
 }
+
+readonly current_dir=$(pwd)
+readonly backup_dir=$current_dir/backup
+args=()
 
 #add_args() { args=("${args[@]}" "$@"); }
 add_args() { args+=("$@"); }
@@ -43,7 +47,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       #-f*|--file*) file=${1#*=} ;;
       # -f|--file) shift && file=$1 ;;
       -d) shift && database=$1 ;;
@@ -68,8 +72,8 @@ main() {
   initialize "$@"
   if [[ $restore -eq 1 ]]; then
     dump
-  else
-    restore
+    return
   fi
+  restore
 }
 main "$@"

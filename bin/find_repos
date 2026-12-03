@@ -1,6 +1,23 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+List git repository dirs, oldest mtime first.
+
+  Usage:
+      ${name} [--main]
+
+  Options:
+      --main : one dir per repo. A worktree is folded into its main checkout,
+               and a dir that is not a git repo is dropped
+EOF
+  exit "${rc}"
+}
+
 find_root_dirs=("$HOME"/src)
 find_entries() {
   # git repository を探す
@@ -37,19 +54,6 @@ first_per_realpath() {
   done
 }
 
-usage() {
-  cat <<EOF
-List git repository dirs, oldest mtime first.
-
-  Usage:
-      ${command_name} [--main]
-
-  Options:
-      --main : one dir per repo. A worktree is folded into its main checkout,
-               and a dir that is not a git repo is dropped
-EOF
-}
-
 main_checkout_of() {
   local dir="$1" common
   common=$(git -C "${dir}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 0
@@ -75,16 +79,10 @@ main() {
   set -eo pipefail
   local fold=cat
   case "${1:-}" in
-    -h | --help)
-      usage
-      return
-      ;;
+    -h | --help) usage 0 ;;
     --main) fold=fold_to_main_checkout ;;
     "") ;;
-    *)
-      usage >&2
-      return 2
-      ;;
+    *) usage 2 "Unknown arg: $1" ;;
   esac
   sources |
     first_per_realpath |

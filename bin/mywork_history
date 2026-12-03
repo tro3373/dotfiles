@@ -1,6 +1,24 @@
 #!/usr/bin/env bash
 
-readonly command_name=$(basename $0)
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+  Show my work history
+
+    Usage:
+        ${name} [option]
+      Options
+        -h|--help : Show this usage
+        vtype: last
+
+EOF
+  exit "${rc}"
+}
+
 vtype=${1}
 
 pre_ymd=
@@ -8,20 +26,6 @@ pre_hms=
 pre_unixt=
 pre_group=
 pre_task=
-
-usage() {
-  cat <<EOF
-
-  Show my work history
-
-    Usage:
-        $command_name [option]
-      Options
-        -h|--help : Show this usage
-        vtype: last
-
-EOF
-}
 
 pass_time() {
   local from=$1
@@ -73,34 +77,42 @@ summary() {
     done
 }
 
-show() {
-  if [[ $vtype =~ ^last.* ]]; then
-    local list=$(cat -)
-    local last_date=$(echo -e "$list" | tail -1 | awk '{print $1}')
-    echo ">> $last_date" 1>&2
-    echo -e "$list" |
-      grep -E "^$last_date" |
-      if [[ $vtype == "last" ]]; then
-        cat -
-      else
-        local lines=$(cat - | sort -k5)
-        summary
-      fi
-  else
+show_last() {
+  if [[ $vtype == "last" ]]; then
     cat -
+    return
   fi
+  local lines=$(cat - | sort -k5)
+  summary
+}
+
+show() {
+  if [[ ! $vtype =~ ^last.* ]]; then
+    cat -
+    return
+  fi
+  local list=$(cat -)
+  local last_date=$(echo -e "$list" | tail -1 | awk '{print $1}')
+  echo ">> $last_date" 1>&2
+  echo -e "$list" |
+    grep -E "^$last_date" |
+    show_last
+}
+
+pick_memo() {
+  if [[ $vtype =~ ^last.* ]]; then
+    cat - | head -1
+    return
+  fi
+  cat - | fzf
 }
 
 main() {
-  [[ $vtype =~ ^(-h|--help)$ ]] && usage && return
+  [[ $vtype =~ ^(-h|--help)$ ]] && usage 0
   local f=$(
     find $HOME/works/00_memos/ -name "*月.md" |
       sort -r |
-      if [[ $vtype =~ ^last.* ]]; then
-        cat - | head -1
-      else
-        cat - | fzf
-      fi
+      pick_memo
   )
   [[ -z $f ]] && return
   if [[ $vtype =~ ^last.* && -e $f ]]; then

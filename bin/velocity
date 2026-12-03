@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
 
-script_dir=$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")" && pwd) && readonly script_dir
-command_name=$(basename "$0") && readonly command_name
-readonly day=86400
-readonly windows="${VELOCITY_WINDOWS:-1 7 30}"
-
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Show my commit / merge / pr counts per repo for the last 1d, 7d and 30d (or VELOCITY_WINDOWS).
 
   Usage:
-      ${command_name}
+      ${name}
 
   Counts:
       commit : my non-merge commits on all branches, by author date
@@ -21,7 +20,12 @@ Show my commit / merge / pr counts per repo for the last 1d, 7d and 30d (or VELO
       VELOCITY_NOW     : epoch seconds used as "now" (default: current time)
       VELOCITY_WINDOWS : day counts of the columns, space separated (default: "1 7 30")
 EOF
+  exit "${rc}"
 }
+
+script_dir=$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")" && pwd) && readonly script_dir
+readonly day=86400
+readonly windows="${VELOCITY_WINDOWS:-1 7 30}"
 
 # Prints "<group>\x1f<repo>" for a repo dir. <repo> is empty for a group of one repo.
 location_of() {
@@ -218,15 +222,9 @@ render() {
 main() {
   set -euo pipefail
   case "${1:-}" in
-    -h | --help)
-      usage
-      return
-      ;;
+    -h | --help) usage 0 ;;
     "") ;;
-    *)
-      usage >&2
-      return 2
-      ;;
+    *) usage 2 "Unknown arg: $1" ;;
   esac
   local cmd
   for cmd in git gh jq ghq; do

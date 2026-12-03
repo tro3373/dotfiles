@@ -1,6 +1,26 @@
 #!/usr/bin/env bash
 
-command_name=$(basename "$0") && readonly command_name
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Copy to os clipboard for wrap different distribution.
+Arguments and Normal input will be clipped.
+
+  Usage:
+      ${name} [option]
+    Options
+      -h|--help : Show this usage
+      -d        : start daemon
+      -k        : kill daemon
+
+EOF
+  exit "${rc}"
+}
+
 readonly port=5556
 readonly direct=0
 readonly pidf=/tmp/clipd.pid
@@ -8,22 +28,6 @@ daemon=0
 readonly log_enable=0
 readonly log_enable_content=0
 readonly logf=$HOME/clipd.log
-
-usage() {
-  cat <<EOF
-
-Copy to os clipboard for wrap different distribution.
-Arguments and Normal input will be clipped.
-
-  Usage:
-      $command_name [option]
-    Options
-      -h|--help : Show this usage
-      -d        : start daemon
-      -k        : kill daemon
-
-EOF
-}
 
 logmsg() { echo "$(date +"%Y-%m-%d %H:%M:%S") $*"; }
 log() { logmsg "$*" | tee >(if [[ $log_enable -eq 1 ]]; then cat - | tee -a "$logf" >&/dev/null; fi) || :; }
@@ -43,7 +47,7 @@ initialize() {
   while true; do
     [[ -z $1 ]] && break
     case "$1" in
-      -h | --help) usage && exit 0 ;;
+      -h | --help) usage 0 ;;
       -d) daemon=1 ;;
       -k) killd && exit 0 ;;
     esac
@@ -54,11 +58,7 @@ initialize() {
 
 check() {
   local use_commands=("nc")
-  if is_mac; then
-    use_commands+=("pbcopy")
-  elif ! is_msys; then
-    use_commands+=("xsel")
-  fi
+  add_clip_command
   hass "${use_commands[@]}"
   if ! has netstat && ! has ss; then
     log "No netstat or ss exist."
@@ -70,15 +70,24 @@ check() {
   fi
 }
 
+add_clip_command() {
+  if is_mac; then
+    use_commands+=("pbcopy")
+    return
+  fi
+  is_msys && return
+  use_commands+=("xsel")
+}
 direct() { test $direct -eq 1 || test "$(whoami)" == vagrant; }
+list_ports() {
+  if has netstat; then
+    netstat -an
+    return
+  fi
+  ss -nlpt
+}
 hasd() {
-  {
-    if has netstat; then
-      netstat -an
-    else
-      ss -nlpt
-    fi
-  } | grep LISTEN | grep -E "[:.]$port" >&/dev/null
+  list_ports | grep LISTEN | grep -E "[:.]$port" >&/dev/null
 }
 
 killd() {
@@ -90,16 +99,23 @@ killd() {
 }
 
 _clip() {
-  cat - |
-    if ! direct && hasd; then
-      if is_ubuntu; then
-        nc -w 0 -C localhost $port
-      else
-        nc -c localhost $port
-      fi
-    else
-      _clippp
-    fi
+  cat - | _send_clip
+}
+
+_send_clip() {
+  if direct || ! hasd; then
+    _clippp
+    return
+  fi
+  _send_nc
+}
+
+_send_nc() {
+  if is_ubuntu; then
+    nc -w 0 -C localhost $port
+    return
+  fi
+  nc -c localhost $port
 }
 
 _start_clipd() {
@@ -107,14 +123,18 @@ _start_clipd() {
   while (true); do
     [[ ! -e $pidf ]] && break
     log "=> Start Waiting clipd.."
-    if is_mac || is_ubuntu; then
-      nc -l $port
-    else
-      # nc -v -c -l -p $port localhost
-      nc -l -p $port localhost
-    fi |
+    _listen_nc |
       _clippp
   done
+}
+
+_listen_nc() {
+  if is_mac || is_ubuntu; then
+    nc -l $port
+    return
+  fi
+  # nc -v -c -l -p $port localhost
+  nc -l -p $port localhost
 }
 
 _end_clipd() {
