@@ -270,8 +270,6 @@ ln_always_tmp_share() {
   _ln "$git_org_root_dir/$rel_path" "$dst_dir/$rel_path"
 }
 
-# rel_path か、その親のどれかが link config にあるか。
-# 親を張った worktree では rel_path も本体を指すので、重ねて張らない。
 _is_under_ln_config_entry() {
   [[ ! -e $ln_config ]] && return 1
   local p=$rel_path

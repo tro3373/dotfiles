@@ -24,9 +24,6 @@
 #       作ってからコミットの無いブランチは取り込み済みに見せない。
 #
 #   * -a: <org>-worktree/<branch の / を - にした名前> に作り、そのパスだけを stdout に出す。
-#
-#   * ln_always_tmp_share: worktree で ignore されるときだけ tmp/share を本体へ張る。
-#       本体に無ければ作る。link config に tmp/share か親があれば重ねない。
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd)
 bin_dir=$(cd "${script_dir}/.." && pwd)
@@ -348,8 +345,6 @@ test_add_places_worktree_by_branch() {
     '1' "$([[ -e ${org_wt}/feature-foo/.git ]] && echo 1 || echo 0)"
 }
 
-# tmp/share を張るテストの共通準備。ignore は info/exclude だけで決め、全体の ignore を効かせない。
-# グローバル dst_dir / ln_config を設定する。
 prepare_tmp_share() {
   local sub="$1" exclude="$2"
   new_repo "${sub}"
@@ -373,7 +368,6 @@ test_tmp_share_linked_when_ignored() {
     '' "$(git -C "${dst_dir}" status --porcelain)"
 }
 
-# `/tmp/share/` のようなディレクトリ限定のパターンは symlink に合わない。張ると未追跡で出るので張らない。
 test_tmp_share_skipped_when_not_ignored() {
   prepare_tmp_share share-dir-only /tmp/share/
   ln_always_tmp_share >/dev/null 2>&1
