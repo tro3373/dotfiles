@@ -87,7 +87,8 @@ probe() {
   local out
   out="${tmproot}/out-${1##*/}.txt"
   if [[ ! -f ${out} ]]; then
-    XDG_CONFIG_HOME="${tmproot}/config" probe_file="$1/a.ts" probe_out="${out}" \
+    PATH="${tmproot}/ox/node_modules/.bin:${tmproot}/biome/node_modules/.bin:${PATH}" \
+      XDG_CONFIG_HOME="${tmproot}/config" probe_file="$1/a.ts" probe_out="${out}" \
       timeout 60 nvim --headless -c "luafile ${driver}" >/dev/null 2>&1 || true
   fi
   sed -n "s/^$2=//p" "${out}" 2>/dev/null

@@ -269,8 +269,11 @@ return {
         vim.lsp.enable("copilot")
       end
 
-      -- lspconfig の定義は、repo に設定ファイルか package.json の依存が無ければ起動せず、
-      -- node_modules/.bin を優先する。
+      -- lspconfig の定義は、repo に設定ファイルか package.json の依存を見つけたときだけ root を返し、
+      -- node_modules/.bin を優先する。oxlint と oxfmt は workspace_required を持たず、
+      -- root が無くても PATH の実行ファイルで起動するので足す。
+      vim.lsp.config("oxlint", { workspace_required = true })
+      vim.lsp.config("oxfmt", { workspace_required = true })
       vim.lsp.enable({ "oxlint", "oxfmt", "biome" })
 
       -- mason 導入済みサーバを自動 enable (settings 登録後に実行する)
