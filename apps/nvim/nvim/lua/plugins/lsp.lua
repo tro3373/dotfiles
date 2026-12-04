@@ -269,6 +269,13 @@ return {
         vim.lsp.enable("copilot")
       end
 
+      -- lspconfig の定義は、repo に設定ファイルか package.json の依存を見つけたときだけ root を返し、
+      -- node_modules/.bin を優先する。oxlint と oxfmt は workspace_required を持たず、
+      -- root が無くても PATH の実行ファイルで起動するので足す。
+      vim.lsp.config("oxlint", { workspace_required = true })
+      vim.lsp.config("oxfmt", { workspace_required = true })
+      vim.lsp.enable({ "oxlint", "oxfmt", "biome" })
+
       -- mason 導入済みサーバを自動 enable (settings 登録後に実行する)
       require("mason-lspconfig").setup({ automatic_enable = true })
 
@@ -281,7 +288,24 @@ return {
             context = { only = { "source.organizeImports" }, diagnostics = {} },
             apply = true,
           })
-          vim.lsp.buf.format({ async = false })
+          -- oxfmt も yaml を整形するが、yml は変更前と同じく yamlls だけに任せる
+          vim.lsp.buf.format({
+            async = false,
+            filter = function(client)
+              return client.name ~= "oxfmt"
+            end,
+          })
+        end,
+      })
+
+      vim.api.nvim_create_autocmd("BufWritePre", {
+        group = vim.api.nvim_create_augroup("my-lsp-format-oxfmt", {}),
+        pattern = { "*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx", "*.mjs", "*.cjs" },
+        callback = function(ev)
+          if #vim.lsp.get_clients({ bufnr = ev.buf, name = "oxfmt" }) == 0 then
+            return
+          end
+          vim.lsp.buf.format({ bufnr = ev.buf, name = "oxfmt", async = false })
         end,
       })
     end,
