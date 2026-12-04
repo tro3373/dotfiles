@@ -1,16 +1,5 @@
 #!/usr/bin/env bash
 
-# apps/nvim/nvim/lua/plugins/lsp.lua の JS/TS 用 LSP (oxlint・oxfmt・biome) のテスト (実 nvim headless)。
-#
-# この worktree の init.lua と lua/ を一時の XDG_CONFIG_HOME に張り、plugin は普段の
-# stdpath("data") のものを使う。repo は一時ディレクトリに作り、npm で oxlint・oxfmt・Biome を入れる。
-#
-# 検証対象:
-#   * oxlint と oxfmt の入った repo: oxlint・oxfmt がつながり、biome はつながらない
-#     oxlint の診断が出る。保存すると oxfmt で整形される
-#   * Biome の入った repo: biome がつながり、oxlint・oxfmt はつながらない。Biome の診断が出る
-#   * どちらも無い repo: 3 つともつながらない
-
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 nvim_dir=$(cd "${script_dir}/../nvim" && pwd)
 
@@ -20,7 +9,6 @@ trap 'rm -rf "${tmproot}"' EXIT
 pass=0
 fail=0
 
-# desc / expected / actual を比較し、pass・fail カウンタを更新する。
 check() {
   local desc="$1" expected="$2" actual="$3"
   if [[ ${expected} != "${actual}" ]]; then
@@ -42,7 +30,6 @@ setup_config() {
   fi
 }
 
-# $1=repo のディレクトリ, 残り=npm で入れる package。
 make_repo() {
   local dir="$1"
   shift
@@ -55,7 +42,6 @@ make_repo() {
   printf 'const a = 1\nvar  b=2;;\ndebugger;\nexport {a,b}\n' >"${dir}/a.ts"
 }
 
-# a.ts を開き、つながった LSP・その LSP ごとの診断の件数・保存後の 1 行目を書き出す。
 driver="${tmproot}/driver.lua"
 cat >"${driver}" <<'LUA'
 local out = {}
@@ -75,8 +61,8 @@ local function diag_count(name)
   return n
 end
 
--- 起動を待つ。つながらない repo を「off」と見るため、先に一定の時間を置く
-vim.wait(3000)
+local unattached_grace_ms = 3000
+vim.wait(unattached_grace_ms)
 vim.wait(10000, function()
   for _, name in ipairs(names) do
     if attached(name) and name ~= "oxfmt" and diag_count(name) == 0 then
@@ -96,7 +82,6 @@ vim.fn.writefile(out, vim.env.probe_out)
 vim.cmd("qa!")
 LUA
 
-# $1=repo のディレクトリ, $2=key。driver の出力から key の値を返す。
 probe() {
   local out
   out="${tmproot}/out-${1##*/}.txt"
