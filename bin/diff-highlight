@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+
+# git に同梱の diff-highlight を、OS ごとの置き場から探して実行する。
+# 見つからなければ入力をそのまま返す (tig の diff を空にしない)。
+
+main() {
+  set -euo pipefail
+  local f
+  local candidates=(
+    "${HOMEBREW_PREFIX:-/opt/homebrew}/share/git-core/contrib/diff-highlight/diff-highlight"
+    /usr/local/share/git-core/contrib/diff-highlight/diff-highlight
+    /usr/share/git/diff-highlight/diff-highlight
+  )
+  for f in "${candidates[@]}"; do
+    if [[ -x $f ]]; then
+      exec "$f" "$@"
+    fi
+  done
+  exec cat
+}
+main "$@"
