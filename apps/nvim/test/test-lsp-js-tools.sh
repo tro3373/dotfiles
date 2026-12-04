@@ -46,6 +46,7 @@ driver="${tmproot}/driver.lua"
 cat >"${driver}" <<'LUA'
 local out = {}
 local names = { "oxlint", "oxfmt", "biome" }
+local linters = { "oxlint", "biome" }
 vim.cmd.edit(vim.fn.fnameescape(vim.env.probe_file))
 local buf = vim.api.nvim_get_current_buf()
 
@@ -64,8 +65,8 @@ end
 local unattached_grace_ms = 3000
 vim.wait(unattached_grace_ms)
 vim.wait(10000, function()
-  for _, name in ipairs(names) do
-    if attached(name) and name ~= "oxfmt" and diag_count(name) == 0 then
+  for _, name in ipairs(linters) do
+    if attached(name) and diag_count(name) == 0 then
       return false
     end
   end
