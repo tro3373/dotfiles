@@ -10,7 +10,7 @@ usage() {
 Make windows shortcut.
 
   Usage:
-    ${name} [option] src dst
+    ${name} [option] src [dst]
   Options
     -h|--help : Show this usage
     -s|--startup : Create shortcut as windows startup
@@ -59,18 +59,14 @@ set_dests() {
     add_dsts "$WINHOME/AppData/Roaming/Microsoft/Internet Explorer/Quick Launch/$def_dst_nm"
   fi
   if [[ -n $dst ]]; then
-    add_given_dst
+    if [[ -d $dst ]]; then
+      dst="$dst/$def_dst_nm"
+    fi
+    add_dsts "$dst"
     return
   fi
   [[ ${#dsts[@]} -gt 0 ]] && return
   add_dsts "$current_dir/$def_dst_nm"
-}
-add_given_dst() {
-  if [[ -d $dst ]]; then
-    add_dsts "$dst/$def_dst_nm"
-    return
-  fi
-  add_dsts "$dst"
 }
 initialize() {
   while true; do
@@ -89,27 +85,6 @@ initialize() {
   check
 }
 
-# cat_content() {
-#   cat <<EOF
-# [InternetShortcut]
-# URL="$(cygpath -wa $1)"
-# IconFile=C:\WINDOWS\system32\SHELL32.dll
-# IconIndex=20
-# EOF
-# }
-#
-# mk_internet_short_cut_url() {
-#   local dst="$2"
-#   [[ $dst =~ ^.*\.lnk ]] || dst="$dst.lnk"
-#   # NOT WORK! FIXME! https://stackoverflow.com/questions/30028709/how-do-i-create-a-shortcut-via-command-line-in-windows
-#   # https://kurukurupapa.hatenablog.com/entry/20090926/1253981467
-#   cat_content "$1" >"$dst"
-# }
-
-# to_abs() {
-#   readlink -m "$*"
-# }
-
 to_abs_win() {
   if os wsl; then
     wslpath -wa "$*" 2>/dev/null
@@ -120,20 +95,22 @@ to_abs_win() {
 
 parse() {
   local _path="$*"
-  local _path_f _path_d _res
+  local _path_f _path_d
   _path_f=$(basename "$_path")
   _path_d=$(dirname "$_path")
   [[ ! -e $_path_d ]] && mkdir -p "$_path_d"
-  _res="$(to_abs_win "$_path_d")\\$_path_f"
-  echo "$_res"
+  printf '%s\\%s\n' "$(to_abs_win "$_path_d")" "$_path_f"
 }
 
 main() {
   set -e
   initialize "$@"
+  local ps1_win src_win
+  ps1_win=$(parse "$winln_ps1")
+  src_win=$(parse "$src")
   for dst in "${dsts[@]}"; do
     echo "==> Creating windows shortcut src:$src dst:$dst.."
-    powershell.exe -ExecutionPolicy RemoteSigned -File "$(parse "$winln_ps1")" "$(parse "$src")" "$(parse "$dst")"
+    powershell.exe -ExecutionPolicy RemoteSigned -File "$ps1_win" "$src_win" "$(parse "$dst")"
   done
 }
 main "$@"
