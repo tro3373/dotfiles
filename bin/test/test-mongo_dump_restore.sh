@@ -82,6 +82,8 @@ test_requires_database_and_collection() {
   check '-d が無ければ使い方の誤り' '2' "$?"
   run_target -d d1
   check '-c が無ければ使い方の誤り' '2' "$?"
+  run_target -c c1 -d
+  check '-d の値が無ければ使い方の誤り' '2' "$?"
   check '引数の誤りでは何も呼ばない' '' "$(calls)"
 }
 
