@@ -269,6 +269,11 @@ return {
         vim.lsp.enable("copilot")
       end
 
+      -- JS/TS の lint・format は repo に入っている物を使う。lspconfig の定義は、repo に
+      -- 設定ファイルか package.json の依存が無ければ起動せず、node_modules/.bin を優先する。
+      -- ALE の biome linter は LSP 型で ale_disable_lsp により止まるので、診断は重ならない。
+      vim.lsp.enable({ "oxlint", "oxfmt", "biome" })
+
       -- mason 導入済みサーバを自動 enable (settings 登録後に実行する)
       require("mason-lspconfig").setup({ automatic_enable = true })
 
@@ -282,6 +287,19 @@ return {
             apply = true,
           })
           vim.lsp.buf.format({ async = false })
+        end,
+      })
+
+      -- 保存時フォーマット (JS/TS: oxfmt だけ)。ts_ls の整形は repo の formatter と食い違う。
+      -- Biome の repo は ALE の biome fixer (fix_on_save) が整形する。
+      vim.api.nvim_create_autocmd("BufWritePre", {
+        group = vim.api.nvim_create_augroup("my-lsp-format-oxfmt", {}),
+        pattern = { "*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx", "*.mjs", "*.cjs" },
+        callback = function(ev)
+          if #vim.lsp.get_clients({ bufnr = ev.buf, name = "oxfmt" }) == 0 then
+            return
+          end
+          vim.lsp.buf.format({ bufnr = ev.buf, name = "oxfmt", async = false })
         end,
       })
     end,
