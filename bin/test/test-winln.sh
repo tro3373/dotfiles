@@ -36,7 +36,7 @@ setup() {
   touch "${work}/src.exe" "${work}/my app.exe" "${work}/exists.lnk"
   make_fake only 'exit 0'
   make_fake os 'exit 1'
-  make_fake cygpath 'printf "W:%s\n" "$2"'
+  make_fake cygpath 'printf "W:%s\n" "$(realpath -m "$2")"'
   make_fake powershell.exe 'printf "%s\n" "${@: -1}" >>"${calls_log}"'
 }
 
