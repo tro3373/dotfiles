@@ -59,14 +59,22 @@ set_dests() {
     add_dsts "$WINHOME/AppData/Roaming/Microsoft/Internet Explorer/Quick Launch/$def_dst_nm"
   fi
   if [[ -n $dst ]]; then
-    if [[ -d $dst ]]; then
-      dst="$dst/$def_dst_nm"
-    fi
-    add_dsts "$dst"
+    add_dsts "$(to_lnk_path)"
     return
   fi
-  [[ ${#dsts[@]} -gt 0 ]] && return
+  [[ $startup -eq 1 || $quicklaunch -eq 1 ]] && return
   add_dsts "$current_dir/$def_dst_nm"
+}
+to_lnk_path() {
+  if [[ -d $dst || $dst == */ ]]; then
+    printf '%s\n' "${dst%/}/$def_dst_nm"
+    return
+  fi
+  if [[ $dst == *.lnk ]]; then
+    printf '%s\n' "$dst"
+    return
+  fi
+  printf '%s\n' "$dst.lnk"
 }
 initialize() {
   while true; do
