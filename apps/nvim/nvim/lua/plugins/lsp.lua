@@ -288,7 +288,13 @@ return {
             context = { only = { "source.organizeImports" }, diagnostics = {} },
             apply = true,
           })
-          vim.lsp.buf.format({ async = false })
+          -- oxfmt も yaml を整形するが、yml は変更前と同じく yamlls だけに任せる
+          vim.lsp.buf.format({
+            async = false,
+            filter = function(client)
+              return client.name ~= "oxfmt"
+            end,
+          })
         end,
       })
 

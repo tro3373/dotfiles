@@ -84,11 +84,11 @@ vim.cmd("qa!")
 LUA
 
 probe() {
-  local out
-  out="${tmproot}/out-${1##*/}.txt"
+  local rel=${1#"${tmproot}"/}
+  local out="${tmproot}/out-${rel//\//-}.txt"
   if [[ ! -f ${out} ]]; then
     PATH="${tmproot}/ox/node_modules/.bin:${tmproot}/biome/node_modules/.bin:${PATH}" \
-      XDG_CONFIG_HOME="${tmproot}/config" probe_file="$1/a.ts" probe_out="${out}" \
+      XDG_CONFIG_HOME="${tmproot}/config" probe_file="$1" probe_out="${out}" \
       timeout 60 nvim --headless -c "luafile ${driver}" >/dev/null 2>&1 || true
   fi
   sed -n "s/^$2=//p" "${out}" 2>/dev/null
@@ -98,27 +98,30 @@ main() {
   set -euo pipefail
   setup_config
   make_repo "${tmproot}/ox" oxlint oxfmt
+  printf '{"singleQuote":true}\n' >"${tmproot}/ox/.oxfmtrc.json"
+  printf 'a: "x"\n' >"${tmproot}/ox/a.yml"
   make_repo "${tmproot}/biome" @biomejs/biome
   printf '{}\n' >"${tmproot}/biome/biome.json"
   make_repo "${tmproot}/none"
 
   local ox="${tmproot}/ox" bi="${tmproot}/biome" none="${tmproot}/none"
 
-  check 'ox: oxlint がつながる' 'on' "$(probe "${ox}" oxlint)"
-  check 'ox: oxfmt がつながる' 'on' "$(probe "${ox}" oxfmt)"
-  check 'ox: biome はつながらない' 'off' "$(probe "${ox}" biome)"
-  check 'ox: oxlint の診断が出る' 'yes' "$(probe "${ox}" oxlint_diag)"
-  check 'ox: 保存で oxfmt が整形する' 'const a = 1;' "$(probe "${ox}" line1)"
+  check 'ox: oxlint がつながる' 'on' "$(probe "${ox}/a.ts" oxlint)"
+  check 'ox: oxfmt がつながる' 'on' "$(probe "${ox}/a.ts" oxfmt)"
+  check 'ox: biome はつながらない' 'off' "$(probe "${ox}/a.ts" biome)"
+  check 'ox: oxlint の診断が出る' 'yes' "$(probe "${ox}/a.ts" oxlint_diag)"
+  check 'ox: 保存で oxfmt が整形する' 'const a = 1;' "$(probe "${ox}/a.ts" line1)"
+  check 'ox: yml の保存は yamlls だけが整形する' 'a: "x"' "$(probe "${ox}/a.yml" line1)"
 
-  check 'biome: biome がつながる' 'on' "$(probe "${bi}" biome)"
-  check 'biome: oxlint はつながらない' 'off' "$(probe "${bi}" oxlint)"
-  check 'biome: oxfmt はつながらない' 'off' "$(probe "${bi}" oxfmt)"
-  check 'biome: biome の診断が出る' 'yes' "$(probe "${bi}" biome_diag)"
+  check 'biome: biome がつながる' 'on' "$(probe "${bi}/a.ts" biome)"
+  check 'biome: oxlint はつながらない' 'off' "$(probe "${bi}/a.ts" oxlint)"
+  check 'biome: oxfmt はつながらない' 'off' "$(probe "${bi}/a.ts" oxfmt)"
+  check 'biome: biome の診断が出る' 'yes' "$(probe "${bi}/a.ts" biome_diag)"
 
-  check 'none: oxlint はつながらない' 'off' "$(probe "${none}" oxlint)"
-  check 'none: oxfmt はつながらない' 'off' "$(probe "${none}" oxfmt)"
-  check 'none: biome はつながらない' 'off' "$(probe "${none}" biome)"
-  check 'none: 保存で整形しない' 'const a = 1' "$(probe "${none}" line1)"
+  check 'none: oxlint はつながらない' 'off' "$(probe "${none}/a.ts" oxlint)"
+  check 'none: oxfmt はつながらない' 'off' "$(probe "${none}/a.ts" oxfmt)"
+  check 'none: biome はつながらない' 'off' "$(probe "${none}/a.ts" biome)"
+  check 'none: 保存で整形しない' 'const a = 1' "$(probe "${none}/a.ts" line1)"
 
   echo
   echo "pass=${pass} fail=${fail}"
