@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
 
-# bin/mongo_dump_restore のユニットテスト。
-#
-# mongodump と mongorestore は、受けた引数を記録するだけの stub に差し替える。
-
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 bin_dir=$(cd "${script_dir}/.." && pwd)
 target="${bin_dir}/mongo_dump_restore"
