@@ -28,15 +28,8 @@ value_of() {
   printf '%s' "$2"
 }
 
-require() {
-  local cmd="$1"
-  has "${cmd}" && return
-  echo "==> Error: No ${cmd} command exist" >&2
-  exit 1
-}
-
 dump() {
-  require mongodump
+  hass mongodump
   if [[ -e ${backup_dir} ]]; then
     echo "==> Error: Already exist dir ${backup_dir}" >&2
     exit 1
@@ -46,7 +39,7 @@ dump() {
 
 restore() {
   local bson="${backup_dir}/${database}/${collection}.bson"
-  require mongorestore
+  hass mongorestore
   if [[ ! -f ${bson} ]]; then
     echo "==> Error: No dump file ${bson}" >&2
     exit 1
@@ -57,7 +50,7 @@ restore() {
 main() {
   set -euo pipefail
   local database="" collection="" mode=dump backup_dir
-  backup_dir="$(pwd)/backup"
+  backup_dir="${PWD}/backup"
   while (($#)); do
     case "$1" in
       -h | --help) usage 0 ;;
