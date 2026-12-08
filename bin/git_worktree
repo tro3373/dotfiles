@@ -184,14 +184,6 @@ _merged_label() {
   echo "+$count"
 }
 
-_add_worktree() {
-  local add_args=("$branch")
-  if [[ -n $commit_hash ]]; then
-    add_args+=(--base "$commit_hash")
-  fi
-  tasks worktree add "${add_args[@]}"
-}
-
 _rename_removed_branch() {
   # Rename the worktree's branch to removed/<branch> so it can be cleaned up
   # later with `git branch -d` (which refuses unmerged branches as a safety
@@ -380,9 +372,10 @@ main() {
   initialize "$@"
 
   case "$mode" in
-    add) _add_worktree ;;
+    add) tasks worktree add "$branch" ${commit_hash:+--base "$commit_hash"} ;;
     edit_config) tasks worktree config ;;
-    *) run_in_org_root ;;
+    remove) run_in_org_root _remove_worktree ;;
+    *) run_in_org_root show_change_directory_command ;;
   esac
 }
 
@@ -398,10 +391,7 @@ run_in_org_root() {
     mkdir -p "$git_worktree_dir"
   fi
 
-  case "$mode" in
-    remove) _remove_worktree ;;
-    *) show_change_directory_command ;;
-  esac
+  "$1"
 }
 # main "$@"
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
