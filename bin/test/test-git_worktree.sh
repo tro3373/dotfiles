@@ -19,10 +19,6 @@
 #       作ってからコミットの無いブランチは取り込み済みに見せない。
 #
 #   * -a: <org>-worktree/<branch の / を - にした名前> に作り、そのパスだけを stdout に出す。
-#       tasks の config の worktree.link_always のパスを張る。
-#       2 つ目の引数を起点にする。省くと、cwd の worktree のブランチを起点にする。
-#
-#   * -e: tasks worktree config を呼ぶ。
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd)
 bin_dir=$(cd "${script_dir}/.." && pwd)
@@ -289,9 +285,6 @@ test_merged_label() {
   check 'merged-label: 親リポジトリ自身は対象外' $'\u00a0' "$(_merged_label "${org}")"
 }
 
-# tasks の config を tmproot の HOME に置き、本人の config を読ませない。
-# link config を空で置き、張られたパスが link_always から来たと分かるようにする。
-# fzf は存在確認だけに使われるので、空の fake で足りる。
 prepare_add() {
   new_repo "$1"
   home="${tmproot}/$1/home"
@@ -307,14 +300,12 @@ prepare_add() {
   mkdir -p "${org}/linked/always"
 }
 
-# dir で git_worktree を打ち、stdout を返す。
 gwt_in() {
   local dir="$1"
   shift
   (cd "${dir}" && HOME="${home}" PATH="${fakebin}:${PATH}" "${gwt_bin}" "$@" 2>/dev/null)
 }
 
-# -a: <org>-worktree/<branch の / を - にした名前> に作り、そのパスだけを stdout に出す。
 test_add_places_worktree_by_branch() {
   prepare_add addpath
   local out
@@ -327,7 +318,6 @@ test_add_places_worktree_by_branch() {
     "${git_org_root_dir}/linked/always" "$(readlink "${org_wt}/feature-foo/linked/always")"
 }
 
-# -a <branch> <commit>: commit を起点にする。
 test_add_uses_given_base() {
   prepare_add addbase
   local base out
@@ -336,7 +326,6 @@ test_add_uses_given_base() {
   check 'add-base: 2 つ目の引数を起点にする' "${base}" "$(git -C "${out}" rev-parse HEAD)"
 }
 
-# 起点を省くと、cwd の worktree のブランチを起点にする。
 test_add_from_worktree_uses_its_branch() {
   prepare_add addcwd
   local wt out
@@ -347,7 +336,6 @@ test_add_from_worktree_uses_its_branch() {
     "$(git -C "${wt}" rev-parse HEAD)" "$(git -C "${out}" rev-parse HEAD)"
 }
 
-# -e: tasks worktree config を呼ぶ。
 test_edit_calls_tasks_worktree_config() {
   prepare_add edit
   printf '#!/bin/sh\necho "$*" >"%s"\n' "${tmproot}/edit/args" >"${fakebin}/tasks"

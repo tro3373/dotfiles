@@ -189,8 +189,6 @@ _add_worktree() {
   if [[ -n $commit_hash ]]; then
     add_args+=(--base "$commit_hash")
   fi
-  # tasks が worktree を作り、link config と link_always のパスを張り、場所を出す。
-  # 起点を省くと cwd の worktree のブランチにするので、repo root へ cd する前に呼ぶ。
   tasks worktree add "${add_args[@]}"
 }
 
