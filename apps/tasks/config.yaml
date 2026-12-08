@@ -1,0 +1,10 @@
+finder: fzf
+store: ~/.mo/tasks
+agents:
+  claude:
+    model: opus[1m]
+naming:
+  rules: ~/.claude/skills/task/references/naming.md
+  terms: ~/.claude/hooks/term-ja-en.tsv
+  commands:
+    - [llm, -c, tgpt, -p, groq, -fc, claude]
