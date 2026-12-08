@@ -14,9 +14,9 @@ Add a new git worktree for the specified branch(or Remove it).
     Options
       -h|--help : Show this usage
       -l        : List all worktrees with switch (default)
-      -a        : Add a worktree for the specified branch
+      -a        : Add a worktree for the specified branch (tasks worktree add)
       -r        : Remove the worktree instead of adding it
-      -e        : Edit config
+      -e        : Edit the link config (tasks worktree config)
     Notes
       For -l/-r, <branch_name> filters the worktree list
       and a single match is selected without opening the list.
@@ -72,9 +72,6 @@ EOF
 add_args() { args+=("$@"); }
 has() { command -v "${1}" >&/dev/null; }
 hass() { for arg in "$@"; do has "$arg" || elog "==> No $arg command exist."; done; }
-is_exist_branch() {
-  git show-ref --verify --quiet "refs/heads/$1" || git show-ref --verify --quiet "refs/remotes/origin/$1"
-}
 
 get_org_git_root() {
   # NOTE: git rev-parse --git-common-dir: Get the common git directory path
@@ -188,118 +185,13 @@ _merged_label() {
 }
 
 _add_worktree() {
-  if [[ ! -e $ln_config ]]; then
-    wlog "==> No config file exist."
-    # read -r -n 1 -p "==> Create config file? (Y/n): "
-    # if ! [[ $REPLY =~ ^[Nn]$ ]]; then
-    #   create_default_ln_config
-    # fi
-    create_default_ln_config
+  local add_args=("$branch")
+  if [[ -n $commit_hash ]]; then
+    add_args+=(--base "$commit_hash")
   fi
-  dst_dir=$(worktree_dir "$git_org_root_dir" "$branch")
-
-  ilog "==> Adding worktree to $dst_dir for $branch branch hash:$commit_hash.."
-  # shellcheck disable=SC2206
-  local cmd_args=(-b "$branch" "$dst_dir" $commit_hash)
-  if is_exist_branch "$branch"; then
-    ilog "==> Branch '$branch' already exists. Using existing branch."
-    # NOTE: commit_hash is intentionally ignored here;
-    # an existing branch already has its own tip and
-    # `git worktree add <path> <branch>` does not accept a base ref.
-    cmd_args=("$dst_dir" "$branch")
-  fi
-  git worktree add "${cmd_args[@]}" 1>&2 || {
-    elog "Failed to add worktree to $dst_dir for branch '$branch'."
-  }
-
-  ln_ignored_from_config 1>&2
-  ln_always_tmp_share 1>&2
-  ilog "==> Added worktree for branch '$branch' at '$dst_dir'."
-
-  # Print the worktree path; the zsh wrapper cd's into it when it is a valid dir.
-  echo "$dst_dir"
-}
-
-ln_ignored_from_config() {
-  [[ ! -e $ln_config ]] && {
-    wlog "==> No config file exist. Skipping linking ignored files."
-    return
-  }
-  cat <"$ln_config" |
-    sed -e "s|/$||" |
-    while read -r rel_path; do
-      [[ -z $rel_path ]] && continue
-      [[ $rel_path =~ ^#.* ]] && continue
-      src="$git_org_root_dir/$rel_path"
-      [[ ! -e $src ]] && {
-        wlog "==> Ignored path '$rel_path' does not exist in the repository. Skipping linking."
-        continue
-      }
-      dst="$dst_dir/$rel_path"
-      _dst_dir="$(dirname "$dst")"
-      [[ ! -e $_dst_dir ]] && mkdir -p "$_dst_dir"
-
-      _ln "$src" "$dst"
-      # # NOTE: For support git ignored `xxxx/` pattern
-      # #   - Make directory and link all its content instead of
-      # #     linking the directory itself to avoid detect directory changed
-      # if [[ -f $src ]]; then
-      #   # File case
-      #   _ln "$src" "$dst"
-      #   continue
-      # fi
-      # # Directory case
-      # mkdir -p "$dst"
-      # src="$(realpath "$src")" # Resolve to absolute path
-      # find "$src/" -maxdepth 1 -mindepth 1 |
-      #   while read -r item_path; do
-      #     item_name=$(basename "$item_path")
-      #     _ln "$item_path" "$dst/$item_name"
-      #   done || :
-    done
-}
-
-# 問い合わせは worktree で、末尾の `/` を付けずに行う。
-# まだ無いパスを git はディレクトリとみなさず、張った後の symlink と同じに判定する。
-# `/tmp/share/` のようなディレクトリ限定のパターンは symlink に合わず、張ると未追跡のファイルとして出る。
-ln_always_tmp_share() {
-  local rel_path=tmp/share
-  local dst="$dst_dir/$rel_path"
-  if [[ -e $dst || -L $dst || -L $(dirname "$dst") ]]; then
-    return
-  fi
-  local rc=0
-  git -C "$dst_dir" check-ignore -q -- "$rel_path" || rc=$?
-  if [[ $rc -eq 1 ]]; then
-    wlog "==> '$rel_path' is not ignored in the worktree. Skipping linking."
-    return
-  fi
-  if [[ $rc -ne 0 ]]; then
-    wlog "==> Could not check whether '$rel_path' is ignored (git check-ignore exit $rc). Skipping linking."
-    return
-  fi
-  mkdir -p "$git_org_root_dir/$rel_path" "$(dirname "$dst")"
-  _ln "$git_org_root_dir/$rel_path" "$dst"
-}
-
-_ln() {
-  ilog "==> Linking via: ln -s '$1' '$2'"
-  ln -s "$1" "$2"
-}
-
-create_default_ln_config() {
-  # NOTE: ignored が 1 件も無い / 全て除外パターンに当たると grep が 1 で終わる。
-  # set -eo pipefail 下ではそこで worktree 追加ごと落ちるので、空 config を許容する。
-  git status --ignored --porcelain 2>/dev/null |
-    grep '^!!' |
-    grep -Ev '(\.trash|node_modules|.next|tsconfig.tsbuildinfo|.data|-data)' |
-    cut -c4- >"$ln_config" || :
-  # fzf \
-  #   --prompt="Select ignored files/directories to link in new worktree: " \
-  #   --bind 'ctrl-l:toggle-all' \
-  #   --reverse \
-  #   --multi \
-  #   --exit-0 >"$ln_config"
+  # tasks が worktree を作り、link config と link_always のパスを張り、場所を出す。
+  # 起点を省くと cwd の worktree のブランチにするので、repo root へ cd する前に呼ぶ。
+  tasks worktree add "${add_args[@]}"
 }
 
 _rename_removed_branch() {
@@ -475,14 +367,6 @@ _list_removal_worktrees() {
     grep "$git_worktree_dir"
 }
 
-_edit_config() {
-  if [[ ! -e $ln_config ]]; then
-    create_default_ln_config
-  fi
-  wlog "==> Editing config file.."
-  echo "$ln_config" | v
-}
-
 capture_initial_toplevel() {
   local toplevel
   toplevel=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
@@ -494,33 +378,20 @@ is_invoked_from_worktree() {
   [[ -n $initial_toplevel && $initial_toplevel != "$git_org_root_dir" ]]
 }
 
-resolve_commit_hash_from_current_worktree() {
-  # When adding a new worktree from inside another worktree directory without
-  # an explicit commit/branch base, use that worktree's current branch as the
-  # base instead of falling back to the original repository root's HEAD.
-  [[ $mode != "add" ]] && return 0
-  [[ -n $commit_hash ]] && return 0
-  is_invoked_from_worktree || return 0
-
-  local current_branch
-  current_branch=$(git -C "$initial_toplevel" rev-parse --abbrev-ref HEAD 2>/dev/null) || return 0
-  # Guard: detached HEAD returns the literal string "HEAD".
-  if [[ -z $current_branch || $current_branch == "HEAD" ]]; then
-    wlog "==> Worktree '$initial_toplevel' is in detached HEAD. Falling back to default base."
-    return 0
-  fi
-
-  commit_hash=$current_branch
-  ilog "==> Running inside worktree '$initial_toplevel'. Using its current branch '$commit_hash' as base."
-}
-
 main() {
   initialize "$@"
 
+  case "$mode" in
+    add) _add_worktree ;;
+    edit_config) tasks worktree config ;;
+    *) run_in_org_root ;;
+  esac
+}
+
+run_in_org_root() {
   git_org_root_dir=$(get_org_git_root)
   initial_toplevel=
   capture_initial_toplevel
-  resolve_commit_hash_from_current_worktree
   cd "$git_org_root_dir" || {
     elog "Failed to change directory to git root: $git_org_root_dir"
   }
@@ -528,12 +399,9 @@ main() {
   if [[ ! -e $git_worktree_dir ]]; then
     mkdir -p "$git_worktree_dir"
   fi
-  local ln_config="$git_worktree_dir/config"
 
   case "$mode" in
-    add) _add_worktree ;;
     remove) _remove_worktree ;;
-    edit_config) _edit_config ;;
     *) show_change_directory_command ;;
   esac
 }

@@ -15,15 +15,14 @@
 #   * _force_remove_leftover: worktree の置き場所の直下でなければ sudo を呼ばずに中止する。
 #       sudo は chown だけを行い、削除は trash に渡す。
 #
-#   * create_default_ln_config: ignored ファイルが 1 件も無いリポでも
-#       grep の非ゼロ終了で落ちず、空 config を書く。
-#       ignored のファイルだけを並べ、node_modules のような生成物は除く。
-#       .tasks・.tasks.md も他の ignored と同じく並べる。
-#
 #   * _merged_label: 親リポジトリの HEAD への取り込み状況を 印 / +N / 空欄 で返す。
 #       作ってからコミットの無いブランチは取り込み済みに見せない。
 #
 #   * -a: <org>-worktree/<branch の / を - にした名前> に作り、そのパスだけを stdout に出す。
+#       tasks の config の worktree.link_always のパスを張る。
+#       2 つ目の引数を起点にする。省くと、cwd の worktree のブランチを起点にする。
+#
+#   * -e: tasks worktree config を呼ぶ。
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd)
 bin_dir=$(cd "${script_dir}/.." && pwd)
@@ -269,46 +268,6 @@ test_org_root_from_worktree_subdir() {
   check 'worktree-subdir: 親リポの root を返す' "${git_org_root_dir}" "${out}"
 }
 
-# ignored ファイルが 1 件も無いリポでも create_default_ln_config が落ちない。
-# 本番と同じ set -eo pipefail 下で呼ぶ (grep の非ゼロ終了が致命になる条件)。
-test_default_ln_config_without_ignored() {
-  new_repo noignored
-  local config="${tmproot}/noignored/config" status=0
-  (
-    set -eo pipefail
-    cd "${org}" || exit 1
-    # shellcheck disable=SC2034  # source した create_default_ln_config が参照する
-    ln_config="${config}"
-    create_default_ln_config
-  ) || status=1
-  check 'no-ignored: create_default_ln_config が成功する' '0' "${status}"
-  check 'no-ignored: 空の config を書く' '0' "$(wc -l <"${config}" | tr -d ' ')"
-}
-
-# ignored のファイルだけを並べ、node_modules のような生成物は除く。
-# .tasks・.tasks.md も他の ignored と同じく並べる。
-test_default_ln_config_lists_ignored() {
-  new_repo ignored
-  local config="${tmproot}/ignored/config"
-  printf '%s\n' .env .tasks/ .tasks.md node_modules/ >"${org}/.gitignore"
-  git -C "${org}" add .gitignore
-  git -C "${org}" commit -qm ignore
-  echo secret >"${org}/.env"
-  mkdir -p "${org}/node_modules/pkg"
-  echo x >"${org}/node_modules/pkg/index.js"
-  mkdir -p "${org}/.tasks"
-  echo memo >"${org}/.tasks/memo.md"
-  echo memo >"${org}/.tasks.md"
-  echo draft >"${org}/untracked"
-  (
-    cd "${org}" || exit 1
-    # shellcheck disable=SC2034  # source した create_default_ln_config が参照する
-    ln_config="${config}"
-    create_default_ln_config
-  )
-  check 'ignored: ignored のファイルだけを並べる' $'.env\n.tasks.md\n.tasks/' "$(cat "${config}")"
-}
-
 # 取り込み済み => 印 / 未取り込み => +N / 親リポ自身・コミット無し・detached => 空欄 (NBSP)
 test_merged_label() {
   new_repo merged
@@ -330,81 +289,71 @@ test_merged_label() {
   check 'merged-label: 親リポジトリ自身は対象外' $'\u00a0' "$(_merged_label "${org}")"
 }
 
-# -a: <org>-worktree/<branch の / を - にした名前> に作り、そのパスだけを stdout に出す。
+# tasks の config を tmproot の HOME に置き、本人の config を読ませない。
+# link config を空で置き、張られたパスが link_always から来たと分かるようにする。
 # fzf は存在確認だけに使われるので、空の fake で足りる。
-test_add_places_worktree_by_branch() {
-  new_repo addpath
-  local fakebin="${tmproot}/addpath/fakebin" out
-  mkdir -p "${fakebin}"
+prepare_add() {
+  new_repo "$1"
+  home="${tmproot}/$1/home"
+  fakebin="${tmproot}/$1/fakebin"
+  mkdir -p "${home}/.config/tasks" "${fakebin}" "${org_wt}"
+  printf 'worktree:\n  link_always: [linked/always]\n' >"${home}/.config/tasks/config.yaml"
+  : >"${org_wt}/config"
   printf '#!/bin/sh\n' >"${fakebin}/fzf"
   chmod +x "${fakebin}/fzf"
-  out=$(cd "${org}" && PATH="${fakebin}:${PATH}" "${gwt_bin}" -a feature/foo 2>/dev/null)
+  printf 'linked/\n' >"${org}/.gitignore"
+  git -C "${org}" add .gitignore
+  git -C "${org}" commit -qm ignore
+  mkdir -p "${org}/linked/always"
+}
+
+# dir で git_worktree を打ち、stdout を返す。
+gwt_in() {
+  local dir="$1"
+  shift
+  (cd "${dir}" && HOME="${home}" PATH="${fakebin}:${PATH}" "${gwt_bin}" "$@" 2>/dev/null)
+}
+
+# -a: <org>-worktree/<branch の / を - にした名前> に作り、そのパスだけを stdout に出す。
+test_add_places_worktree_by_branch() {
+  prepare_add addpath
+  local out
+  out=$(gwt_in "${org}" -a feature/foo)
   check 'add: <org>-worktree/<branch の / を - にした名前> に作る' \
     "$(realpath -m "${org_wt}")/feature-foo" "${out}"
   check 'add: そのパスに worktree の実体がある' \
     '1' "$([[ -e ${org_wt}/feature-foo/.git ]] && echo 1 || echo 0)"
+  check 'add: link_always のパスを本体へ張る' \
+    "${git_org_root_dir}/linked/always" "$(readlink "${org_wt}/feature-foo/linked/always")"
 }
 
-prepare_tmp_share() {
-  local sub="$1" exclude="$2"
-  new_repo "${sub}"
-  git -C "${org}" config core.excludesFile /dev/null
-  mkdir -p "${org}/.git/info"
-  printf '%s\n' "${exclude}" >>"${org}/.git/info/exclude"
-  dst_dir=$(add_wt wt)
-  ln_config="${tmproot}/${sub}/config"
-  : >"${ln_config}"
+# -a <branch> <commit>: commit を起点にする。
+test_add_uses_given_base() {
+  prepare_add addbase
+  local base out
+  base=$(git -C "${org}" rev-parse HEAD~1)
+  out=$(gwt_in "${org}" -a feature/base "${base}")
+  check 'add-base: 2 つ目の引数を起点にする' "${base}" "$(git -C "${out}" rev-parse HEAD)"
 }
 
-test_tmp_share_linked_when_ignored() {
-  prepare_tmp_share share-ignored /tmp/share
-  ln_always_tmp_share >/dev/null 2>&1
-  check 'tmp-share: ignore されると本体の tmp/share を指す' \
-    "${git_org_root_dir}/tmp/share" "$(readlink "${dst_dir}/tmp/share")"
-  check 'tmp-share: 本体に無ければ作る' \
-    '1' "$([[ -d ${git_org_root_dir}/tmp/share ]] && echo 1 || echo 0)"
-  check 'tmp-share: worktree の git status に出ない' \
-    '' "$(git -C "${dst_dir}" status --porcelain)"
+# 起点を省くと、cwd の worktree のブランチを起点にする。
+test_add_from_worktree_uses_its_branch() {
+  prepare_add addcwd
+  local wt out
+  wt=$(gwt_in "${org}" -a feature/parent)
+  git -C "${wt}" commit -q --allow-empty -m parent
+  out=$(gwt_in "${wt}" -a feature/child)
+  check 'add-cwd: cwd の worktree のブランチを起点にする' \
+    "$(git -C "${wt}" rev-parse HEAD)" "$(git -C "${out}" rev-parse HEAD)"
 }
 
-test_tmp_share_skipped_when_not_ignored() {
-  prepare_tmp_share share-dir-only /tmp/share/
-  ln_always_tmp_share >/dev/null 2>&1
-  check 'tmp-share: symlink が ignore されなければ張らない' \
-    '0' "$([[ -e ${dst_dir}/tmp/share || -L ${dst_dir}/tmp/share ]] && echo 1 || echo 0)"
-  check 'tmp-share: 張らないときは本体に作らない' \
-    '0' "$([[ -e ${git_org_root_dir}/tmp/share ]] && echo 1 || echo 0)"
-}
-
-test_tmp_share_skipped_when_parent_listed() {
-  prepare_tmp_share share-listed /tmp
-  mkdir -p "${git_org_root_dir}/tmp"
-  printf 'tmp/\n' >"${ln_config}"
-  ln_ignored_from_config >/dev/null 2>&1
-  ln_always_tmp_share >/dev/null 2>&1
-  check 'tmp-share: link config の親 (tmp) を張った worktree では重ねない' \
-    '0' "$([[ -e ${git_org_root_dir}/tmp/share || -L ${git_org_root_dir}/tmp/share ]] && echo 1 || echo 0)"
-  check 'tmp-share: 親の symlink はそのまま' \
-    "${git_org_root_dir}/tmp" "$(readlink "${dst_dir}/tmp")"
-}
-
-test_tmp_share_parent_listed_is_silent() {
-  prepare_tmp_share share-listed-silent /tmp
-  mkdir -p "${git_org_root_dir}/tmp"
-  printf 'tmp/\n' >"${ln_config}"
-  ln_ignored_from_config >/dev/null 2>&1
-  check 'tmp-share: 親 (tmp) を張った worktree では何も出さずに飛ばす' \
-    '' "$(ln_always_tmp_share 2>&1)"
-}
-
-test_tmp_share_skipped_when_listed() {
-  prepare_tmp_share share-self-listed /tmp/share
-  mkdir -p "${git_org_root_dir}/tmp/share"
-  printf 'tmp/share\n' >"${ln_config}"
-  ln_ignored_from_config >/dev/null 2>&1
-  ln_always_tmp_share >/dev/null 2>&1
-  check 'tmp-share: link config で張った tmp/share の先に symlink を作らない' \
-    '0' "$([[ -e ${git_org_root_dir}/tmp/share/share || -L ${git_org_root_dir}/tmp/share/share ]] && echo 1 || echo 0)"
+# -e: tasks worktree config を呼ぶ。
+test_edit_calls_tasks_worktree_config() {
+  prepare_add edit
+  printf '#!/bin/sh\necho "$*" >"%s"\n' "${tmproot}/edit/args" >"${fakebin}/tasks"
+  chmod +x "${fakebin}/tasks"
+  gwt_in "${org}" -e >/dev/null
+  check 'edit: tasks worktree config を呼ぶ' 'worktree config' "$(cat "${tmproot}/edit/args")"
 }
 
 tmux_fresh_server() {
@@ -563,15 +512,11 @@ main() {
   test_fzf_args_without_branch
   test_org_root_outside_repo_fails
   test_org_root_from_worktree_subdir
-  test_default_ln_config_without_ignored
-  test_default_ln_config_lists_ignored
   test_merged_label
   test_add_places_worktree_by_branch
-  test_tmp_share_linked_when_ignored
-  test_tmp_share_skipped_when_not_ignored
-  test_tmp_share_skipped_when_parent_listed
-  test_tmp_share_parent_listed_is_silent
-  test_tmp_share_skipped_when_listed
+  test_add_uses_given_base
+  test_add_from_worktree_uses_its_branch
+  test_edit_calls_tasks_worktree_config
   test_remove_kills_tmux_sessions
   test_remove_keeps_running_tmux_session
   test_remove_without_tmux_server

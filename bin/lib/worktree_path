@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# worktree の置き場所の決まり (SSOT)。
+# worktree の置き場所の決まり。作るのは tasks worktree add で、この形はそれに合わせる。
 #   <repo の root>-worktree/<branch の '/' を '-' にした名前>
-# 作る側 (bin/git_worktree) と、パスから repo を読み取る側 (lib/tmux_session_name) が source する。
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   echo "==> Source this file instead of running it: $0" >&2
@@ -19,9 +18,6 @@ worktree_root_dir() { printf '%s\n' "${1%/}${worktree_root_suffix}"; }
 
 # branch の worktree のディレクトリ名。
 worktree_dir_name() { printf '%s\n' "${1//\//-}"; }
-
-# repo の root と branch から、その worktree のパスを返す。
-worktree_dir() { printf '%s/%s\n' "$(worktree_root_dir "$1")" "$(worktree_dir_name "$2")"; }
 
 # dir が worktree の置き場所にあれば、repo のディレクトリ名を変数 $2 へ入れて 0 を返す。
 # 置き場所の外なら 1。
