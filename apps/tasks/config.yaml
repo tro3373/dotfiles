@@ -1,0 +1,22 @@
+finder: fzf
+store: ~/.mo/tasks
+agents:
+  claude:
+    model: opus[1m]
+naming:
+  rules: ~/.claude/skills/task/references/naming.md
+  terms: ~/.claude/hooks/term-ja-en.tsv
+  commands:
+    - [llm, -c, tgpt, -p, groq, -fc, claude]
+worktree:
+  # 既定: [.tasks, .tasks.md, .trash, node_modules, .next, tsconfig.tsbuildinfo, .data, '*-data']
+  # link_exclude: [node_modules, .next, '*-data']
+  # 既定: [tmp/share]
+  link_always:
+    - CLAUDE.local.md
+    - .mcp.json
+    - .claude/settings.local.json
+    - .claude/local
+    - .mk/*.local.mk
+    - downloads
+    - tmp/share

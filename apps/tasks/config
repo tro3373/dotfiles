@@ -5,22 +5,7 @@ install_common() {
 }
 
 setting_common() {
-  log "==> tasks"
-  local target="$HOME/.config/tasks/config.yaml"
-  make_dir_if_needed "$(dirname "${target}")"
-  if grep -q '^naming:' "${target}" 2>/dev/null; then
-    return
-  fi
-  cat_naming |
-    cat_tee -a "${target}"
-}
-
-cat_naming() {
-  cat <<'NAMING'
-naming:
-  rules: ~/.claude/skills/task/references/naming.md
-  terms: ~/.claude/hooks/term-ja-en.tsv
-  commands:
-    - [llm, -c, tgpt, -p, groq, -fc, claude]
-NAMING
+  exe mkdir -p "${HOME}/.config/tasks"
+  # shellcheck disable=SC2154
+  make_lnk_with_bkup "$app_dir/config.yaml" "${HOME}/.config/tasks/config.yaml"
 }
