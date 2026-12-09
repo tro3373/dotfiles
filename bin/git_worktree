@@ -368,17 +368,6 @@ is_invoked_from_worktree() {
   [[ -n $initial_toplevel && $initial_toplevel != "$git_org_root_dir" ]]
 }
 
-main() {
-  initialize "$@"
-
-  case "$mode" in
-    add) tasks worktree add "$branch" ${commit_hash:+--base "$commit_hash"} ;;
-    edit_config) tasks worktree config ;;
-    remove) run_in_org_root _remove_worktree ;;
-    *) run_in_org_root show_change_directory_command ;;
-  esac
-}
-
 run_in_org_root() {
   git_org_root_dir=$(get_org_git_root)
   initial_toplevel=
@@ -393,7 +382,18 @@ run_in_org_root() {
 
   "$1"
 }
-# main "$@"
+
+main() {
+  initialize "$@"
+
+  case "$mode" in
+    add) tasks worktree add "$branch" ${commit_hash:+--base "$commit_hash"} ;;
+    edit_config) tasks worktree config ;;
+    remove) run_in_org_root _remove_worktree ;;
+    *) run_in_org_root show_change_directory_command ;;
+  esac
+}
+
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   main "$@"
 fi
