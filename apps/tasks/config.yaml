@@ -9,9 +9,7 @@ naming:
   commands:
     - [llm, -c, tgpt, -p, groq, -fc, claude]
 worktree:
-  # 既定: [.tasks, .tasks.md, .trash, node_modules, .next, tsconfig.tsbuildinfo, .data, '*-data']
-  # link_exclude: [node_modules, .next, '*-data']
-  # 既定: [tmp/share]
+  link_exclude: [node_modules, .next, tsconfig.tsbuildinfo, .data, '*-data']
   link_always:
     - CLAUDE.local.md
     - .mcp.json
