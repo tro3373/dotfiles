@@ -532,6 +532,44 @@ test_list_pos_first_waiting_row() {
   check 'pos: waiting が複数なら最も上の行の位置' 4 "$(run_list_pos)"
 }
 
+# 12c. 本物の tmux と fzf で tmuxs を開き、カーソルの行を見る。
+#      fzf の pointer を '>' にし、'>' で始まる行のセッション名を返す。
+#      fzf が描くまで待つので、最大 5 秒まで描き直しを待つ。
+pointer_row() {
+  local expected=$1 row='' i
+  for ((i = 0; i < 50; i++)); do
+    row=$(tmux capture-pane -p -t ui | awk '/^>/ { print $2 }')
+    [[ ${row} == "${expected}" ]] && break
+    sleep 0.1
+  done
+  printf '%s' "${row}"
+}
+
+test_open_cursor_on_waiting_row() {
+  clear_markers
+  local work="${tmpdir}/open"
+  mkdir -p "${work}/s1" "${work}/s2" "${work}/s3"
+  # cleanup_markers は command が claude でない pane のマーカーを消すので、
+  # s3 で claude という名前のプロセスを動かす
+  cp "$(command -v sleep)" "${work}/claude"
+  tmux new-session -d -s s1 -c "${work}/s1"
+  tmux new-session -d -s s2 -c "${work}/s2"
+  tmux new-session -d -s s3 -c "${work}/s3" "${work}/claude 600"
+  printf 'waiting' >"${TMUXS_MARKER_DIR}/$(tmux list-panes -t s3 -F '#{pane_id}')"
+  tmux new-session -d -s ui -x 160 -y 30 \
+    "TMUXS_MARKER_DIR='${TMUXS_MARKER_DIR}' FZF_DEFAULT_OPTS=\"--pointer='>' --gutter=' '\" '${tmuxs_bin}'; sleep 600"
+
+  check 'open: 開いた直後のカーソルは waiting の s3' s3 "$(pointer_row s3)"
+
+  tmux send-keys -t ui k k
+  check 'open: 上へ動かせる' s1 "$(pointer_row s1)"
+  # s1 を kill した reload で、カーソルは同じ行位置 (詰まった後の s2) に残り、s3 へ戻らない
+  tmux send-keys -t ui x
+  check 'open: kill の reload でカーソルが waiting 行へ戻らない' s2 "$(pointer_row s2)"
+
+  tmux kill-server
+}
+
 # 13. list 幅 (TMUXS_LIST_COLS) を超えるセッション名を切り詰め、Nw Mp * を右端へ収める。
 #     幅 20 => インデント 2 + 名前 12 + 区切り 2 + '1w1p' 4。
 test_list_truncates_to_width() {
@@ -1070,6 +1108,9 @@ test_fetch_skips_recently_fetched() {
 main() {
   # 各テストを最後まで実行して集計するため、あえて -e は付けない。
   set -uo pipefail
+  if ! "${tmuxs_bin%/*}/tmux-sandbox" --inside; then
+    exec "${tmuxs_bin%/*}/tmux-sandbox" "${BASH_SOURCE[0]}" "$@"
+  fi
 
   local tmpdir
   tmpdir=$(mktemp -d)
@@ -1119,6 +1160,7 @@ main() {
   test_list_groups_by_repository
   test_list_waiting_keeps_order
   test_list_pos_first_waiting_row
+  test_open_cursor_on_waiting_row
   test_list_truncates_to_width
   test_list_groups_by_name_not_count
   test_list_no_repo_group_last
