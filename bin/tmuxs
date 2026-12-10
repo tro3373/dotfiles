@@ -578,7 +578,6 @@ print_groups() {
 # 全セッションをリポジトリ単位でグループ化して 1 行ずつ列挙する。
 # 各行は "<hidden>\t<表示>" のタブ区切り。fzf は --with-nth=2 で表示側だけを見せ、
 # {1} で素のセッション名 (preview / kill / switch のターゲット) を取る。
-# 引数があれば、最後にその file へ最初の waiting 行の位置 (見出し行を数えた 1 始まり。無ければ空) を書く。
 list_sessions() {
   local posfile=${1:-}
   local line_no=0 waiting_pos=''
@@ -962,8 +961,6 @@ main() {
       # start では最初の一覧がまだ読まれていないので、最初の load で 1 度だけ差し替える。
       # 差し替え後にも load が来るので、1 度目かの印に入力欄の文字 (--no-input で見えない) を使い、
       # 差し替えと同時に消す。見出しを飛ばす skip_fwd を先に置く (後ろだと最初の行に残る)。
-      # 最初の load では、最初の waiting 行 (list_sessions が posfile に書く位置) へ pos で動かす。
-      # 差し替えや r / x の reload では動かさない。
       local posfile
       posfile=$(mktemp)
       # shellcheck disable=SC2064 # local変数のためtrap定義時に展開が必要
