@@ -89,7 +89,7 @@ collect_pane_commands() {
   local out rc=0 p cmd
   out=$(tmux list-panes -a -F '#{pane_id} #{pane_current_command}' 2>/dev/null) || rc=$?
   while read -r p cmd; do
-    [[ -n $p ]] && _cmds["$p"]=$cmd
+    if [[ -n $p ]]; then _cmds["$p"]=$cmd; fi
   done <<<"$out"
   return "$rc"
 }
@@ -124,7 +124,7 @@ log_cleanup() {
   local -n _seen=$4
   local p claude=0
   for p in "${!_seen[@]}"; do
-    [[ ${_seen[$p]} == claude ]] && claude=$((claude + 1))
+    if [[ ${_seen[$p]} == claude ]]; then claude=$((claude + 1)); fi
   done
   printf '%(%F %T)T %s cleanup %s=%s cmd=%s panes=%d claude=%d rc=%d\n' -1 \
     "${TMUX_PANE:--}" "$victim" "$content" "$cmd" "${#_seen[@]}" "$claude" "$rc" \
@@ -376,7 +376,7 @@ load_tasks_info() {
   local -A seen=()
   for name in "${!spath[@]}"; do
     git_info_of_path repo top "${spath[$name]}"
-    [[ -n $top ]] && seen[$top]=1
+    if [[ -n $top ]]; then seen[$top]=1; fi
   done
   while IFS=$'\x1f' read -r top mark label; do
     kcache[$top]=${mark// /}
@@ -411,7 +411,7 @@ collect_session_stats() {
       idle) r=1 ;;
       *) r=0 ;;
     esac
-    ((r > ${prank[$s]:-0})) && prank[$s]=$r
+    if ((r > ${prank[$s]:-0})); then prank[$s]=$r; fi
   done < <(tmux list-panes -a \
     -F '#{session_name}'$'\t''#{pane_id}'$'\t''#{pane_current_path}')
   return 0
@@ -480,7 +480,7 @@ calc_columns() {
     ((w > rightw)) && rightw=$w
     ab_text ab "${sab[$name]}" 0 "${smerged[$name]}"
     disp_width w "$ab"
-    ((w > abw)) && abw=$w
+    if ((w > abw)); then abw=$w; fi
   done
   local cols
   num_or cols "${TMUXS_LIST_COLS:-0}" 0
@@ -582,8 +582,8 @@ list_sessions() {
   local posfile=${1:-}
   local line_no=0 waiting_pos=''
   local -A pcount=() prank=() spath=() rcache=() tcache=() bcache=() acache=() mcache=() \
-  kcache=() lcache=() \
-  members=() sright=() sstatus=() sab=() smerged=() sshown=()
+    kcache=() lcache=() \
+    members=() sright=() sstatus=() sab=() smerged=() sshown=()
   local -a ordered=()
   local namew=0 abw=0
 
@@ -640,7 +640,7 @@ count_waiting() {
     local f
     for f in "$dir"/*; do
       [[ ! -e $f ]] && continue
-      [[ $(<"$f") == waiting ]] && n=$((n + 1))
+      if [[ $(<"$f") == waiting ]]; then n=$((n + 1)); fi
     done
   fi
   printf '%s' "$n"
