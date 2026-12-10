@@ -562,9 +562,14 @@ print_groups() {
   for entry in "${ordered[@]}"; do
     repo=${entry##*$'\t'}
     printf '\t\033[1m%s\033[0m\n' "$repo"
+    ((++line_no))
     while IFS= read -r name; do
       [[ -z $name ]] && continue
       print_session_row "$name"
+      ((++line_no))
+      if [[ -z ${waiting_pos} && ${prank[$name]:-0} -eq 4 ]]; then
+        waiting_pos=${line_no}
+      fi
     done <<<"${members[$repo]:-}"
   done
   return 0
@@ -573,7 +578,10 @@ print_groups() {
 # 全セッションをリポジトリ単位でグループ化して 1 行ずつ列挙する。
 # 各行は "<hidden>\t<表示>" のタブ区切り。fzf は --with-nth=2 で表示側だけを見せ、
 # {1} で素のセッション名 (preview / kill / switch のターゲット) を取る。
+# 引数があれば、最後にその file へ最初の waiting 行の位置 (見出し行を数えた 1 始まり。無ければ空) を書く。
 list_sessions() {
+  local posfile=${1:-}
+  local line_no=0 waiting_pos=''
   local -A pcount=() prank=() spath=() rcache=() tcache=() bcache=() acache=() mcache=() \
   kcache=() lcache=() \
   members=() sright=() sstatus=() sab=() smerged=() sshown=()
@@ -592,6 +600,9 @@ list_sessions() {
   sort_groups
   calc_columns
   print_groups
+  if [[ -n ${posfile} ]]; then
+    printf '%s' "${waiting_pos}" >"${posfile}"
+  fi
 }
 
 # 1 repo を fetch する。fetch 済みの記録 (FETCH_HEAD) が新しければ飛ばす。
@@ -827,7 +838,7 @@ main() {
       fi
       tmux kill-session -t "$session"
       ;;
-    __list) list_sessions ;;
+    __list) list_sessions "${2:-}" ;;
     __fetch) fetch_all ;;
     __cleanup) update_indicator ;;
     __new)
@@ -951,7 +962,15 @@ main() {
       # start では最初の一覧がまだ読まれていないので、最初の load で 1 度だけ差し替える。
       # 差し替え後にも load が来るので、1 度目かの印に入力欄の文字 (--no-input で見えない) を使い、
       # 差し替えと同時に消す。見出しを飛ばす skip_fwd を先に置く (後ろだと最初の行に残る)。
+      # 最初の load では、最初の waiting 行 (list_sessions が posfile に書く位置) へ pos で動かす。
+      # 差し替えや r / x の reload では動かさない。
+      local posfile
+      posfile=$(mktemp)
+      # shellcheck disable=SC2064 # local変数のためtrap定義時に展開が必要
+      trap "rm -f '${posfile}'" EXIT
       local fetch_once="transform<if test \"\$FZF_PROMPT\" = '${fetch_prompt}'; then"
+      fetch_once+=" pos=\$(cat $(printf '%q' "$posfile"));"
+      fetch_once+=" if [ -n \"\$pos\" ]; then printf 'pos(%s)+' \"\$pos\"; fi;"
       fetch_once+=" echo 'change-prompt()+reload-sync($self __fetch; $self __list)'; fi>"
       local -a bind_args=(--bind "load:${skip_fwd/#transform:/transform<}>+${fetch_once}")
       local key
@@ -964,7 +983,7 @@ main() {
       bind_args+=(--bind "page-down:page-down+${skip_fwd}")
       bind_args+=(--bind "page-up:page-up+${skip_page_back}")
 
-      list_sessions |
+      list_sessions "$posfile" |
         fzf --reverse --cycle --no-input --ansi --prompt "$fetch_prompt" \
           --delimiter=$'\t' --with-nth=2 \
           --preview "$self __preview {1}" \

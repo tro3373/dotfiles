@@ -506,6 +506,55 @@ test_list_waiting_keeps_order() {
     1 "$(printf '%s\n' "${raw}" | grep -c '48;2;229;175;30')"
 }
 
+# 12b. 最初の waiting 行の位置 (見出し行を数えた 1 始まり) を posfile へ書く。
+run_list_pos() {
+  local posfile
+  posfile=$(mktemp)
+  PATH="${fakebin}:${PATH}" "${tmuxs_bin}" __list "${posfile}" >/dev/null
+  cat "${posfile}"
+  rm -f "${posfile}"
+}
+
+test_list_pos_empty_without_waiting() {
+  clear_markers
+  # lint-ignore: uppercase 偽 tmux が読む env 名は fake 側と揃える必要があり小文字化できない
+  export FAKE_SESSIONS=$'alpha\t1\t\nbeta\t1\t'
+  set_fake_panes \
+    alpha '%1' "${repos}/alpha" \
+    beta '%2' "${repos}/beta"
+  printf 'running' >"${TMUXS_MARKER_DIR}/%2"
+
+  check 'pos: waiting が無ければ空' '' "$(run_list_pos)"
+}
+
+test_list_pos_counts_headers() {
+  clear_markers
+  # lint-ignore: uppercase 偽 tmux が読む env 名は fake 側と揃える必要があり小文字化できない
+  export FAKE_SESSIONS=$'alpha\t1\t\nbeta\t1\t\nbeta2\t1\t'
+  set_fake_panes \
+    alpha '%1' "${repos}/alpha" \
+    beta '%3' "${repos}/beta" \
+    beta2 '%4' "${repos}/beta"
+  printf 'waiting' >"${TMUXS_MARKER_DIR}/%4"
+
+  # 1 alpha 見出し / 2 alpha / 3 beta 見出し / 4 beta / 5 beta2
+  check 'pos: 見出し行を数えた waiting 行の位置' 5 "$(run_list_pos)"
+}
+
+test_list_pos_takes_topmost() {
+  clear_markers
+  # lint-ignore: uppercase 偽 tmux が読む env 名は fake 側と揃える必要があり小文字化できない
+  export FAKE_SESSIONS=$'alpha\t1\t\nbeta\t1\t\nbeta2\t1\t'
+  set_fake_panes \
+    alpha '%1' "${repos}/alpha" \
+    beta '%3' "${repos}/beta" \
+    beta2 '%4' "${repos}/beta"
+  printf 'waiting' >"${TMUXS_MARKER_DIR}/%4"
+  printf 'waiting' >"${TMUXS_MARKER_DIR}/%3"
+
+  check 'pos: waiting が複数なら最も上の行の位置' 4 "$(run_list_pos)"
+}
+
 # 13. list 幅 (TMUXS_LIST_COLS) を超えるセッション名を切り詰め、Nw Mp * を右端へ収める。
 #     幅 20 => インデント 2 + 名前 12 + 区切り 2 + '1w1p' 4。
 test_list_truncates_to_width() {
@@ -1092,6 +1141,9 @@ main() {
   test_switch_no_waiting_keeps_active
   test_list_groups_by_repository
   test_list_waiting_keeps_order
+  test_list_pos_empty_without_waiting
+  test_list_pos_counts_headers
+  test_list_pos_takes_topmost
   test_list_truncates_to_width
   test_list_groups_by_name_not_count
   test_list_no_repo_group_last
