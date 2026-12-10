@@ -179,6 +179,9 @@ _setup_custom_shortcut() {
   gsettings_if_needed org.gnome.desktop.wm.keybindings maximize "['<Super>Up']"             # Window最大化
   gsettings_if_needed org.gnome.desktop.wm.keybindings switch-applications "['<Super>Tab']" # アプリ切り替え
   gsettings_if_needed org.gnome.desktop.wm.keybindings switch-windows "['<Alt>Tab']"        # ウィンドウ切り替え
+  # 既定では <Shift><Alt>Tab が switch-applications-backward に付き、switch-windows の popup から逆順に戻れない
+  gsettings_if_needed org.gnome.desktop.wm.keybindings switch-applications-backward "['<Shift><Super>Tab']"
+  gsettings_if_needed org.gnome.desktop.wm.keybindings switch-windows-backward "['<Shift><Alt>Tab']"
   # gsettings_if_needed org.gnome.desktop.wm.keybindings paste "['<Alt>v']" # Not work?
 
   # Change screenshot keybind
