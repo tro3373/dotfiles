@@ -15,8 +15,29 @@ warn() { _log yellow "$*"; }
 die() { _log red "$*" && exit 1; }
 is_url() { [[ $1 =~ ^https?://.* ]]; }
 
-open_remote_if_detected() {
-  [[ -z "${REMOTEHOST}${SSH_CONNECTION}" ]] && return 1
+is_local_url() { [[ $1 =~ ^https?://(localhost|127\.0\.0\.1|\[::1\])([:/]|$) ]]; }
+
+# tmux の pane は server 起動時の環境を引き継ぐので、後から ssh で attach しても
+# SSH_CONNECTION が入らない。最後に操作した client の環境で判定する。
+# 戻り値: 0 = ssh の client, 1 = 手元の client, 2 = 判定できない
+tmux_client_is_ssh() {
+  [[ -z $TMUX ]] && return 2
+  local pid
+  pid=$(tmux list-clients -F '#{client_activity} #{client_pid}' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2)
+  [[ -z $pid || ! -r /proc/$pid/environ ]] && return 2
+  tr '\0' '\n' <"/proc/$pid/environ" | grep -q '^SSH_CONNECTION='
+}
+
+is_remote() {
+  tmux_client_is_ssh
+  case $? in
+    0) return 0 ;;
+    1) return 1 ;;
+  esac
+  [[ -n "${REMOTEHOST}${SSH_CONNECTION}" ]]
+}
+
+open_remote() {
   [[ -z $REMOTE_FORWARD_REVERSE_PORT ]] && die "==> No REMOTE_FORWARD_REVERSE_PORT env var found, cannot open remotely."
   [[ ${#files[@]} -eq 0 && ${#urls[@]} -eq 0 ]] && die "==> No urls or files to open remotely."
   if [[ ${#files[@]} -gt 0 ]]; then
@@ -26,18 +47,25 @@ open_remote_if_detected() {
   fi
   # shellcheck disable=SC2029
   ssh reverse open "${urls[@]}" "${rfiles[@]}" &>/dev/null &
-  return 0
 }
 main() {
-  local urls=() files=() rfiles=()
+  # local_urls: この host の localhost を指す URL。ssh の先の PC からは届かないので、この host で開く
+  local urls=() local_urls=() files=() rfiles=()
   for arg in "$@"; do
+    is_local_url "$arg" && local_urls+=("$arg") && continue
     is_url "$arg" && urls+=("$arg") && continue
     [[ -e $arg ]] && {
       files+=("$arg")
       rfiles+=("$rroot/$(basename "$arg")")
     }
   done
-  open_remote_if_detected && return
+  if is_remote; then
+    [[ ${#local_urls[@]} -ne 0 ]] && chrome "${local_urls[@]}" &>/dev/null &
+    [[ ${#local_urls[@]} -ne 0 && ${#files[@]} -eq 0 && ${#urls[@]} -eq 0 ]] && return
+    open_remote
+    return
+  fi
+  urls+=("${local_urls[@]}")
   [[ ${#files[@]} -eq 0 && ${#urls[@]} -eq 0 ]] && files=("$current_dir")
   [[ ${#urls[@]} -ne 0 ]] && chrome "${urls[@]}" &>/dev/null &
   [[ ${#files[@]} -eq 0 ]] && return
