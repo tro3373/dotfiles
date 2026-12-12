@@ -36,7 +36,8 @@ _G.copilot_chat_setup = function()
       分かりやすく具体的に、必ず日本語で応答してください。
     ]],
 
-    -- model = "gpt-4.1", -- Default model to use, see ':CopilotChatModels' for available models (can be specified manually in prompt via $).
+    -- Default model to use, see ':CopilotChatModels' for available models (can be specified manually in prompt via $).
+    -- model = "gpt-4.1",
     -- model = "gpt-5.5",
     -- model = "claude-sonnet-4.6",
     -- model = "grok-code-fast-1",
@@ -49,7 +50,8 @@ _G.copilot_chat_setup = function()
     -- model = "openai/gpt-oss-20b",
     model = "openai/gpt-oss-120b",
 
-    -- agent = "copilot", -- Default agent to use, see ':CopilotChatAgents' for available agents (can be specified manually in prompt via @).
+    -- Default agent to use, see ':CopilotChatAgents' for available agents (can be specified manually in prompt via @).
+    -- agent = "copilot",
     -- context = nil, -- Default context or array of contexts to use (can be specified manually in prompt via #).
     -- sticky = nil, -- Default sticky prompt or array of sticky prompts to use at start of every new chat.
     -- -- sticky = {
@@ -66,6 +68,16 @@ _G.copilot_chat_setup = function()
     -- -- default selection
     -- -- see select.lua for implementation
     -- selection = select.visual,
+
+    window = {
+      layout = "float",
+      width = 0.9,
+      height = 0.5,
+      border = "rounded",
+      relative = "cursor",
+      row = 1,
+      col = 0,
+    },
 
     -- -- default window options
     -- window = {
@@ -84,8 +96,10 @@ _G.copilot_chat_setup = function()
 
     -- show_help = true, -- Shows help message as virtual lines when waiting for user input
     -- highlight_selection = true, -- Highlight selection
-    -- highlight_headers = true, -- Highlight headers in chat, disable if using markdown renderers (like render-markdown.nvim)
-    -- references_display = "virtual", -- 'virtual', 'write', Display references in chat as virtual text or write to buffer
+    -- Highlight headers in chat, disable if using markdown renderers (like render-markdown.nvim)
+    -- highlight_headers = true,
+    -- 'virtual', 'write', Display references in chat as virtual text or write to buffer
+    -- references_display = "virtual",
     -- auto_follow_cursor = true, -- Auto-follow cursor in chat
     -- auto_insert_mode = false, -- Automatically enter insert mode when opening window and on new prompt
     -- insert_at_end = false, -- Move cursor to end of buffer when inserting text
@@ -98,7 +112,8 @@ _G.copilot_chat_setup = function()
     -- proxy = nil, -- [protocol://]host[:port] Use this proxy
     -- allow_insecure = false, -- Allow insecure server connections
 
-    -- chat_autocomplete = true, -- Enable chat autocompletion (when disabled, requires manual `mappings.complete` trigger)
+    -- Enable chat autocompletion (when disabled, requires manual `mappings.complete` trigger)
+    -- chat_autocomplete = true,
 
     -- log_path = vim.fn.stdpath("state") .. "/CopilotChat.log", -- Default path to log file
     -- history_path = vim.fn.stdpath("data") .. "/copilotchat_history", -- Default path to stored history
@@ -271,7 +286,10 @@ _G.copilot_chat_setup = function()
         description = "what's this?",
       },
       LangAssist = {
-        prompt = "選択されたテキストを判定し日本語で解答してください。英語の場合は文法・表現を添削して改善版を提示してください。日本語の場合は自然な英語に翻訳してください。結果には、文法の説明、使えるイディオムや慣用句、より自然な表現の提案も含めてください。",
+        prompt = "選択されたテキストを判定し日本語で解答してください。"
+          .. "英語の場合は文法・表現を添削して改善版を提示してください。"
+          .. "日本語の場合は自然な英語に翻訳してください。"
+          .. "結果には、文法の説明、使えるイディオムや慣用句、より自然な表現の提案も含めてください。",
         system_prompt = "あなたはプロの英語ネイティブ翻訳者・校正者です。",
         -- TODO: sl: apps/vim/.vim/conf.d/101_mapping.vim move window is mapped.
         mapping = "<Leader>.",
@@ -288,10 +306,13 @@ _G.copilot_chat_setup = function()
     --     system_prompt = "COPILOT_REVIEW",
     --   },
     --   Fix = {
-    --     prompt = "There is a problem in this code. Identify the issues and rewrite the code with fixes. Explain what was wrong and how your changes address the problems.",
+    --     prompt = "There is a problem in this code. "
+    --       .. "Identify the issues and rewrite the code with fixes. "
+    --       .. "Explain what was wrong and how your changes address the problems.",
     --   },
     --   Optimize = {
-    --     prompt = "Optimize the selected code to improve performance and readability. Explain your optimization strategy and the benefits of your changes.",
+    --     prompt = "Optimize the selected code to improve performance and readability. "
+    --       .. "Explain your optimization strategy and the benefits of your changes.",
     --   },
     --   Docs = {
     --     prompt = "Please add documentation comments to the selected code.",
@@ -300,7 +321,9 @@ _G.copilot_chat_setup = function()
     --     prompt = "Please generate tests for my code.",
     --   },
     --   Commit = {
-    --     prompt = "Write commit message for the change with commitizen convention. Keep the title under 50 characters and wrap message at 72 characters. Format as a gitcommit code block.",
+    --     prompt = "Write commit message for the change with commitizen convention. "
+    --       .. "Keep the title under 50 characters and wrap message at 72 characters. "
+    --       .. "Format as a gitcommit code block.",
     --     context = "git:staged",
     --   },
     -- },
@@ -394,4 +417,51 @@ _G.copilot_chat_setup = function()
   --     end, { buffer = true })
   --   end,
   -- })
+end
+
+-- popup を、対象の行 (カーソルの行か選択した範囲) に被らない位置へ置く。
+-- 引数は画面の行 (1 始まり)。top/bottom = 対象の最初と最後の行、cursor = カーソルの行、
+-- last = popup を置ける最後の行、want = 設定された高さ (枠を含まない)。
+-- 戻り値: row = カーソルの行から枠の上端までの行数、height = 枠を含まない高さ。
+_G.copilot_chat_place = function(top, bottom, cursor, last, want)
+  local border = 2
+  local below = last - bottom - border
+  local above = top - 1 - border
+  if below >= want or below >= above then
+    -- 高さが 1 以下だと plugin が画面に対する割合として読むので 2 を下限にする
+    return bottom - cursor + 1, math.max(2, math.min(want, below))
+  end
+  local height = math.max(2, math.min(want, above))
+  return top - cursor - height - border, height
+end
+
+-- visual = true なら直前の選択範囲、false ならカーソルの行を対象に chat を開く。
+_G.copilot_chat_open = function(visual)
+  local chat = require("CopilotChat")
+  local window = chat.config.window
+  if window.layout ~= "float" or window.relative ~= "cursor" then
+    chat.open()
+    return
+  end
+  local function screen_row(line, col)
+    return vim.fn.screenpos(0, line, col).row
+  end
+  local cursor = screen_row(vim.fn.line("."), vim.fn.col("."))
+  local top, bottom = cursor, cursor
+  if visual then
+    local first, final = vim.fn.line("'<"), vim.fn.line("'>")
+    top = screen_row(first, 1)
+    bottom = screen_row(final, math.max(1, vim.fn.col({ final, "$" }) - 1))
+    -- 画面の外にある行は screenpos が 0 を返す。見えている端の行に寄せる
+    if top == 0 then
+      top = screen_row(vim.fn.line("w0"), 1)
+    end
+    if bottom == 0 then
+      bottom = screen_row(vim.fn.line("w$"), 1)
+    end
+  end
+  local last = vim.o.lines - vim.o.cmdheight
+  local want = window.height > 1 and window.height or math.floor(vim.o.lines * window.height)
+  local row, height = _G.copilot_chat_place(top, bottom, cursor, last, want)
+  chat.open({ window = { row = row, height = height } })
 end

@@ -12,6 +12,6 @@ execute 'luafile' s:lua_file
 " Luaファイルのsetup関数を呼び出す（グローバル関数を使用）
 lua copilot_chat_setup()
 
-nnoremap <C-l> :<C-u>CopilotChat<CR>
-vnoremap <C-l> :<C-u>CopilotChat<CR>
+nnoremap <C-l> :<C-u>lua copilot_chat_open(false)<CR>
+vnoremap <C-l> :<C-u>lua copilot_chat_open(true)<CR>
 " vnoremap <C-l> :<C-u>CopilotChatExplainJp<CR>
