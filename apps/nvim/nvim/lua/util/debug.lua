@@ -1,4 +1,3 @@
--- luacheck: ignore 112 113
 -- selene: allow(global_usage)
 
 local M = {}
@@ -46,11 +45,10 @@ end
 function M.dump(...)
   local value = { ... }
   if vim.tbl_isempty(value) then
-    value = nil
-  else
-    value = vim.islist(value) and vim.tbl_count(value) <= 1 and value[1] or value
+    M._dump(nil)
+    return
   end
-  M._dump(value)
+  M._dump(vim.islist(value) and vim.tbl_count(value) <= 1 and value[1] or value)
 end
 
 function M.extmark_leaks()
@@ -81,7 +79,6 @@ local function estimate_size(value, visited)
   if value == nil then
     return 0
   end
-  local bytes = 0
 
   -- initialize the visited table if not already done
   --- @type table<any, true>
@@ -90,18 +87,21 @@ local function estimate_size(value, visited)
   -- handle already-visited value to avoid infinite recursion
   if visited[value] then
     return 0
-  else
-    visited[value] = true
   end
+  visited[value] = true
 
-  if type(value) == "boolean" or value == nil then
-    bytes = 4
-  elseif type(value) == "number" then
-    bytes = 8
-  elseif type(value) == "string" then
-    bytes = string.len(value) + 24
-  elseif type(value) == "function" then
-    bytes = 32 -- base size for a function
+  local kind = type(value)
+  if kind == "boolean" then
+    return 4
+  end
+  if kind == "number" then
+    return 8
+  end
+  if kind == "string" then
+    return string.len(value) + 24
+  end
+  if kind == "function" then
+    local bytes = 32 -- base size for a function
     -- add size of upvalues
     local i = 1
     while true do
@@ -112,15 +112,18 @@ local function estimate_size(value, visited)
       bytes = bytes + estimate_size(val, visited)
       i = i + 1
     end
-  elseif type(value) == "table" then
-    bytes = 40 -- base size for a table entry
-    for k, v in pairs(value) do
-      bytes = bytes + estimate_size(k, visited) + estimate_size(v, visited)
-    end
-    local mt = debug.getmetatable(value)
-    if mt then
-      bytes = bytes + estimate_size(mt, visited)
-    end
+    return bytes
+  end
+  if kind ~= "table" then
+    return 0
+  end
+  local bytes = 40 -- base size for a table entry
+  for k, v in pairs(value) do
+    bytes = bytes + estimate_size(k, visited) + estimate_size(v, visited)
+  end
+  local mt = debug.getmetatable(value)
+  if mt then
+    bytes = bytes + estimate_size(mt, visited)
   end
   return bytes
 end

@@ -1,4 +1,3 @@
--- luacheck: ignore 112 113
 -- AI 補助 (Copilot / CopilotChat / Claude Code) と denops 翻訳
 return {
   -- GitHub Copilot

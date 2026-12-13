@@ -1,4 +1,3 @@
--- luacheck: ignore 112 113
 -- 現在バッファ(または選択範囲)を非同期実行し、結果を右 vsplit の scratch バッファに表示する。
 -- vim 側は vim-quickrun のまま(~/.vim/conf.d/308)。nvim だけ vimproc/QuickRun に依存せず
 -- vim.system(nvim ネイティブ非同期)で軽量再実装する。

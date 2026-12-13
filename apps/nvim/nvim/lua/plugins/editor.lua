@@ -1,4 +1,3 @@
--- luacheck: ignore 112 113
 -- 編集・モーション系。設定を持つものは既存 conf.d/*.vim を source 再利用する。
 return {
   -- 囲み文字操作 + ドットリピート対応
@@ -131,7 +130,11 @@ return {
   { "thinca/vim-ambicmd", event = "CmdlineEnter" },
 
   -- ブラウザで開く
-  { "tyru/open-browser.vim", cmd = { "OpenBrowser", "OpenBrowserSearch", "OpenBrowserSmartSearch" }, keys = "<Plug>(openbrowser-smart-search)" },
+  {
+    "tyru/open-browser.vim",
+    cmd = { "OpenBrowser", "OpenBrowserSearch", "OpenBrowserSmartSearch" },
+    keys = "<Plug>(openbrowser-smart-search)",
+  },
 
   -- sudo 編集
   { "vim-scripts/sudo.vim", cmd = { "SudoRead", "SudoWrite" } },

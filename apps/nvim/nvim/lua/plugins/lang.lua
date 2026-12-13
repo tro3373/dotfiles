@@ -1,4 +1,3 @@
--- luacheck: ignore 112 113
 -- 言語別 syntax / ファイルタイププラグイン。多くは ft 遅延ロード。
 -- 設定を持つものは既存 conf.d/*.vim を SSoT で source する。
 return {

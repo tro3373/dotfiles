@@ -1,4 +1,3 @@
--- luacheck: ignore 112 113
 -- :TasksAdd - index.md に書いたブロック (`- [ ]` の行と、その下の字下げした行) を tasks index add で tasks のタスクにする。
 --   範囲あり (:'<,'>TasksAdd): 保存してから、選んだ行範囲にかかるブロックを add する
 --   範囲なし (:TasksAdd): 保存してから、カーソル行にかかるブロックを add する

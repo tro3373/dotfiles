@@ -1,4 +1,3 @@
--- luacheck: ignore 112 113
 -- 拡張子 => filetype の上書き (nvim 組み込み判定より優先される)。
 
 vim.filetype.add({

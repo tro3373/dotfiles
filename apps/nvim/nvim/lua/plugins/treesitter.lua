@@ -1,4 +1,3 @@
--- luacheck: ignore 112 113
 -- treesitter と、それに依存する hurl.nvim
 return {
   -- nvim-treesitter (main は nvim 0.12 nightly 要求のため master へ pin)

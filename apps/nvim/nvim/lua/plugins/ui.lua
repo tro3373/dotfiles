@@ -1,4 +1,3 @@
--- luacheck: ignore 112 113
 -- 外観: colorscheme / statusline / git / カーソル効果など
 return {
   -- colorscheme (vim 版と同じ commit pin。最優先で読み込む)

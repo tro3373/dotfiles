@@ -1,4 +1,3 @@
--- luacheck: ignore 112 113
 -- LSP / 補完 / スニペット / lint
 --   vim-lsp(+vim-lsp-settings) → nvim-lspconfig(+mason+mason-lspconfig)
 --   asyncomplete → nvim-cmp

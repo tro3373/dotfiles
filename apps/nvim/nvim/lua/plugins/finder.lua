@@ -1,4 +1,3 @@
--- luacheck: ignore 112 113
 -- ファイル検索 (fzf) / ファイラ (vaffle) / git (tig-explorer)
 -- 旧 unite.vim / ctrlp.vim はレガシーのため移行対象外 (fzf へ集約)。
 return {

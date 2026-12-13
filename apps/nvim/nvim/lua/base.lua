@@ -1,5 +1,3 @@
--- luacheck: ignore 112 113
-
 vim.g.terminal_ansi_colors = nil -- Disable Neovim's automatic handling of ANSI color codes within the terminal.
 vim.opt.termguicolors = true -- ターミナル環境用に256色を使えるようにする
 -- if vim.opt.term == 'screen-256color' then

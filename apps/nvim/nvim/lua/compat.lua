@@ -1,4 +1,3 @@
--- luacheck: ignore 112 113
 -- vimscript 互換レイヤ
 -- 既存 ~/.vim/conf.d/*.vim を SSoT として source 再利用するための shim を提供する。
 --   - g:is_* / g:winclip 等のプラグイン非依存 vimscript が参照する vim グローバル変数

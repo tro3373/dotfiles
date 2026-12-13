@@ -1,4 +1,3 @@
--- luacheck: ignore 112 113
 -- lazy.nvim ブートストラップ + プラグイン spec 読み込み (vim-plug からの移行先)
 local uv = vim.uv or vim.loop
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"

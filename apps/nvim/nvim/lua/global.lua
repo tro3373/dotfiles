@@ -1,4 +1,3 @@
--- luacheck: ignore 112 113
 if vim.loader then
   vim.loader.enable()
 end
