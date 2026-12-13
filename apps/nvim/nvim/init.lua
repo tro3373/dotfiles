@@ -19,4 +19,5 @@ _G.src("999_custom.vim") -- 追加ハイライト等
 
 require("run") -- 現在バッファ実行 → 右 vsplit 表示 (vim-quickrun の nvim 代替)
 require("bufpaths") -- :CopyBufPaths (開いているファイルの絶対パスをコピー)
+require("mdreview") -- :MdReviewToggle (編集中の文書を LLM にレビューさせ diagnostic と右 pane に出す)
 require("tasks") --:TasksAdd (index.md のブロックを tasks のタスクにする)
