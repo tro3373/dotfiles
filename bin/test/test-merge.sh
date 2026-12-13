@@ -388,9 +388,9 @@ test_local_row_worktree_outside_root() {
   g "${repo}" worktree add -q "${root}/elsewhere" feat/w
   FZF_PICK="$(pick local feat/w)" run_merge >/dev/null
   local rc=$?
-  check "置き場所の外の worktree は消さず、名前が似た置き場所の中の worktree も残る" \
-    "0|1|1|1|1|1|0" \
-    "${rc}|$(exists "${root}/elsewhere")|$(exists "${repo}-worktree/feat-wt")|$(branches | tr ' ' '\n' | grep -cx 'feat/wt')|$(branches | tr ' ' '\n' | grep -cx 'feat/w')|$(grep -c 'git_worktree -r .* に失敗した' "${root}/err")|$(grep -c 'ブランチ .* を消せなかった' "${root}/err")"
+  check "置き場所の外の worktree も消し、名前が似た置き場所の中の worktree は残る" \
+    "0|0|1|1|0" \
+    "${rc}|$(exists "${root}/elsewhere")|$(exists "${repo}-worktree/feat-wt")|$(branches | tr ' ' '\n' | grep -cx 'feat/wt')|$(branches | tr ' ' '\n' | grep -cx 'feat/w')"
 }
 
 install_fakes() {
@@ -451,8 +451,14 @@ case "$2" in
     ;;
 esac
 EOF
-  cat >"${tmp}/bin/tasks" <<'EOF'
+  local real_tasks
+  real_tasks=$(command -v tasks)
+  mkdir -p "${tmp}/home"
+  cat >"${tmp}/bin/tasks" <<EOF
 #!/usr/bin/env bash
+[[ \$1 == worktree ]] && HOME='${tmp}/home' exec '${real_tasks}' "\$@"
+EOF
+  cat >>"${tmp}/bin/tasks" <<'EOF'
 [[ "$*" == "list --json" ]] || exit 2
 [[ -n ${TASKS_FAIL:-} ]] && { echo "tasks: boom" >&2; exit 1; }
 [[ -n ${TASKS_JSON:-} ]] && { cat "${TASKS_JSON}"; exit 0; }

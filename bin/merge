@@ -14,7 +14,7 @@ usage: ${name} [-s|-r] [-k] [-h]
 PR の行: gh pr merge で merge し、origin のブランチを消し、ローカルの base を追随させる。
 ローカルの行: 今のブランチへ git merge --no-ff --no-edit する (fast-forward できても merge commit を作る。message は git の既定)。push はしない。
 ローカルの行に、tasks で doing のタスクのブランチは出さない (tasks が無ければ全部出す)。
-後片付け: 別の worktree で checkout 中なら git_worktree -r で消してから、ブランチを消す。
+後片付け: 別の worktree で checkout 中なら tasks worktree remove で消してから、ブランチを消す。
   今いる worktree と親リポジトリで checkout 中のブランチは、消さずに警告する。
   PR の行は、ローカルのブランチが PR の head に含まれるときだけ後片付けする。
 fzf の中: / で絞り込み (Esc でやめる)、Enter で merge。
@@ -245,7 +245,7 @@ delete_local_branches() {
 }
 
 cleanup() {
-  local checkout git_worktree tip
+  local checkout tip
   tip=$(git rev-parse --verify --quiet "refs/heads/${branch}") || tip=''
   if has_commits_outside_pr; then
     warn "${branch} に PR #${pr} に無い commit があるので後片付けしない"
@@ -257,9 +257,8 @@ cleanup() {
       warn "${branch} は ${checkout} で checkout 中なので後片付けしない"
       return 0
     fi
-    git_worktree="$(dirname "$(realpath "${BASH_SOURCE[0]}")")/git_worktree"
-    if ! "${git_worktree}" -r "${checkout}" >&2; then
-      warn "git_worktree -r ${checkout} に失敗した。ブランチは消さない"
+    if ! tasks worktree remove "${checkout}" >&2; then
+      warn "tasks worktree remove ${checkout} に失敗した。ブランチは消さない"
       return 0
     fi
   fi
