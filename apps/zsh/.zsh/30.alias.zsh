@@ -102,15 +102,15 @@ gt() {
     git_worktree "$@"
     return
   fi
-  local out
-  out=$(git_worktree "$@") || return
-  [[ -z $out ]] && return
+  local out rc=0
+  out=$(git_worktree "$@") || rc=$?
   if [[ -d $out ]]; then
     wlog "==> Changing directory to: $out"
     cd -- "$out"
-    return
+    return $rc
   fi
-  echo "$out"
+  [[ -n $out ]] && echo "$out"
+  return $rc
 }
 modd() {
   res=$(git_select_modified_directory "$@")
