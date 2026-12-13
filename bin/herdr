@@ -7,7 +7,7 @@
 real_herdr() {
   local p
   while read -r p; do
-    grep -qs '^real_herdr()' "$p" && continue
+    grep -qa '^real_herdr()' <(head -c 1024 "$p" 2>/dev/null) && continue
     echo "$p"
     return
   done < <(type -ap herdr)
