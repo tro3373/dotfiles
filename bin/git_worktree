@@ -20,7 +20,8 @@ Add a new git worktree for the specified branch(or Remove it).
     Notes
       For -l, <branch_name> filters the worktree list
       and a single match is selected without opening the list.
-      For -r, <branch_name> is the exact branch name or the worktree path.
+      For -r, all arguments go to tasks worktree remove
+      (<branch_name> is the exact branch name or the worktree path, --force skips its checks).
 
 EOF
   exit "${rc}"
@@ -196,7 +197,7 @@ main() {
   case "$mode" in
     add) tasks worktree add "$branch" ${commit_hash:+--base "$commit_hash"} ;;
     edit_config) tasks worktree config ;;
-    remove) tasks worktree remove ${branch:+"$branch"} ;;
+    remove) tasks worktree remove "${args[@]}" ;;
     *) run_in_org_root show_change_directory_command ;;
   esac
 }

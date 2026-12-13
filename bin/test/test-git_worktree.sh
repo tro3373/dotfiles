@@ -214,8 +214,10 @@ test_remove_calls_tasks_worktree_remove() {
   chmod +x "${fakebin}/tasks"
   gwt_in "${org}" -r >/dev/null
   gwt_in "${org}" -r feature/foo >/dev/null
+  gwt_in "${org}" -r feature/foo --force >/dev/null
   check 'remove: 引数をそのまま tasks worktree remove に渡す' \
-    $'2:worktree remove\n3:worktree remove feature/foo' "$(cat "${tmproot}/remove/args")"
+    $'2:worktree remove\n3:worktree remove feature/foo\n4:worktree remove feature/foo --force' \
+    "$(cat "${tmproot}/remove/args")"
 }
 
 main() {

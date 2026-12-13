@@ -386,6 +386,16 @@ test_local_row_keeps_main_worktree() {
     "$(branches | tr ' ' '\n' | grep -x feat/local)|$(grep -c 'checkout 中なので後片付けしない' "${root}/err")"
 }
 
+test_local_row_keeps_dirty_worktree() {
+  setup dirty
+  echo wip >"${repo}-worktree/feat-wt/wip"
+  FZF_PICK="$(pick local feat/wt)" run_merge >/dev/null
+  local rc=$?
+  check "untracked のある worktree は消さず、branch も残して警告する" \
+    "0|1|1|1|1" \
+    "${rc}|$(exists "${repo}-worktree/feat-wt/wip")|$(branches | tr ' ' '\n' | grep -cx 'feat/wt')|$(grep -c 'untracked' "${root}/err")|$(grep -c 'tasks worktree remove .* に失敗した' "${root}/err")"
+}
+
 test_local_row_worktree_outside_root() {
   setup outside
   branch_off_main feat/w
@@ -533,6 +543,7 @@ main() {
   test_pr_row_keeps_stale_removed_branch
   test_local_row_detached_head
   test_local_row_keeps_main_worktree
+  test_local_row_keeps_dirty_worktree
   test_local_row_worktree_outside_root
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
