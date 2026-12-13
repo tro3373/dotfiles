@@ -392,8 +392,8 @@ test_local_row_keeps_dirty_worktree() {
   FZF_PICK="$(pick local feat/wt)" run_merge >/dev/null
   local rc=$?
   check "untracked のある worktree は消さず、branch も残して警告する" \
-    "0|1|1|1|1" \
-    "${rc}|$(exists "${repo}-worktree/feat-wt/wip")|$(branches | tr ' ' '\n' | grep -cx 'feat/wt')|$(grep -c 'untracked' "${root}/err")|$(grep -c 'tasks worktree remove .* に失敗した' "${root}/err")"
+    "0|1|1|1|1|0" \
+    "${rc}|$(exists "${repo}-worktree/feat-wt/wip")|$(branches | tr ' ' '\n' | grep -cx 'feat/wt')|$(grep -c 'untracked' "${root}/err")|$(grep -c 'tasks worktree remove .* に失敗した' "${root}/err")|$(grep -c 'ブランチ .* を消せなかった' "${root}/err")"
 }
 
 test_local_row_worktree_outside_root() {
