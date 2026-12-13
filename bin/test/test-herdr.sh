@@ -52,6 +52,15 @@ run() {
   sed "s|${fakebin}/||g" "${calls_log}"
 }
 
+run_with_copy() {
+  local copy="${tmproot}/copy"
+  mkdir -p "${copy}"
+  cp "${herdr_bin}" "${copy}/herdr"
+  : >"${calls_log}"
+  PATH="${copy}:$(dirname "${herdr_bin}"):${fakebin}:/usr/bin:/bin" timeout 5 "${herdr_bin}" "$@"
+  sed "s|${fakebin}/||g" "${calls_log}"
+}
+
 main() {
   pass=0
   fail=0
@@ -67,6 +76,9 @@ main() {
     "ghostty TMUX= -e herdr session attach foo" "$(TMUX=/tmp/x run session attach foo)"
   check "tmux 上: サブコマンドは本体へ" "herdr pane list" "$(TMUX=/tmp/x run pane list)"
   check "tmux 上: --version は本体へ" "herdr --version" "$(TMUX=/tmp/x run --version)"
+
+  check "PATH に別の checkout の wrapper があっても本体へ" "herdr pane list" \
+    "$(TMUX='' run_with_copy pane list)"
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
