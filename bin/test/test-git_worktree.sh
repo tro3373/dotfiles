@@ -12,8 +12,6 @@
 #       作ってからコミットの無いブランチは取り込み済みに見せない。
 #
 #   * -a: <org>-worktree/<branch の / を - にした名前> に作り、そのパスだけを stdout に出す。
-#
-#   * -r: 引数をそのまま tasks worktree remove に渡す。
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd)
 bin_dir=$(cd "${script_dir}/.." && pwd)
