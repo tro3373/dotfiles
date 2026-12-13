@@ -9,7 +9,7 @@ fi
 
 worktree_root_suffix=-worktree
 
-# worktree を消したときに、その branch を改名する先の接頭辞。
+# tasks worktree remove が worktree を消したときに、その branch を改名する先の接頭辞。
 # shellcheck disable=SC2034  # source した側が使う
 removed_branch_prefix=removed/
 

@@ -102,7 +102,11 @@ worktrees() {
 }
 
 exists() {
-  [[ -e $1 ]] && echo 1 || echo 0
+  if [[ -e $1 ]]; then
+    echo 1
+    return
+  fi
+  echo 0
 }
 
 pick() {
@@ -382,15 +386,25 @@ test_local_row_keeps_main_worktree() {
     "$(branches | tr ' ' '\n' | grep -x feat/local)|$(grep -c 'checkout 中なので後片付けしない' "${root}/err")"
 }
 
+test_local_row_keeps_dirty_worktree() {
+  setup dirty
+  echo wip >"${repo}-worktree/feat-wt/wip"
+  FZF_PICK="$(pick local feat/wt)" run_merge >/dev/null
+  local rc=$?
+  check "untracked のある worktree は消さず、branch も残して警告する" \
+    "0|1|1|1|1|0" \
+    "${rc}|$(exists "${repo}-worktree/feat-wt/wip")|$(branches | tr ' ' '\n' | grep -cx 'feat/wt')|$(grep -c 'untracked' "${root}/err")|$(grep -c 'tasks worktree remove .* に失敗した' "${root}/err")|$(grep -c 'ブランチ .* を消せなかった' "${root}/err")"
+}
+
 test_local_row_worktree_outside_root() {
   setup outside
   branch_off_main feat/w
   g "${repo}" worktree add -q "${root}/elsewhere" feat/w
   FZF_PICK="$(pick local feat/w)" run_merge >/dev/null
   local rc=$?
-  check "置き場所の外の worktree は消さず、名前が似た置き場所の中の worktree も残る" \
-    "0|1|1|1|1|1|0" \
-    "${rc}|$(exists "${root}/elsewhere")|$(exists "${repo}-worktree/feat-wt")|$(branches | tr ' ' '\n' | grep -cx 'feat/wt')|$(branches | tr ' ' '\n' | grep -cx 'feat/w')|$(grep -c 'git_worktree -r .* に失敗した' "${root}/err")|$(grep -c 'ブランチ .* を消せなかった' "${root}/err")"
+  check "置き場所の外の worktree も消し、名前が似た置き場所の中の worktree は残る" \
+    "0|0|1|1|0" \
+    "${rc}|$(exists "${root}/elsewhere")|$(exists "${repo}-worktree/feat-wt")|$(branches | tr ' ' '\n' | grep -cx 'feat/wt')|$(branches | tr ' ' '\n' | grep -cx 'feat/w')"
 }
 
 install_fakes() {
@@ -451,8 +465,14 @@ case "$2" in
     ;;
 esac
 EOF
-  cat >"${tmp}/bin/tasks" <<'EOF'
+  local real_tasks
+  real_tasks=$(command -v tasks)
+  mkdir -p "${tmp}/home"
+  cat >"${tmp}/bin/tasks" <<EOF
 #!/usr/bin/env bash
+[[ \$1 == worktree ]] && HOME='${tmp}/home' exec '${real_tasks}' "\$@"
+EOF
+  cat >>"${tmp}/bin/tasks" <<'EOF'
 [[ "$*" == "list --json" ]] || exit 2
 [[ -n ${TASKS_FAIL:-} ]] && { echo "tasks: boom" >&2; exit 1; }
 [[ -n ${TASKS_JSON:-} ]] && { cat "${TASKS_JSON}"; exit 0; }
@@ -468,7 +488,9 @@ make_path_without_gh() {
     [[ ! -d ${dir} ]] && continue
     for file in "${dir}"/*; do
       [[ ${file##*/} == gh ]] && continue
-      [[ -x ${file} && ! -d ${file} ]] && ln -sf "${file}" "${tmp}/nogh/${file##*/}" 2>/dev/null
+      if [[ -x ${file} && ! -d ${file} ]]; then
+        ln -sf "${file}" "${tmp}/nogh/${file##*/}" 2>/dev/null
+      fi
     done
   done < <(tr ':' '\n' <<<"${PATH}" | tac)
   nogh_path="${tmp}/bin_fzf_only:${tmp}/nogh"
@@ -521,6 +543,7 @@ main() {
   test_pr_row_keeps_stale_removed_branch
   test_local_row_detached_head
   test_local_row_keeps_main_worktree
+  test_local_row_keeps_dirty_worktree
   test_local_row_worktree_outside_root
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]

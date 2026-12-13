@@ -4,16 +4,9 @@
 # 末尾の `main "$@"` を除いて source し、関数を直接呼ぶ。
 #
 # 検証対象:
-#   * _do_remove_worktree: 現在地(initial_toplevel)の worktree を削除したときだけ
-#       org root を stdout に出す (zsh wrapper gt が cd し直すための救済)。
-#       現在地でない worktree 削除時・org root から削除時は stdout 空。
-#
 #   * get_org_git_root: git 管理外では cwd を repo root と誤認せず失敗する
 #       (誤認すると main が <cwd>-worktree の空 dir を掘る)。worktree の
 #       サブディレクトリからでも親リポの root を返す。
-#
-#   * _force_remove_leftover: worktree の置き場所の直下でなければ sudo を呼ばずに中止する。
-#       sudo は chown だけを行い、削除は trash に渡す。
 #
 #   * _merged_label: 親リポジトリの HEAD への取り込み状況を 印 / +N / 空欄 で返す。
 #       作ってからコミットの無いブランチは取り込み済みに見せない。
@@ -23,7 +16,6 @@
 script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd)
 bin_dir=$(cd "${script_dir}/.." && pwd)
 gwt_bin="${bin_dir}/git_worktree"
-sandbox_bin="${bin_dir}/tmux-sandbox"
 
 # shellcheck disable=SC1090
 source "$gwt_bin"
@@ -60,134 +52,6 @@ add_wt() {
   local name="$1"
   git -C "${org}" worktree add -q -b "${name}" "${org_wt}/${name}" >/dev/null 2>&1
   realpath "${org_wt}/${name}"
-}
-
-# 現在地 worktree を削除 => org root を stdout に出す (gt の cd 救済用)
-test_remove_current_emits_org_root() {
-  new_repo current
-  local wt
-  wt=$(add_wt feat-A)
-  initial_toplevel="${wt}"
-  local out
-  out=$(cd "${org}" && _do_remove_worktree "${wt}" 2>/dev/null)
-  check 'remove-current: org root を stdout 出力' "${git_org_root_dir}" "${out}"
-  check 'remove-current: worktree dir 削除' '0' "$([[ -e ${wt} ]] && echo 1 || echo 0)"
-}
-
-# org root から削除 (= not worktree) => stdout 空
-test_remove_from_root_emits_nothing() {
-  new_repo fromroot
-  local wt
-  wt=$(add_wt feat-B)
-  initial_toplevel="${git_org_root_dir}"
-  local out
-  out=$(cd "${org}" && _do_remove_worktree "${wt}" 2>/dev/null)
-  check 'remove-from-root: stdout 空' '' "${out}"
-  check 'remove-from-root: worktree dir 削除' '0' "$([[ -e ${wt} ]] && echo 1 || echo 0)"
-}
-
-# 現在地でない別 worktree を削除 => stdout 空・現在地は残存
-test_remove_other_worktree_emits_nothing() {
-  new_repo other
-  local wt_c wt_d
-  wt_c=$(add_wt feat-C)
-  wt_d=$(add_wt feat-D)
-  # shellcheck disable=SC2034  # source した _do_remove_worktree が参照する
-  initial_toplevel="${wt_c}"
-  local out
-  out=$(cd "${org}" && _do_remove_worktree "${wt_d}" 2>/dev/null)
-  check 'remove-other: stdout 空 (現在地でない)' '' "${out}"
-  check 'remove-other: 対象 worktree 削除' '0' "$([[ -e ${wt_d} ]] && echo 1 || echo 0)"
-  check 'remove-other: 現在地 worktree 残存' '1' "$([[ -e ${wt_c} ]] && echo 1 || echo 0)"
-}
-
-# untracked ファイルが残っていても --force で消し切り、sudo へ落ちない。
-# (force 無しの git worktree remove は untracked 1 件で必ず fatal になる)
-test_remove_untracked_does_not_need_sudo() {
-  new_repo untracked
-  local wt
-  wt=$(add_wt feat-F)
-  mkdir -p "${wt}/build"
-  echo garbage >"${wt}/build/out.o"
-  # shellcheck disable=SC2034  # source した _do_remove_worktree が参照する
-  initial_toplevel="${git_org_root_dir}"
-  local sudo_called=0
-  (
-    # shellcheck disable=SC2329  # source した _do_remove_worktree が呼ぶ
-    _force_remove_leftover() { echo CALLED >"${tmproot}/untracked.called"; }
-    cd "${org}" && _do_remove_worktree "${wt}"
-  ) >/dev/null 2>&1
-  [[ -e "${tmproot}/untracked.called" ]] && sudo_called=1
-  check 'untracked: sudo フォールバックへ落ちない' '0' "${sudo_called}"
-  check 'untracked: worktree dir 削除' '0' "$([[ -e ${wt} ]] && echo 1 || echo 0)"
-}
-
-# git が実体を消せず外から片付けたケースでも、admin metadata を残さない。
-# 残すと removed/<branch> が "used by worktree" で git branch -d できなくなる。
-test_remove_leftover_leaves_no_stale_entry() {
-  new_repo leftover
-  local wt
-  wt=$(add_wt feat-G)
-  # root 所有ディレクトリの代わりに「消せないディレクトリ」を作る
-  # (親ディレクトリの w を落とすと配下の entry を削除できない = git の削除が失敗する)
-  mkdir -p "${wt}/data/sub"
-  echo x >"${wt}/data/sub/f"
-  chmod 500 "${wt}/data"
-  # shellcheck disable=SC2034  # source した _do_remove_worktree が参照する
-  initial_toplevel="${git_org_root_dir}"
-  (
-    # sudo rm 相当。確認プロンプトを挟まず権限を戻して消す
-    # shellcheck disable=SC2329  # source した _do_remove_worktree が呼ぶ
-    _force_remove_leftover() { chmod -R u+w "$1" && rm -rf "$1"; }
-    cd "${org}" && _do_remove_worktree "${wt}"
-  ) >/dev/null 2>&1
-  check 'leftover: worktree dir 削除' '0' "$([[ -e ${wt} ]] && echo 1 || echo 0)"
-  check 'leftover: prunable entry が残らない' '0' \
-    "$(git -C "${org}" worktree list | grep -c prunable || true)"
-  check 'leftover: removed/<branch> を削除できる' '0' \
-    "$(git -C "${org}" branch -d removed/feat-G >/dev/null 2>&1 && echo 0 || echo 1)"
-}
-
-# 置き場所の外のパスには sudo を一切呼ばずに中止する。
-test_force_remove_refuses_outside_worktree_root() {
-  new_repo outside
-  local outside="${tmproot}/outside/victim"
-  mkdir -p "${outside}" "${org_wt}"
-  # shellcheck disable=SC2034  # source した _is_under_worktree_root が参照する
-  git_worktree_dir="${org_wt}"
-  (
-    # shellcheck disable=SC2329  # source した _force_remove_leftover が呼ぶ
-    sudo() { echo CALLED >"${tmproot}/outside.sudo"; }
-    # shellcheck disable=SC2329
-    trash() { echo CALLED >"${tmproot}/outside.trash"; }
-    echo | _force_remove_leftover "${outside}"
-  ) >/dev/null 2>&1
-  check 'outside: sudo を呼ばない' '0' "$([[ -e ${tmproot}/outside.sudo ]] && echo 1 || echo 0)"
-  check 'outside: trash を呼ばない' '0' "$([[ -e ${tmproot}/outside.trash ]] && echo 1 || echo 0)"
-  check 'outside: 対象が残る' '1' "$([[ -e ${outside} ]] && echo 1 || echo 0)"
-
-  # 置き場所の中を指す symlink でも、解決先が外なら通さない
-  ln -s "${outside}" "${org_wt}/link"
-  check 'outside: 外を指す symlink は置き場所の直下と見なさない' '1' \
-    "$(_is_under_worktree_root "${org_wt}/link" && echo 0 || echo 1)"
-}
-
-# 置き場所の直下なら、sudo は chown だけを行い、削除は trash に渡す。
-test_force_remove_chowns_then_trashes() {
-  new_repo inside
-  local target="${org_wt}/feat-H"
-  mkdir -p "${target}"
-  # shellcheck disable=SC2034  # source した _is_under_worktree_root が参照する
-  git_worktree_dir="${org_wt}"
-  (
-    # shellcheck disable=SC2329  # source した _force_remove_leftover が呼ぶ
-    sudo() { echo "$1" >>"${tmproot}/inside.sudo"; }
-    # shellcheck disable=SC2329
-    trash() { echo "$1" >"${tmproot}/inside.trash"; }
-    echo | _force_remove_leftover "${target}"
-  ) >/dev/null 2>&1
-  check 'inside: sudo は chown だけ' 'chown' "$(cat "${tmproot}/inside.sudo" 2>/dev/null)"
-  check 'inside: trash に対象を渡す' "${target}" "$(cat "${tmproot}/inside.trash" 2>/dev/null)"
 }
 
 # branch を設定して _fzf_worktrees を呼び、fzf へ渡った引数列を返す。
@@ -344,158 +208,24 @@ test_edit_calls_tasks_worktree_config() {
   check 'edit: tasks worktree config を呼ぶ' 'worktree config' "$(cat "${tmproot}/edit/args")"
 }
 
-tmux_fresh_server() {
-  "${sandbox_bin}" --inside || exit 1
-  tmux kill-server 2>/dev/null
-  return 0
-}
-
-tmux_session() {
-  tmux new-session -d -s "$1" -c "$2" 'sleep 600'
-}
-
-remove_from_org() {
-  (cd "${org}" && _do_remove_worktree "$1" >/dev/null 2>&1)
-}
-
-tmux_has() {
-  tmux has-session -t "=$1" 2>/dev/null && echo 1 || echo 0
-}
-
-test_remove_kills_tmux_sessions() {
-  new_repo tmuxs
-  tmux_fresh_server
-  local wt wt_ab sub
-  wt=$(add_wt feat-A)
-  wt_ab=$(add_wt feat-AB)
-  sub="${wt}/sub"
-  mkdir -p "${sub}"
-  tmux_session only-in "${wt}"
-  tmux_session nested "${sub}"
-  tmux_session mixed "${wt}"
-  tmux new-window -t mixed -c "${org}" 'sleep 600'
-  tmux_session other-ab "${wt_ab}"
-  initial_toplevel="${org}"
-  remove_from_org "${wt}/"
-  check 'tmux: worktree 内だけの session は消える' '0' "$(tmux_has only-in)"
-  check 'tmux: worktree のサブディレクトリだけの session は消える' '0' "$(tmux_has nested)"
-  check 'tmux: 外の pane を含む session は残る' '1' "$(tmux_has mixed)"
-  check 'tmux: prefix が同じ別 worktree の session は残る' '1' "$(tmux_has other-ab)"
-}
-
-test_remove_keeps_running_tmux_session() {
-  new_repo tmuxcur
-  tmux_fresh_server
-  local wt pane socket
-  wt=$(add_wt feat-A)
-  tmux_session runner "${wt}"
-  tmux_session victim "${wt}"
-  pane=$(tmux list-panes -t '=runner' -F '#{pane_id}')
-  socket=$(tmux display -p '#{socket_path}')
-  initial_toplevel="${org}"
-  local out err="${tmproot}/tmuxcur.err"
-  out=$(cd "${org}" && TMUX="${socket},0,0" TMUX_PANE="${pane}" _do_remove_worktree "${wt}/" 2>"${err}")
-  check 'tmux: kill しても stdout は空 (gt が cd 先として読む)' '' "${out}"
-  check 'tmux: 実行中の session を残す警告を出す' '1' "$(grep -c "Keeping tmux session 'runner'" "${err}")"
-  check 'tmux: 実行中の session は残る' '1' "$(tmux_has runner)"
-  check 'tmux: 実行中でない session は消える' '0' "$(tmux_has victim)"
-}
-
-test_remove_without_tmux_server() {
-  new_repo notmux
-  tmux_fresh_server
-  local wt rc
-  wt=$(add_wt feat-A)
-  (
-    set -e
-    export initial_toplevel="${org}"
-    remove_from_org "${wt}/"
-  )
-  rc=$?
-  check 'tmux: server が無くても remove が成功する' '0' "${rc}"
-  check 'tmux: server が無くても worktree は消える' '0' "$([[ -e ${wt} ]] && echo 1 || echo 0)"
-}
-
-test_remove_loop_leaves_stdin_for_confirm() {
-  new_repo loopstdin
-  add_wt a >/dev/null
-  add_wt b >/dev/null
-  local log="${tmproot}/loopstdin.log"
-  (
-    cd "${org}" || exit 1
-    export git_worktree_dir="${org_wt}"
-    # shellcheck disable=SC2329  # _remove_worktree が呼ぶ
-    _list_root_and_worktree_directories() { printf 't m l %s\n' "${org_wt}/a" "${org_wt}/b"; }
-    # shellcheck disable=SC2329
-    _fzf_worktrees() { cat; }
-    # shellcheck disable=SC2329
-    _do_remove_worktree() {
-      local got=
-      read -r got || true
-      echo "${1##*/}:${got}" >>"${log}"
-    }
-    _remove_worktree </dev/null
-  )
-  check 'remove loop: 確認の read が選択の行を読まない' $'a:\nb:' "$(cat "${log}")"
-}
-
-# -r に worktree の絶対パスを渡すと、fzf を通さずそのパスだけを消す。
-test_remove_by_path_removes_only_that_worktree() {
-  new_repo bypath
-  local wt wt_sibling
-  wt=$(add_wt feat-w)
-  wt_sibling=$(add_wt feat-wt)
-  local rc
-  (
-    cd "${org}" || exit 1
-    # shellcheck disable=SC2034  # source した _remove_worktree が参照する
-    git_worktree_dir="${org_wt}" initial_toplevel="${org}" branch="${wt}"
-    # shellcheck disable=SC2329  # _remove_worktree が呼ぶ
-    fzf() { echo CALLED >"${tmproot}/bypath.fzf"; }
-    _remove_worktree
-  ) >/dev/null 2>&1
-  rc=$?
-  check 'by-path: 終了コード 0' '0' "${rc}"
-  check 'by-path: 指定した worktree が消える' '0' "$([[ -e ${wt} ]] && echo 1 || echo 0)"
-  check 'by-path: 名前が似た worktree は残る' '1' "$([[ -e ${wt_sibling} ]] && echo 1 || echo 0)"
-  check 'by-path: fzf を呼ばない' '0' "$([[ -e ${tmproot}/bypath.fzf ]] && echo 1 || echo 0)"
-}
-
-# 置き場所の外の worktree は、パスで渡されても消さずに終了コード 1。
-test_remove_by_path_refuses_outside_worktree_root() {
-  new_repo bypathout
-  local outside="${tmproot}/bypathout/elsewhere" rc
-  git -C "${org}" worktree add -q -b feat-out "${outside}" >/dev/null 2>&1
-  local wt_sibling
-  wt_sibling=$(add_wt feat-out2)
-  (
-    cd "${org}" || exit 1
-    # shellcheck disable=SC2034  # source した _remove_worktree が参照する
-    git_worktree_dir="${org_wt}" initial_toplevel="${org}" branch="${outside}"
-    _remove_worktree
-  ) >/dev/null 2>&1
-  rc=$?
-  check 'by-path-outside: 終了コード 1' '1' "${rc}"
-  check 'by-path-outside: 置き場所の外の worktree が残る' '1' "$([[ -e ${outside} ]] && echo 1 || echo 0)"
-  check 'by-path-outside: 置き場所の中の worktree も残る' '1' "$([[ -e ${wt_sibling} ]] && echo 1 || echo 0)"
+test_remove_calls_tasks_worktree_remove() {
+  prepare_add remove
+  printf '#!/bin/sh\necho "$#:$*" >>"%s"\n' "${tmproot}/remove/args" >"${fakebin}/tasks"
+  chmod +x "${fakebin}/tasks"
+  gwt_in "${org}" -r >/dev/null
+  gwt_in "${org}" -r feature/foo >/dev/null
+  gwt_in "${org}" -r feature/foo --force >/dev/null
+  check 'remove: 引数をそのまま tasks worktree remove に渡す' \
+    $'2:worktree remove\n3:worktree remove feature/foo\n4:worktree remove feature/foo --force' \
+    "$(cat "${tmproot}/remove/args")"
 }
 
 main() {
   set -uo pipefail
-  if ! "${sandbox_bin}" --inside; then
-    exec "${sandbox_bin}" "${BASH_SOURCE[0]}" "$@"
-  fi
   tmproot=$(mktemp -d)
   trap 'rm -rf "${tmproot}"' EXIT
   local pass=0 fail=0
 
-  test_remove_current_emits_org_root
-  test_remove_from_root_emits_nothing
-  test_remove_other_worktree_emits_nothing
-  test_remove_untracked_does_not_need_sudo
-  test_remove_leftover_leaves_no_stale_entry
-  test_force_remove_refuses_outside_worktree_root
-  test_force_remove_chowns_then_trashes
   test_fzf_args_with_branch
   test_fzf_args_without_branch
   test_org_root_outside_repo_fails
@@ -505,12 +235,7 @@ main() {
   test_add_uses_given_base
   test_add_from_worktree_uses_its_branch
   test_edit_calls_tasks_worktree_config
-  test_remove_kills_tmux_sessions
-  test_remove_keeps_running_tmux_session
-  test_remove_without_tmux_server
-  test_remove_loop_leaves_stdin_for_confirm
-  test_remove_by_path_removes_only_that_worktree
-  test_remove_by_path_refuses_outside_worktree_root
+  test_remove_calls_tasks_worktree_remove
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]

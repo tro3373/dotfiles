@@ -4,12 +4,10 @@
 # herdr の prefix を tmux と同じ C-a にしている為、tmux 上で開くとキーを tmux に取られる。
 # pane / api 等のサブコマンドはそのまま本体へ渡す。
 
-script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-
 real_herdr() {
   local p
   while read -r p; do
-    [[ $(cd "$(dirname "$p")" && pwd) == "$script_dir" ]] && continue
+    grep -qa '^real_herdr()' <(head -c 1024 "$p" 2>/dev/null) && continue
     echo "$p"
     return
   done < <(type -ap herdr)

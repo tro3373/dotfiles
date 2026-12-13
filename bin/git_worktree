@@ -15,12 +15,13 @@ Add a new git worktree for the specified branch(or Remove it).
       -h|--help : Show this usage
       -l        : List all worktrees with switch (default)
       -a        : Add a worktree for the specified branch (tasks worktree add)
-      -r        : Remove the worktree instead of adding it
+      -r        : Remove the worktree (tasks worktree remove)
       -e        : Edit the link config (tasks worktree config)
     Notes
-      For -l/-r, <branch_name> filters the worktree list
+      For -l, <branch_name> filters the worktree list
       and a single match is selected without opening the list.
-      For -r, an absolute worktree path removes that worktree directly.
+      For -r, all arguments go to tasks worktree remove
+      (<branch_name> is the exact branch name or the worktree path, --force skips its checks).
 
 EOF
   exit "${rc}"
@@ -98,13 +99,6 @@ _fzf_worktrees() {
   # 位置引数でブランチ名を渡されたら絞り込みクエリにする。worktree の
   # ディレクトリ名はスラッシュをハイフンに潰してあるので、一覧の行に
   # 当てるにはクエリ側も同じ形へ寄せる必要がある。
-  # --select-1 を引数ありのときだけにするのは安全のため。無条件だと
-  # 候補が 1 件しかない状態で `gt -r` を打っただけで一覧を出さずに
-  # 削除まで走ってしまう。
-  # --select-1 と組む以上、クエリは曖昧一致させてはいけない。既定の
-  # fuzzy + 行全体照合のままだと、存在しないブランチ名を渡したときに
-  # 無関係な worktree 1 件へ確定し、一覧を出さないまま remove が
-  # 走る (例: `gt -r fix/gt` が feature-slack-... を消す)。
   #   --exact       : 部分文字列一致に固定 (飛び石の subsequence を殺す)
   #   --no-extended : ブランチ名中の ! ^ $ | を演算子扱いさせない
   #   --nth=-1      : 照合対象を最終フィールド(= worktree パス)だけに絞る
@@ -184,194 +178,8 @@ _merged_label() {
   echo "+$count"
 }
 
-_rename_removed_branch() {
-  # Rename the worktree's branch to removed/<branch> so it can be cleaned up
-  # later with `git branch -d` (which refuses unmerged branches as a safety
-  # net). No merge detection here on purpose: git itself is the authority on
-  # whether the branch is safe to delete.
-  local target_path="$1"
-  local cur
-  cur=$(git -C "${target_path}" rev-parse --abbrev-ref HEAD 2>/dev/null) || return 0
-  # shellcheck disable=SC2154  # lib/worktree_path が定義する
-  [[ -z $cur || $cur == "HEAD" || $cur == "${removed_branch_prefix}"* ]] && return 0
-
-  local renamed="${removed_branch_prefix}${cur}"
-  ilog "==> Renaming branch '${cur}' -> '${renamed}'.."
-  git branch -m "${cur}" "${renamed}" ||
-    wlog "==> Failed to rename branch '${cur}' -> '${renamed}'. Continuing removal."
-}
-
-# path が worktree の置き場所 ($git_worktree_dir) の直下にあれば 0。
-# symlink は解決してから比べるので、置き場所の外を指すリンクは通らない。
-_is_under_worktree_root() {
-  local resolved
-  resolved=$(realpath -e "$1" 2>/dev/null) || return 1
-  [[ ${resolved%/*} == "$(realpath -e "$git_worktree_dir")" ]]
-}
-
-_force_remove_leftover() {
-  # git が消しきれなかった実体を片付ける。docker が掘った root:root の
-  # ディレクトリ等がここに来る。何を消すのか分からないまま Enter を押させたくないので、
-  # sudo が要る理由 (自分の所有でないパス) を先に列挙してから確認する。
-  local target_path="$1"
-  if ! _is_under_worktree_root "${target_path}"; then
-    elog "==> '${target_path}' is not directly under '${git_worktree_dir}'. Refusing to touch it with sudo."
-    return 1
-  fi
-  local foreign foreign_total
-  # -user は数値 uid も取る。読めない配下で find 自身が Permission denied を吐くため 2>/dev/null。
-  foreign=$(find "${target_path}" ! -user "$(id -u)" -printf '%u:%g %p\n' 2>/dev/null) || true
-  if [[ -n $foreign ]]; then
-    foreign_total=$(wc -l <<<"$foreign")
-    wlog "==> Not owned by $(id -un) (${foreign_total} paths, sudo required):"
-    head -n 20 <<<"$foreign" 1>&2
-    if [[ ${foreign_total} -gt 20 ]]; then
-      wlog "==> ... and $((foreign_total - 20)) more."
-    fi
-  fi
-  wlog "==> Worktree path '${target_path}' still exists. Take ownership with sudo and trash it? (Cancel: Ctrl+C)"
-  # 非対話 (EOF) で無確認 sudo へ進ませない。read の失敗を握り潰さず明示的に落とす。
-  read -r _ || elog "==> No confirmation input. Aborting removal of '${target_path}'."
-  # sudo には削除をさせない。所有者を戻すだけにして、消すのは自分の権限の trash に任せる。
-  # 誤ったパスが来ても被害は chown に留まり、消した中身は trash から戻せる。
-  sudo chown -R --no-dereference "$(id -u):$(id -g)" "${target_path}"
-  trash "${target_path}"
-}
-
-_tmux_sessions_only_in_dir() {
-  local dir="$1"
-  awk -F '\t' -v dir="${dir}" '
-    {
-      seen[$1] = 1
-      if ($2 == dir || index($2, dir "/") == 1) next
-      outside[$1] = 1
-    }
-    END { for (s in seen) if (!outside[s]) print s }
-  '
-}
-
-_kill_worktree_tmux_sessions() {
-  local target_path="$1"
-  command -v tmux >/dev/null 2>&1 || return 0
-
-  local dir panes
-  dir=$(realpath "${target_path%/}" 2>/dev/null) || return 0
-  panes=$(tmux list-panes -a -F "#{session_name}"$'\t'"#{pane_current_path}" 2>/dev/null) || return 0
-
-  local current_session=""
-  if [[ -n ${TMUX:-} ]]; then
-    current_session=$(tmux display-message -p '#{session_name}' 2>/dev/null) || return 0
-  fi
-
-  local session
-  while IFS= read -r session; do
-    [[ -z ${session} ]] && continue
-    if [[ ${session} == "${current_session}" ]]; then
-      wlog "==> Keeping tmux session '${session}' (running git_worktree here)."
-      continue
-    fi
-    if tmux kill-session -t "=${session}" 2>/dev/null; then
-      ilog "==> Killed tmux session '${session}'."
-    fi
-  done < <(_tmux_sessions_only_in_dir "${dir}" <<<"${panes}")
-  return 0
-}
-
-_do_remove_worktree() {
-  local target_path="$1"
-
-  # 削除前に「呼び出し時の現在地そのもの」かを判定しておく (削除後は realpath 不可)。
-  local removing_current=0
-  if is_invoked_from_worktree &&
-    [[ "$(realpath "${target_path%/}")" == "$initial_toplevel" ]]; then
-    removing_current=1
-  fi
-
-  _kill_worktree_tmux_sessions "${target_path}"
-
-  _rename_removed_branch "${target_path}"
-
-  ilog "==> Removing worktree path: '${target_path}'.."
-  # untracked/ignored が 1 つでも残っていれば force 無しは必ず fatal になるので、
-  # 通常 => --force の順で試す。ここで --force を挟まないと、ビルド成果物が
-  # 残っているだけの普通の worktree でも毎回 sudo プロンプトへ落ちる。
-  # NOTE: --force は実体の削除に失敗しても admin metadata (.git/worktrees/<name>)
-  # は先に消す。ディレクトリだけ残り得るので後始末は下で必ず通す。
-  git worktree remove "${target_path}" 2>/dev/null ||
-    git worktree remove --force "${target_path}" ||
-    true
-
-  [[ -e ${target_path} ]] && _force_remove_leftover "${target_path}"
-
-  # 保険。実体だけ外から消して .git/worktrees/<name> が残ると、git worktree list に
-  # prunable が居座り、_rename_removed_branch が付けた removed/<branch> が
-  # "used by worktree" で git branch -d できなくなる。実測では --force は削除に
-  # 失敗しても metadata を先に消すのでここは通常 no-op。
-  # NOTE: locked worktree は remove も prune も拒否するので、その場合は
-  # `git worktree unlock` してから消し直す (意図したロックを勝手に壊さない)。
-  git worktree prune
-
-  # 現在地の worktree を消した場合のみ org root を stdout に出す。zsh wrapper(gt) が
-  # これを受けて削除済み dir から org root へ cd し直し、シェルの宙ぶらりんを防ぐ。
-  if [[ $removing_current -eq 1 && ! -e ${target_path} ]]; then
-    echo "$git_org_root_dir"
-  fi
-}
-
-_remove_worktree_at() {
-  if ! _is_under_worktree_root "${branch}"; then
-    elog "==> '${branch}' is not directly under '${git_worktree_dir}'. Refusing to remove it." >&2
-    exit 1
-  fi
-  _do_remove_worktree "${branch}"
-}
-
-_remove_worktree() {
-  if [[ ${branch} == /* && -d ${branch} ]]; then
-    _remove_worktree_at
-    return
-  fi
-  removal_list=$(_list_removal_worktrees)
-  if [[ -z ${removal_list} ]]; then
-    elog "No worktrees exist to remove."
-  fi
-
-  # shellcheck disable=SC2016
-  while read -r branch_path _ <&3; do
-    [[ -z ${branch_path} ]] && continue
-    [[ ${branch_path} =~ ^#.* ]] && continue
-
-    _do_remove_worktree "${branch_path}"
-  done 3< <(
-    _list_root_and_worktree_directories |
-      grep -v "${repo_root_label}" |
-      _fzf_worktrees \
-        --multi \
-        --prompt="Select branch to remove worktree for: " |
-      awk '{print $NF " " $2}'
-  )
-}
-
-_list_removal_worktrees() {
-  git worktree list |
-    grep "$git_worktree_dir"
-}
-
-capture_initial_toplevel() {
-  local toplevel
-  toplevel=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
-  [[ -z $toplevel ]] && return 0
-  initial_toplevel=$(realpath "$toplevel")
-}
-
-is_invoked_from_worktree() {
-  [[ -n $initial_toplevel && $initial_toplevel != "$git_org_root_dir" ]]
-}
-
 run_in_org_root() {
   git_org_root_dir=$(get_org_git_root)
-  initial_toplevel=
-  capture_initial_toplevel
   cd "$git_org_root_dir" || {
     elog "Failed to change directory to git root: $git_org_root_dir"
   }
@@ -389,7 +197,7 @@ main() {
   case "$mode" in
     add) tasks worktree add "$branch" ${commit_hash:+--base "$commit_hash"} ;;
     edit_config) tasks worktree config ;;
-    remove) run_in_org_root _remove_worktree ;;
+    remove) tasks worktree remove "${args[@]}" ;;
     *) run_in_org_root show_change_directory_command ;;
   esac
 }
