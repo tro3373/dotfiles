@@ -226,7 +226,10 @@ is_kept_checkout() {
 }
 
 has_commits_outside_pr() {
-  [[ ${kind} == pr && -n ${tip} ]] && ! git merge-base --is-ancestor "${tip}" "${head_oid}" 2>/dev/null
+  if [[ ${kind} != pr || -z ${tip} ]]; then
+    return 1
+  fi
+  ! git merge-base --is-ancestor "${tip}" "${head_oid}" 2>/dev/null
 }
 
 delete_branch() {

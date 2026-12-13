@@ -102,7 +102,11 @@ worktrees() {
 }
 
 exists() {
-  [[ -e $1 ]] && echo 1 || echo 0
+  if [[ -e $1 ]]; then
+    echo 1
+    return
+  fi
+  echo 0
 }
 
 pick() {
@@ -474,7 +478,9 @@ make_path_without_gh() {
     [[ ! -d ${dir} ]] && continue
     for file in "${dir}"/*; do
       [[ ${file##*/} == gh ]] && continue
-      [[ -x ${file} && ! -d ${file} ]] && ln -sf "${file}" "${tmp}/nogh/${file##*/}" 2>/dev/null
+      if [[ -x ${file} && ! -d ${file} ]]; then
+        ln -sf "${file}" "${tmp}/nogh/${file##*/}" 2>/dev/null
+      fi
     done
   done < <(tr ':' '\n' <<<"${PATH}" | tac)
   nogh_path="${tmp}/bin_fzf_only:${tmp}/nogh"
