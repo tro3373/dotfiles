@@ -18,10 +18,84 @@ require("image").setup({
     "*.ico",
     "*.svg",
   },
-  -- markdown の自動インライン描画は OFF (oil でファイルを開いた時だけ描画する)
+  -- markdown の `![alt](path-or-url)` を、その行の下に描画する
   integrations = {
-    markdown = { enabled = false },
+    markdown = {
+      enabled = true,
+      only_render_image_at_cursor = false,
+      download_remote_images = true,
+      clear_in_insert_mode = false,
+    },
   },
   window_overlap_clear_enabled = true, -- 補完 popup 等と重なったら画像を一時退避
   tmux_show_only_in_active_window = true, -- 非アクティブ tmux 窓には画像を残さない
 })
+
+local tmux = require("image/utils/tmux")
+if tmux.is_tmux then
+  -- tmux へ format を問い合わせる。1 回の描画で何度も呼ばれるので、同じ tick の間は答えを使い回す
+  local answers = {}
+  local function ask(format)
+    if answers[format] then
+      return answers[format]
+    end
+    if not next(answers) then
+      vim.schedule(function()
+        answers = {}
+      end)
+    end
+    answers[format] = vim.fn.system({ "tmux", "display-message", "-p", format })
+    return answers[format]
+  end
+
+  -- image.nvim は画像の位置を、tmux の pane_top から端末の行へ直す。pane_top は status line の行を含まない。
+  -- status line が上にあると、その行数だけ画像が上へずれて文字に重なる。status line の行数を足す。
+  local get_pane_position = tmux.get_pane_position
+  tmux.get_pane_position = function()
+    local position = get_pane_position()
+    local lines, where = ask("#{status} #{status-position}"):match("(%S+)%s+(%S+)")
+    local rows = where == "top" and (lines == "on" and 1 or tonumber(lines) or 0) or 0
+    return { left = position.left, top = position.top + rows }
+  end
+
+  -- image.nvim は cell の pixel 寸法を pane の pty から読み、画像をその寸法で作る。
+  -- tmux は pane の pty に既定の寸法を入れることがあり、端末の実際の cell より大きいと、
+  -- 画像が空けた行からはみ出して下の文字に重なる。tmux が端末から得た cell の寸法を使う。
+  local term = require("image/utils/term")
+  local get_size = term.get_size
+  term.get_size = function()
+    local size = get_size()
+    local width, height = ask("#{client_cell_width} #{client_cell_height}"):match("(%d+)%s+(%d+)")
+    width, height = tonumber(width), tonumber(height)
+    if not size or not width or width == 0 or height == 0 then
+      return size
+    end
+    return vim.tbl_extend("force", size, {
+      cell_width = width,
+      cell_height = height,
+      screen_x = width * size.screen_cols,
+      screen_y = height * size.screen_rows,
+    })
+  end
+end
+
+-- image.nvim は画像を、記法がある画面行のすぐ下に描く。行が折り返すと、折り返した続きの行に重なる。
+-- 続きの行数だけ描画位置を下げ、行の末尾の下に描かせる。
+-- 空ける行数は画像の高さだけにする。image.nvim は下げた行数も足すので、画像の下に空行が残る。
+local virtual_padding = require("image/utils").virtual_padding
+local get_reserved_lines = virtual_padding.get_reserved_lines
+virtual_padding.get_reserved_lines = function(height, _, overlap)
+  return get_reserved_lines(height, 0, overlap)
+end
+local renderer = require("image/renderer")
+local render = renderer.render
+renderer.render = function(image)
+  local win, y, x = image.window, image.geometry.y, image.geometry.x
+  if image.with_virtual_padding and win and y and vim.api.nvim_win_is_valid(win) and vim.wo[win].wrap then
+    local line = vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), y, y + 1, false)[1] or ""
+    local first = vim.fn.screenpos(win, y + 1, (x or 0) + 1).row
+    local last = vim.fn.screenpos(win, y + 1, math.max(1, #line)).row
+    image.render_offset_top = (first > 0 and last > first) and (last - first) or 0
+  end
+  return render(image)
+end
