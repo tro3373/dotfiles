@@ -166,7 +166,7 @@ test_history_kept() {
 
 test_pick_risky() {
   build_fixture
-  check "⚠️ は選んでも消さない。gomi の管理外の物は、gomi で同じ .trash に捨て直す" \
+  check "📦 は y 以外では消さない。gomi の管理外の物は、gomi で同じ .trash に捨て直す" \
     "0:big.bin gone md new.txt old.txt xnew.txt xold.txt:md" "$(
       local status=0
       FZF_PICK="$(pick risky item)|$(pick risky stray)" clean -a </dev/null >/dev/null || status=$?
@@ -176,6 +176,38 @@ test_pick_risky() {
     "safe old ~/.config/gomi/config.yaml
 safe old ~/src/app/.trash/.gomi.conf
 risky item ~/src/app/.trash/DATE/UUID/big.bin.UUID" "$(offered -a | sort -s -k1,1r)"
+}
+
+test_delete_item() {
+  build_fixture
+  check "📦 は y で消す。空になった directory と history.json の記録も消す" \
+    "0:gone md new.txt old.txt xnew.txt xold.txt:0:new.txt old.txt" "$(
+      local status=0
+      FZF_PICK="$(pick risky item)" clean -a <<<y >/dev/null || status=$?
+      echo "${status}:$(remaining):$(find "${repo}/.trash" -type d -empty | wc -l):$(jq -r '.files[].name' "${repo}/.trash/history.json" | sort | paste -sd ' ')"
+    )"
+  build_fixture
+  (
+    cd "${HOME}/docs"
+    fallocate -l 101M xbig.bin
+    "${trash}" xbig.bin
+  )
+  check "repo の外の 📦 は、trashinfo ごと消す" \
+    "0:big.bin gone md new.txt old.txt xnew.txt xold.txt:0" "$(
+      local status=0
+      FZF_PICK="$(pick risky item).*Trash/files" clean -a <<<y >/dev/null || status=$?
+      echo "${status}:$(remaining):$(find "${XDG_DATA_HOME}/Trash/info" -name 'xbig.bin*' | wc -l)"
+    )"
+  build_fixture
+  local history="${repo}/.trash/history.json" misplaced="${repo}/.trash/md/big.bin" moved
+  mv "$(jq -r '.files[] | select(.name == "big.bin") | .to' "${history}")" "${misplaced}"
+  moved=$(jq --arg to "${misplaced}" '.files |= map(if .name == "big.bin" then .to = $to else . end)' "${history}")
+  printf '%s\n' "${moved}" >"${history}"
+  check "gomi の置き方と違う path は、y でも消さずに終了コード 1" "1:1:101M" "$(
+    local out status=0
+    out=$(FZF_PICK="$(pick risky item)" "${bin}" -a <<<y 2>&1 >/dev/null) || status=$?
+    echo "${status}:$(grep -c '置き方と違う' <<<"${out}"):$(du -BM --apparent-size "${misplaced}" | cut -f1)"
+  )"
 }
 
 test_unknown_option() {
@@ -210,6 +242,7 @@ main() {
   test_moved_repo
   test_history_kept
   test_pick_risky
+  test_delete_item
   test_unknown_option
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
