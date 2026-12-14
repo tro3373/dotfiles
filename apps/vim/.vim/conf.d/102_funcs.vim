@@ -1472,7 +1472,7 @@ function! s:resolve_path(path, bases) abort
   endif
   " ~ はホーム展開してから判定
   if a:path =~# '^\~'
-    let l:p = expand(a:path)
+    let l:p = fnamemodify(a:path, ':p')
     return (filereadable(l:p) || isdirectory(l:p)) ? l:p : ''
   endif
   " cwd 相対も絶対パスもこの 1 回で判定できる
@@ -1517,6 +1517,37 @@ function! s:add_resolved_path(paths, resolved) abort
   if !empty(a:resolved[0])
     call add(a:paths, a:resolved)
   endif
+endfunction
+
+function! s:split_wikilink(inner) abort
+  let l:parts = matchlist(a:inner, '\v^([^#|]*)%(#([^|]*))?')
+  return [trim(l:parts[1]), trim(l:parts[2])]
+endfunction
+
+function! s:find_heading_lnum(path, heading) abort
+  let l:pat = '\C^#\+\s\+\V' . escape(a:heading, '\') . '\m\s*$'
+  return max([1, match(readfile(a:path), l:pat) + 1])
+endfunction
+
+let s:wikilink_pat = '\v\[\[([^\]]+)\]\]'
+
+function! s:collect_wikilinks(line) abort
+  let l:inners = []
+  call substitute(a:line, s:wikilink_pat, '\=add(l:inners, submatch(1))', 'g')
+  return l:inners
+endfunction
+
+function! s:resolve_wikilink(inner, bases) abort
+  let [l:name, l:heading] = s:split_wikilink(a:inner)
+  let l:cands = []
+  for l:base in a:bases
+    call extend(l:cands, [l:base . '/' . l:name . '.md', l:base . '/' . l:name])
+  endfor
+  let l:found = empty(l:name) ? [] : filter(l:cands, 'filereadable(v:val)')
+  if empty(l:found)
+    return ['', 0]
+  endif
+  return [l:found[0], empty(l:heading) ? 0 : s:find_heading_lnum(l:found[0], l:heading)]
 endfunction
 
 function! s:collect_paths(line, bases) abort
@@ -1638,6 +1669,7 @@ function! OpenUrlOrFilePathOnCursor() range abort
   let l:lines = getline(a:firstline, a:lastline)
   let l:urls = []
   let l:paths = []
+  let l:wikilinks = []
   let l:adrs = []
   let l:tasks_ids = []
   for l:line in l:lines
@@ -1649,18 +1681,30 @@ function! OpenUrlOrFilePathOnCursor() range abort
       continue
     endif
     " URL が無い行だけ token を走査してファイルパス / ADR 参照判定
+    call extend(l:wikilinks, s:collect_wikilinks(l:line))
+    let l:line = substitute(l:line, s:wikilink_pat, ' ', 'g')
     call extend(l:paths, s:collect_paths(l:line, l:bases))
     call extend(l:adrs, s:collect_adrs(l:line))
     call extend(l:tasks_ids, s:collect_tasks_ids(l:line))
   endfor
-  if empty(l:urls) && empty(l:paths) && empty(l:adrs) && empty(l:tasks_ids)
-    echo "No URL, file path, ADR or tasks ID found."
+  if empty(l:urls) && empty(l:paths) && empty(l:wikilinks) && empty(l:adrs) && empty(l:tasks_ids)
+    echo "No URL, file path, wikilink, ADR or tasks ID found."
     return
   endif
   " URL はブラウザで全部開く
   for l:url in l:urls
     " call openbrowser#open(l:url)
     call system('open ' . shellescape(l:url))
+  endfor
+  for l:inner in l:wikilinks
+    let l:resolved = s:resolve_wikilink(l:inner, l:bases)
+    if empty(l:resolved[0])
+      echohl ErrorMsg
+      echomsg printf('[[%s]]: note not found.', l:inner)
+      echohl None
+      continue
+    endif
+    call add(l:paths, l:resolved)
   endfor
   " ファイルパスは全部タブで開く
   for [l:path, l:lnum] in l:paths
