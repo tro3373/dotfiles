@@ -52,13 +52,15 @@ VIM
 
 new_repo() {
   local repo="${tmproot}/$1"
-  mkdir -p "${repo}/vault/名前" "${repo}/vault/a"
+  mkdir -p "${repo}/vault/名前" "${repo}/vault/a" "${repo}/cwd"
   git -C "${repo}" init -q
-  printf '# 先頭\n\ntext\n## 見出し A\nbody\n### a.b (c)\n' >"${repo}/vault/名前.md"
+  printf '# 先頭\n\ntext\n## 見出し A\nbody\n### a*b.c\n' >"${repo}/vault/名前.md"
   printf 'x\n' >"${repo}/vault/my note.md"
   printf 'x\n' >"${repo}/vault/a.md"
   printf 'x\n' >"${repo}/vault/b.md"
   printf 'x\n' >"${repo}/vault/b"
+  printf 'x\n' >"${repo}/vault/img.png"
+  printf 'x\n' >"${repo}/cwd/c.md"
   printf '%s' "${repo}"
 }
 
@@ -67,9 +69,9 @@ run_case() {
   repo=$(new_repo "$1")
   printf '%s\n' "$2" >"${repo}/vault/note.md"
   : >"${probe}"
-  po_harness="${harness}" po_funcs="${funcs}" \
+  (cd "${repo}/cwd" && po_harness="${harness}" po_funcs="${funcs}" \
     po_note="${repo}/vault/note.md" po_out="${probe}" \
-    nvim --headless --clean -S "${driver}" >/dev/null 2>&1
+    nvim --headless --clean -S "${driver}" </dev/null >/dev/null 2>&1)
   tr '\n' ' ' <"${probe}" | sed 's/ $//'
 }
 
@@ -92,7 +94,7 @@ main() {
     '名前.md:4' "$(run_case heading_alias '[[名前#見出し A|別名]]')"
 
   check '見出しは正規表現でなく文字列として照合する' \
-    '名前.md:6' "$(run_case heading_literal '[[名前#a.b (c)]]')"
+    '名前.md:6' "$(run_case heading_literal '[[名前#a*b.c]]')"
 
   check '見出しが無ければ 1 行目' \
     '名前.md:1' "$(run_case heading_missing '[[名前#無い]]')"
@@ -102,6 +104,16 @@ main() {
 
   check '存在しない対象は開かない' \
     '' "$(run_case missing '[[nope]]')"
+
+  check '.md 以外の拡張子はそのまま開く' \
+    'img.png:1' "$(run_case other_ext '[[img.png]]')"
+
+  check 'nvim の cwd は探さない' \
+    '' "$(run_case cwd '[[c]]')"
+
+  run_case backtick "[[~/\`touch ${tmproot}/backtick/pwned\`]]" >/dev/null
+  check '名前のバッククォートを command として実行しない' \
+    'absent' "$([[ -e ${tmproot}/backtick/pwned ]] && echo present || echo absent)"
 
   check '1 行に複数あれば全て開き、同名のファイル・ディレクトリは開かない' \
     'a.md:1 b.md:1' "$(run_case multi '[[a]] and [[b]]')"

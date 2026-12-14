@@ -1472,7 +1472,7 @@ function! s:resolve_path(path, bases) abort
   endif
   " ~ はホーム展開してから判定
   if a:path =~# '^\~'
-    let l:p = expand(a:path)
+    let l:p = fnamemodify(a:path, ':p')
     return (filereadable(l:p) || isdirectory(l:p)) ? l:p : ''
   endif
   " cwd 相対も絶対パスもこの 1 回で判定できる
@@ -1526,7 +1526,7 @@ endfunction
 
 function! s:find_heading_lnum(path, heading) abort
   let l:pat = '\C^#\+\s\+\V' . escape(a:heading, '\') . '\m\s*$'
-  return match(readfile(a:path), l:pat) + 1
+  return max([1, match(readfile(a:path), l:pat) + 1])
 endfunction
 
 let s:wikilink_pat = '\v\[\[([^\]]+)\]\]'
@@ -1539,12 +1539,15 @@ endfunction
 
 function! s:resolve_wikilink(inner, bases) abort
   let [l:name, l:heading] = s:split_wikilink(a:inner)
-  let l:file = l:name =~# '\.md$' ? l:name : l:name . '.md'
-  let l:path = empty(l:name) ? '' : s:resolve_path(l:file, a:bases)
-  if empty(l:path) || isdirectory(l:path)
+  let l:cands = []
+  for l:base in a:bases
+    call extend(l:cands, [l:base . '/' . l:name . '.md', l:base . '/' . l:name])
+  endfor
+  let l:found = empty(l:name) ? [] : filter(l:cands, 'filereadable(v:val)')
+  if empty(l:found)
     return ['', 0]
   endif
-  return [l:path, empty(l:heading) ? 0 : s:find_heading_lnum(l:path, l:heading)]
+  return [l:found[0], empty(l:heading) ? 0 : s:find_heading_lnum(l:found[0], l:heading)]
 endfunction
 
 function! s:collect_paths(line, bases) abort
