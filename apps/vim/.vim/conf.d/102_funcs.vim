@@ -1520,9 +1520,8 @@ function! s:add_resolved_path(paths, resolved) abort
 endfunction
 
 function! s:split_wikilink(inner) abort
-  let l:target = substitute(a:inner, '|.*$', '', '')
-  let l:parts = matchlist(l:target, '\v^([^#]*)#(.*)$')
-  return empty(l:parts) ? [trim(l:target), ''] : [trim(l:parts[1]), trim(l:parts[2])]
+  let l:parts = matchlist(a:inner, '\v^([^#|]*)%(#([^|]*))?')
+  return [trim(l:parts[1]), trim(l:parts[2])]
 endfunction
 
 function! s:find_heading_lnum(path, heading) abort
@@ -1530,16 +1529,19 @@ function! s:find_heading_lnum(path, heading) abort
   return match(readfile(a:path), l:pat) + 1
 endfunction
 
-let s:wikilink_pat = '\v\[\[[^\]]+\]\]'
+let s:wikilink_pat = '\v\[\[([^\]]+)\]\]'
+
+function! s:collect_wikilinks(line) abort
+  let l:inners = []
+  call substitute(a:line, s:wikilink_pat, '\=add(l:inners, submatch(1))', 'g')
+  return l:inners
+endfunction
 
 function! s:resolve_wikilink(inner, bases) abort
   let [l:name, l:heading] = s:split_wikilink(a:inner)
   let l:file = l:name =~# '\.md$' ? l:name : l:name . '.md'
   let l:path = empty(l:name) ? '' : s:resolve_path(l:file, a:bases)
   if empty(l:path) || isdirectory(l:path)
-    echohl ErrorMsg
-    echomsg printf('[[%s]]: note not found.', a:inner)
-    echohl None
     return ['', 0]
   endif
   return [l:path, empty(l:heading) ? 0 : s:find_heading_lnum(l:path, l:heading)]
@@ -1547,21 +1549,11 @@ endfunction
 
 function! s:collect_paths(line, bases) abort
   let l:paths = []
-  let l:start = 0
-  while 1
-    let [l:m, l:s, l:e] = matchstrpos(a:line, '\v\[\[\zs[^\]]+\ze\]\]', l:start)
-    if l:s == -1
-      break
-    endif
-    call s:add_resolved_path(l:paths, s:resolve_wikilink(l:m, a:bases))
-    let l:start = l:e
-  endwhile
-  let l:line = substitute(a:line, s:wikilink_pat, ' ', 'g')
   " 1. Markdownリンク [text](path) の () 内を行全体から抽出 (空白を含むパス対応)
   "    () で境界が一意に決まるので token split より先に拾う
   let l:start = 0
   while 1
-    let [l:m, l:s, l:e] = matchstrpos(l:line, '\v\[[^\]]*\]\(\zs[^)]+\ze\)', l:start)
+    let [l:m, l:s, l:e] = matchstrpos(a:line, '\v\[[^\]]*\]\(\zs[^)]+\ze\)', l:start)
     if l:s == -1
       break
     endif
@@ -1569,7 +1561,7 @@ function! s:collect_paths(line, bases) abort
     let l:start = l:e
   endwhile
   " 2. Markdownリンクを除去した残りを空白区切り token として走査 (bare パス)
-  let l:rest = substitute(l:line, '\v\[[^\]]*\]\([^)]+\)', ' ', 'g')
+  let l:rest = substitute(a:line, '\v\[[^\]]*\]\([^)]+\)', ' ', 'g')
   for l:token in split(l:rest, '\s\+')
     call s:add_resolved_path(l:paths, s:resolve_token_as_path(l:token, a:bases))
   endfor
@@ -1674,6 +1666,7 @@ function! OpenUrlOrFilePathOnCursor() range abort
   let l:lines = getline(a:firstline, a:lastline)
   let l:urls = []
   let l:paths = []
+  let l:wikilinks = []
   let l:adrs = []
   let l:tasks_ids = []
   for l:line in l:lines
@@ -1685,21 +1678,30 @@ function! OpenUrlOrFilePathOnCursor() range abort
       continue
     endif
     " URL が無い行だけ token を走査してファイルパス / ADR 参照判定
+    call extend(l:wikilinks, s:collect_wikilinks(l:line))
+    let l:line = substitute(l:line, s:wikilink_pat, ' ', 'g')
     call extend(l:paths, s:collect_paths(l:line, l:bases))
     call extend(l:adrs, s:collect_adrs(l:line))
     call extend(l:tasks_ids, s:collect_tasks_ids(l:line))
   endfor
-  if empty(l:urls) && empty(l:paths) && empty(l:adrs) && empty(l:tasks_ids)
-    if match(l:lines, s:wikilink_pat) >= 0
-      return
-    endif
-    echo "No URL, file path, ADR or tasks ID found."
+  if empty(l:urls) && empty(l:paths) && empty(l:wikilinks) && empty(l:adrs) && empty(l:tasks_ids)
+    echo "No URL, file path, wikilink, ADR or tasks ID found."
     return
   endif
   " URL はブラウザで全部開く
   for l:url in l:urls
     " call openbrowser#open(l:url)
     call system('open ' . shellescape(l:url))
+  endfor
+  for l:inner in l:wikilinks
+    let l:resolved = s:resolve_wikilink(l:inner, l:bases)
+    if empty(l:resolved[0])
+      echohl ErrorMsg
+      echomsg printf('[[%s]]: note not found.', l:inner)
+      echohl None
+      continue
+    endif
+    call add(l:paths, l:resolved)
   endfor
   " ファイルパスは全部タブで開く
   for [l:path, l:lnum] in l:paths

@@ -52,12 +52,13 @@ VIM
 
 new_repo() {
   local repo="${tmproot}/$1"
-  mkdir -p "${repo}/vault"
+  mkdir -p "${repo}/vault/名前" "${repo}/vault/a"
   git -C "${repo}" init -q
   printf '# 先頭\n\ntext\n## 見出し A\nbody\n### a.b (c)\n' >"${repo}/vault/名前.md"
   printf 'x\n' >"${repo}/vault/my note.md"
   printf 'x\n' >"${repo}/vault/a.md"
   printf 'x\n' >"${repo}/vault/b.md"
+  printf 'x\n' >"${repo}/vault/b"
   printf '%s' "${repo}"
 }
 
@@ -102,20 +103,8 @@ main() {
   check '存在しない対象は開かない' \
     '' "$(run_case missing '[[nope]]')"
 
-  check '1 行に複数あれば全て開く' \
+  check '1 行に複数あれば全て開き、同名のファイル・ディレクトリは開かない' \
     'a.md:1 b.md:1' "$(run_case multi '[[a]] and [[b]]')"
-
-  local repo
-  repo=$(new_repo dup)
-  mkdir -p "${repo}/vault/名前" "${repo}/vault/a"
-  printf 'x\n' >"${repo}/vault/b"
-  printf '%s\n' '[[名前]] [[a]] [[b]]' >"${repo}/vault/note.md"
-  : >"${probe}"
-  po_harness="${harness}" po_funcs="${funcs}" \
-    po_note="${repo}/vault/note.md" po_out="${probe}" \
-    nvim --headless --clean -S "${driver}" >/dev/null 2>&1
-  check '同名のファイル・ディレクトリがあっても二重に開かない' \
-    '名前.md:1 a.md:1 b.md:1' "$(tr '\n' ' ' <"${probe}" | sed 's/ $//')"
 
   echo
   echo "pass=${pass} fail=${fail}"
