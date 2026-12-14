@@ -52,7 +52,10 @@ VIM
 
 new_repo() {
   local repo="${tmproot}/$1"
-  mkdir -p "${repo}/vault/名前" "${repo}/vault/a" "${repo}/cwd"
+  mkdir -p "${repo}/vault/名前" "${repo}/vault/a" "${repo}/cwd" "${repo}/vault/sub/deep"
+  printf 'x\n' >"${repo}/vault/sub/x.md"
+  printf 'x\n\n# near\n' >"${repo}/vault/sub/deep/a.md"
+  printf 'x\n' >"${tmproot}/outer.md"
   git -C "${repo}" init -q
   printf '# 先頭\n\ntext\n## 見出し A\nbody\n### a*b.c\n' >"${repo}/vault/名前.md"
   printf 'x\n' >"${repo}/vault/my note.md"
@@ -65,12 +68,13 @@ new_repo() {
 }
 
 run_case() {
-  local repo
+  local repo note
   repo=$(new_repo "$1")
-  printf '%s\n' "$2" >"${repo}/vault/note.md"
+  note="${repo}/${3:-vault/note.md}"
+  printf '%s\n' "$2" >"${note}"
   : >"${probe}"
   (cd "${repo}/cwd" && po_harness="${harness}" po_funcs="${funcs}" \
-    po_note="${repo}/vault/note.md" po_out="${probe}" \
+    po_note="${note}" po_out="${probe}" \
     nvim --headless --clean -S "${driver}" </dev/null >/dev/null 2>&1)
   tr '\n' ' ' <"${probe}" | sed 's/ $//'
 }
@@ -110,6 +114,18 @@ main() {
 
   check 'nvim の cwd は探さない' \
     '' "$(run_case cwd '[[c]]')"
+
+  check '[[dir/名前]] は親ディレクトリを遡って探す' \
+    'x.md:1' "$(run_case ancestor '[[sub/x]]' vault/sub/deep/note.md)"
+
+  check '遡った先でも git root 直下まで探す' \
+    'c.md:1' "$(run_case ancestor_root '[[cwd/c]]' vault/sub/deep/note.md)"
+
+  check '同名なら近いディレクトリを優先する' \
+    'a.md:3' "$(run_case nearest '[[a#near]]' vault/sub/deep/note.md)"
+
+  check 'git root の外は探さない' \
+    '' "$(run_case outside '[[outer]]' vault/sub/deep/note.md)"
 
   run_case backtick "[[~/\`touch ${tmproot}/backtick/pwned\`]]" >/dev/null
   check '名前のバッククォートを command として実行しない' \

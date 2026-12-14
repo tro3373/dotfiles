@@ -1537,6 +1537,23 @@ function! s:collect_wikilinks(line) abort
   return l:inners
 endfunction
 
+function! s:wikilink_bases(bases) abort
+  let l:out = []
+  for l:base in a:bases
+    call s:add_base(l:out, l:base)
+    let l:root = s:git_root_of(l:base)
+    if empty(l:root) || stridx(l:base, l:root . '/') != 0
+      continue
+    endif
+    let l:cur = l:base
+    while l:cur !=# l:root
+      let l:cur = fnamemodify(l:cur, ':h')
+      call s:add_base(l:out, l:cur)
+    endwhile
+  endfor
+  return l:out
+endfunction
+
 function! s:resolve_wikilink(inner, bases) abort
   let [l:name, l:heading] = s:split_wikilink(a:inner)
   let l:cands = []
@@ -1696,8 +1713,9 @@ function! OpenUrlOrFilePathOnCursor() range abort
     " call openbrowser#open(l:url)
     call system('open ' . shellescape(l:url))
   endfor
+  let l:wiki_bases = empty(l:wikilinks) ? [] : s:wikilink_bases(l:bases)
   for l:inner in l:wikilinks
-    let l:resolved = s:resolve_wikilink(l:inner, l:bases)
+    let l:resolved = s:resolve_wikilink(l:inner, l:wiki_bases)
     if empty(l:resolved[0])
       echohl ErrorMsg
       echomsg printf('[[%s]]: note not found.', l:inner)
