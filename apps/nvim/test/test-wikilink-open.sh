@@ -1,16 +1,5 @@
 #!/usr/bin/env bash
 
-# apps/vim/.vim/conf.d/102_funcs.vim の OpenUrlOrFilePathOnCursor が
-# Obsidian の wikilink `[[名前]]` を `名前.md` として解決して開く挙動のテスト
-# (実 nvim headless)。test-path-open.sh と同じ stub harness 方式。
-#
-# 検証対象:
-#   * [[名前]] / 空白を含む名前 / [[名前|別名]] / [[名前.md]]
-#   * [[名前#見出し]] は見出し行へ移動
-#   * 存在しない対象は開かない
-#   * 1 行に複数あれば全て開く
-#   * 名前だけのファイル・ディレクトリがあっても二重に開かない
-
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 funcs=$(cd "${script_dir}/../../vim/.vim/conf.d" && pwd)/102_funcs.vim
 
@@ -21,7 +10,6 @@ probe="${tmproot}/probe.txt"
 pass=0
 fail=0
 
-# desc / expected / actual を比較し、pass・fail カウンタを更新する。
 check() {
   local desc="$1" expected="$2" actual="$3"
   if [[ ${expected} != "${actual}" ]]; then
@@ -47,7 +35,6 @@ function! g:plug.is_installed(name) abort
 endfunction
 VIM
 
-# 開かれたタブごとに "basename:カーソル行" を 1 行ずつ probe に書く (開かれなければ空)。
 driver="${tmproot}/driver.vim"
 cat >"${driver}" <<'VIM'
 execute 'source ' . $po_harness
@@ -63,7 +50,6 @@ call writefile(s:out, $po_out)
 qa!
 VIM
 
-# 隔離 git repo を用意する。ノートは vault/ 配下。$1=repo 名。
 new_repo() {
   local repo="${tmproot}/$1"
   mkdir -p "${repo}/vault"
@@ -75,7 +61,6 @@ new_repo() {
   printf '%s' "${repo}"
 }
 
-# vault/note.md に行を置いて関数を駆動し、開かれたタブを " " 区切りで返す。
 run_case() {
   local repo
   repo=$(new_repo "$1")
