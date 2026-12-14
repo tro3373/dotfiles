@@ -1519,13 +1519,59 @@ function! s:add_resolved_path(paths, resolved) abort
   endif
 endfunction
 
+" Obsidian の wikilink の中身 `名前` `名前|別名` `名前#見出し` `名前#見出し|別名` を
+" [名前, 見出し] に分ける。別名は捨てる。見出しが無ければ ''
+function! s:split_wikilink(inner) abort
+  let l:target = substitute(a:inner, '|.*$', '', '')
+  let l:parts = matchlist(l:target, '\v^([^#]*)#(.*)$')
+  return empty(l:parts) ? [trim(l:target), ''] : [trim(l:parts[1]), trim(l:parts[2])]
+endfunction
+
+" ファイル内で最初に一致する見出し行 (`# 見出し` `## 見出し` ...) の行番号 (1 始まり)
+" 見出しは正規表現でなく文字列として照合する。見つからなければ 0
+function! s:find_heading_lnum(path, heading) abort
+  let l:pat = '\C^#\+\s\+\V' . escape(a:heading, '\') . '\m\s*$'
+  return match(readfile(a:path), l:pat) + 1
+endfunction
+
+" 解決できなかった wikilink の数 (OpenUrlOrFilePathOnCursor が呼び出しごとに 0 に戻す)
+let s:wikilink_misses = 0
+
+" wikilink の中身をノートのパスと行番号に解決する。戻り値: [resolved_path, lnum]
+" ノートが無ければエラーを出して ['', 0]。ファイルは作らない
+function! s:resolve_wikilink(inner, bases) abort
+  let [l:name, l:heading] = s:split_wikilink(a:inner)
+  let l:file = l:name =~# '\.md$' ? l:name : l:name . '.md'
+  let l:path = empty(l:name) ? '' : s:resolve_path(l:file, a:bases)
+  if empty(l:path) || isdirectory(l:path)
+    let s:wikilink_misses += 1
+    echohl ErrorMsg
+    echomsg printf('[[%s]]: note not found.', a:inner)
+    echohl None
+    return ['', 0]
+  endif
+  return [l:path, empty(l:heading) ? 0 : s:find_heading_lnum(l:path, l:heading)]
+endfunction
+
 function! s:collect_paths(line, bases) abort
   let l:paths = []
+  " 0. wikilink [[名前]] を行全体から抽出 (空白・日本語を含む名前対応)
+  "    bare token として二重に解決しないよう、除去した行で以降を走査する
+  let l:start = 0
+  while 1
+    let [l:m, l:s, l:e] = matchstrpos(a:line, '\v\[\[\zs[^\]]+\ze\]\]', l:start)
+    if l:s == -1
+      break
+    endif
+    call s:add_resolved_path(l:paths, s:resolve_wikilink(l:m, a:bases))
+    let l:start = l:e
+  endwhile
+  let l:line = substitute(a:line, '\v\[\[[^\]]+\]\]', ' ', 'g')
   " 1. Markdownリンク [text](path) の () 内を行全体から抽出 (空白を含むパス対応)
   "    () で境界が一意に決まるので token split より先に拾う
   let l:start = 0
   while 1
-    let [l:m, l:s, l:e] = matchstrpos(a:line, '\v\[[^\]]*\]\(\zs[^)]+\ze\)', l:start)
+    let [l:m, l:s, l:e] = matchstrpos(l:line, '\v\[[^\]]*\]\(\zs[^)]+\ze\)', l:start)
     if l:s == -1
       break
     endif
@@ -1533,7 +1579,7 @@ function! s:collect_paths(line, bases) abort
     let l:start = l:e
   endwhile
   " 2. Markdownリンクを除去した残りを空白区切り token として走査 (bare パス)
-  let l:rest = substitute(a:line, '\v\[[^\]]*\]\([^)]+\)', ' ', 'g')
+  let l:rest = substitute(l:line, '\v\[[^\]]*\]\([^)]+\)', ' ', 'g')
   for l:token in split(l:rest, '\s\+')
     call s:add_resolved_path(l:paths, s:resolve_token_as_path(l:token, a:bases))
   endfor
@@ -1635,6 +1681,7 @@ function! OpenUrlOrFilePathOnCursor() range abort
   endif
   " tabedit でカレントバッファが変わるので、対象行と探索ベースは先に集める
   let l:bases = s:search_bases()
+  let s:wikilink_misses = 0
   let l:lines = getline(a:firstline, a:lastline)
   let l:urls = []
   let l:paths = []
@@ -1654,6 +1701,9 @@ function! OpenUrlOrFilePathOnCursor() range abort
     call extend(l:tasks_ids, s:collect_tasks_ids(l:line))
   endfor
   if empty(l:urls) && empty(l:paths) && empty(l:adrs) && empty(l:tasks_ids)
+    if s:wikilink_misses > 0
+      return
+    endif
     echo "No URL, file path, ADR or tasks ID found."
     return
   endif
