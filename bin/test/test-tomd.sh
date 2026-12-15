@@ -37,24 +37,20 @@ run() {
 }
 
 main() {
-  local script_dir tomd_bin
+  local script_dir tomd_bin unpinned
   script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   tomd_bin=$(cd "${script_dir}/.." && pwd)/tomd
   pass=0
   fail=0
   setup
   trap 'rm -rf "${tmproot}"' EXIT
-  export fake_git_out fake_git_rc
+  unpinned="bunx -y github:tro3373/mdl --fallback playwright https://example.com"
 
   check "main の commit を spec に付ける" \
     "bunx -y github:tro3373/mdl#529aeaa3d6f53dc72a962adb6cb3065bca7ad59d --fallback playwright https://example.com" \
     "$(run $'529aeaa3d6f53dc72a962adb6cb3065bca7ad59d\trefs/heads/main\n' 0)"
-  check "ls-remote が失敗したら commit なしの spec で呼ぶ" \
-    "bunx -y github:tro3373/mdl --fallback playwright https://example.com" \
-    "$(run '' 128)"
-  check "ls-remote の出力が空なら commit なしの spec で呼ぶ" \
-    "bunx -y github:tro3373/mdl --fallback playwright https://example.com" \
-    "$(run '' 0)"
+  check "ls-remote が失敗したら commit なしの spec で呼ぶ" "${unpinned}" "$(run '' 128)"
+  check "ls-remote の出力が空なら commit なしの spec で呼ぶ" "${unpinned}" "$(run '' 0)"
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   ((fail == 0))
