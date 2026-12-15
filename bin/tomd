@@ -5,7 +5,7 @@ readonly mdl_repo=tro3373/mdl
 # bunx は spec ごとに cache を持ち、同じ spec では取り直さない
 mdl_spec() {
   local commit
-  commit=$(GIT_TERMINAL_PROMPT=0 timeout 5 git ls-remote "https://github.com/${mdl_repo}" main 2>/dev/null | cut -f1)
+  commit=$(GIT_TERMINAL_PROMPT=0 timeout 5 git ls-remote "https://github.com/${mdl_repo}" refs/heads/main 2>/dev/null | cut -f1)
   echo "github:${mdl_repo}${commit:+#${commit}}"
 }
 

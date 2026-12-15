@@ -21,6 +21,7 @@ setup() {
   mkdir -p "${fakebin}"
   cat >"${fakebin}/git" <<'EOS'
 #!/usr/bin/env bash
+[[ $* != "ls-remote https://github.com/tro3373/mdl refs/heads/main" ]] && exit 2
 [[ ${fake_git_rc} != 0 ]] && exit "${fake_git_rc}"
 printf '%s' "${fake_git_out}"
 EOS
