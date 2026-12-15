@@ -2,7 +2,6 @@
 
 # bin/tomd のユニットテスト (git と bunx を fake に差し替え)。
 #
-# bunx は spec ごとに cache を持ち、同じ spec では取り直さない。
 # 担保したいのは、mdl の main の commit を spec に付けて bunx を呼ぶこと。
 
 check() {
@@ -32,9 +31,9 @@ EOS
   chmod +x "${fakebin}/git" "${fakebin}/bunx"
 }
 
-# fake の git ls-remote の出力と終了コードを渡し、tomd に URL を 1 つ渡す
 run() {
-  fake_git_out="$1" fake_git_rc="$2" PATH="${fakebin}:${PATH}" "${tomd_bin}" https://example.com 2>&1
+  local git_out="$1" git_rc="$2"
+  fake_git_out="${git_out}" fake_git_rc="${git_rc}" PATH="${fakebin}:${PATH}" "${tomd_bin}" https://example.com 2>&1
 }
 
 main() {
