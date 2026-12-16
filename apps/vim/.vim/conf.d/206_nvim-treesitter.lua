@@ -1,5 +1,5 @@
 -- luacheck: globals vim
--- treesitter ハイライト対応ファイルタイプのホワイトリスト
+-- treesitter でハイライトするのは、ホワイトリストの言語と、vim syntax が無い filetype (tla など)
 -- 他ファイルは従来の vim syntax / colorscheme (Apprentice) を維持する
 --
 -- markdown を treesitter 化するのは lua 版 nvim のみ。
@@ -39,14 +39,20 @@ if not vim.g._ts_node_list_compat then
   end
 end
 
+local function has_vim_syntax(buf)
+  local ft = vim.bo[buf].filetype
+  return #vim.api.nvim_get_runtime_file("syntax/" .. ft .. ".vim", false) > 0
+    or #vim.api.nvim_get_runtime_file("syntax/" .. ft .. ".lua", false) > 0
+end
+
 ---@diagnostic disable-next-line: missing-fields
 require("nvim-treesitter.configs").setup({
   ensure_installed = ensure,
   auto_install = true,
   highlight = {
     enable = true,
-    disable = function(lang, _)
-      return not ts_highlight_filetypes[lang]
+    disable = function(lang, buf)
+      return not ts_highlight_filetypes[lang] and has_vim_syntax(buf)
     end,
     additional_vim_regex_highlighting = false,
   },
