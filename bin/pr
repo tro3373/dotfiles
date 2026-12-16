@@ -10,27 +10,33 @@ usage() {
 Make a pull request.
 
   Usage:
-      ${name} [option] [base_branch]
-      ${name} [option] <head_branch> <base_branch>
+      ${name} [option] [[<from>] <to>]
     Options
       -h|--help     : Show this usage
       -i|--issue    : Issue number to link with the PR
       -t|--title "" : Specify title directly
       -b|--body ""  : Specify body directly
+      -y|--yes      : Run without confirmation
       --base        : Print the base branch and exit
 
-    Base branch
-      [base_branch] > \$PR_TARGET_BRANCH > origin/develop (when it exists
-      and the current branch is not develop) > origin's default branch.
+    <from>
+      Omitted : the current local branch.
+      <name>  : push the local branch, then open the PR from it.
+      origin/<name> : open the PR from origin as it is, without push.
+
+    <to>
+      Always a branch on origin. <name> and origin/<name> are the same.
+      Omitted: \$PR_TARGET_BRANCH > origin/develop (when it exists and <from>
+      is not develop, main or master) > origin's default branch.
+
+    When local <from> and <to> have the same name
+      The local branch is renamed, recreated at origin/<to>, and the PR is
+      opened from the new name. Type the name on confirmation, or leave it
+      empty for feature/<date>-<time>.
 
     Title / Body
-      Title: -t, else the subject of the only commit, else "Merge <head> to <base>".
-      Body : -b, else "<head> => <base>". -i appends the linked issues.
-
-    Head branch
-      Omitted: push the current branch and open the PR from it.
-      Given: open the PR from origin/<head_branch> as it is, without checkout or push.
-        e.g. ${name} develop staging-kyotanabe
+      Title: -t, else the subject of the only commit, else "Merge <from> to <to>".
+      Body : -b, else "<from> => <to>". -i appends the linked issues.
 
 EOF
   exit "${rc}"
@@ -40,13 +46,15 @@ readonly depends=(gh)
 issues=
 title=
 body=
-pr_title=
-pr_body=
-target_branch=
-head_branch=
-head_ref=HEAD
-current_branch=
+from=
+to=
+head=
+head_ref=
+is_local=1
+needs_rename=0
 base_only=0
+assume_yes=0
+request=PR
 
 has() { command -v "${1}" >&/dev/null; }
 hass() { for _arg in "$@"; do has "$_arg" || die "==> No $_arg command exist."; done; }
@@ -70,6 +78,7 @@ initialize() {
       -i | --issue) shift && issues="$1" ;;
       -t | --title) shift && title="$1" ;;
       -b | --body) shift && body="$1" ;;
+      -y | --yes) assume_yes=1 ;;
       --base) base_only=1 ;;
       -*) usage 2 "Unknown option: $1" ;;
       *) positionals+=("$1") ;;
@@ -78,59 +87,97 @@ initialize() {
   done
   case ${#positionals[@]} in
     0) ;;
-    1) target_branch=${positionals[0]} ;;
-    2) head_branch=${positionals[0]} target_branch=${positionals[1]} ;;
-    *) usage 1 "Too many branches: ${positionals[*]}" ;;
+    1) to=${positionals[0]} ;;
+    2) from=${positionals[0]} to=${positionals[1]} ;;
+    *) usage 2 "Too many branches: ${positionals[*]}" ;;
   esac
   hass "${depends[@]}"
   set -eo pipefail
-  # web_url=$(create_pr_with_push) の中で gh pr create が落ちても止まるように
+  # web_url=$(create_request) の中で gh pr create が落ちても止まるように
   shopt -s inherit_errexit
-  current_branch=$(git rev-parse --abbrev-ref HEAD)
-}
-
-# head を指定したらローカルのブランチは使わない。
-# ローカルが古いまま PR の本文を作らないよう、origin の最新どうしで比べる
-use_head_branch() {
-  [[ -z $head_branch ]] && return
-  info "==> Git fetching.."
-  git fetch origin 1>&2
-  current_branch=${head_branch#origin/}
-  head_ref=origin/$current_branch
-  target_branch=origin/${target_branch#origin/}
-}
-
-find_target_branch_with_fetch() {
-  [[ -n $PR_TARGET_BRANCH ]] && echo "$PR_TARGET_BRANCH" && return
-  if [[ $current_branch =~ ^(main|master)$ ]]; then
-    die "==> Current branch is $current_branch. Please checkout to other branch."
+  if is_origin_gitlab; then
+    request=MR
   fi
-  [[ $current_branch == "develop" ]] && confirm_push_to_develop
+}
 
-  info "==> Git fetching.."
-  git fetch origin 1>&2
+is_origin_gitlab() { git remote get-url origin 2>/dev/null | grep -q gitlab; }
+ref_exists() { git rev-parse --verify -q "$1" >/dev/null; }
 
-  info "==> Finding target branch.."
-  if [[ $current_branch != "develop" ]] && git rev-parse --verify -q refs/remotes/origin/develop >/dev/null; then
-    echo origin/develop
+commits() {
+  local unit=commits
+  if [[ $1 -eq 1 ]]; then
+    unit=commit
+  fi
+  echo "$1 $unit"
+}
+
+resolve_from() {
+  from=${from:-$(git branch --show-current)}
+  [[ -z $from ]] && die "==> Error: HEAD is detached. Pass <from> and <to>."
+  head=${from#origin/}
+  head_ref=refs/heads/$head
+  if [[ $from == origin/* ]]; then
+    is_local=0
+    head_ref=refs/remotes/origin/$head
+  fi
+  ref_exists "$head_ref" && return
+  if [[ $is_local -eq 1 ]] && ref_exists "refs/remotes/origin/$head"; then
+    die "==> Error: No local branch: $head. To open it from origin, run: $(basename "$0") origin/$head ${to:-<to>}"
+  fi
+  die "==> Error: Branch not found: $from"
+}
+
+find_to() {
+  [[ -n $PR_TARGET_BRANCH ]] && echo "$PR_TARGET_BRANCH" && return
+  if [[ ! $head =~ ^(develop|main|master)$ ]] && ref_exists refs/remotes/origin/develop; then
+    echo develop
     return
   fi
   # refs/remotes/origin/HEAD は clone 以外の repo に無いので、origin に聞く
-  local default_base
-  default_base=$(git ls-remote --symref origin HEAD | awk '/^ref:/ { sub("refs/heads/", "", $2); print "origin/" $2; exit }')
-  [[ $default_base == "origin/$current_branch" ]] && die "==> Current branch is origin's default branch. Pass the base branch explicitly."
-  echo "$default_base"
+  git ls-remote --symref origin HEAD | awk '/^ref:/ { sub("refs/heads/", "", $2); print $2; exit }'
 }
 
-confirm_push_to_develop() {
-  # --base は push しないので確認は要らない
-  [[ $base_only -eq 1 ]] && return
-  warn "==> Current branch is $current_branch. Local changes will be pushed to $current_branch."
-  if [[ ! -t 0 ]]; then
-    die "==> Not a tty. Pass the base branch explicitly instead of confirming."
+resolve_to() {
+  to=${to:-$(find_to)}
+  to=${to#origin/}
+  [[ -z $to ]] && die "==> Error: No base branch found."
+  ref_exists "refs/remotes/origin/$to" && return
+  die "==> Error: Branch not found: origin/$to"
+}
+
+# from と origin の同名ブランチの差を見て、from_label と needs_rename を決める。
+compare_with_origin() {
+  from_label=$from
+  [[ $is_local -eq 0 ]] && return
+  if ! ref_exists "refs/remotes/origin/$head"; then
+    from_label="$head (local, not on origin yet)"
+    return
   fi
-  warn "==> Press Enter to continue..(Cancel: Ctrl+C)"
-  read -r _
+
+  local counts behind ahead
+  counts=$(git rev-list --left-right --count "refs/remotes/origin/$head...$head_ref")
+  behind=${counts%%$'\t'*}
+  ahead=${counts##*$'\t'}
+  if [[ $head == "$to" ]]; then
+    needs_rename=1
+  fi
+  if [[ $needs_rename -eq 0 && $behind -gt 0 ]]; then
+    die "==> Error: Local $head is $(commits "$behind") behind origin/$head. Pull it, or run: $(basename "$0") origin/$head $to"
+  fi
+
+  from_label="$head (local, $(commits "$ahead") ahead of origin/$head)"
+  if [[ $behind -gt 0 ]]; then
+    from_label="$head (local, $(commits "$ahead") ahead of and $(commits "$behind") behind origin/$head)"
+  fi
+  if [[ $ahead -eq 0 && $behind -eq 0 ]]; then
+    from_label="$head (local, same as origin/$head)"
+  fi
+}
+
+count_commits() {
+  commit_count=$(git rev-list --count "refs/remotes/origin/$to..$head_ref")
+  [[ $commit_count -eq 0 ]] && die "==> Error: Nothing to open: $from has no commits ahead of origin/$to."
+  commit_subject=$(git log -1 --format=%s "$head_ref")
 }
 
 cat_issue() {
@@ -141,96 +188,151 @@ $(echo "$issues" | tr ',' '\n' | sed -e 's/^/- #/')
 EOF
 }
 
-create_pr_parts() {
-  local commit_count
-  commit_count=$(git rev-list --count "$target_branch".."$head_ref")
-  if [[ $commit_count -eq 0 ]]; then
-    warn "No changes"
-    exit 0
-  fi
-
-  info "==> Creating title/body.."
+# $1 を head の名前として title と body を作る。
+build_parts() {
   pr_title=$(printf '%s' "$title")
   if [[ -z $pr_title && $commit_count -eq 1 ]]; then
-    pr_title=$(git log -1 --format=%s "$head_ref")
+    pr_title=$commit_subject
   fi
-  [[ -z $pr_title ]] && pr_title="Merge $current_branch to $_target_branch"
+  pr_title=${pr_title:-Merge $1 to $to}
 
-  pr_body=$(printf '%s' "${body:-$current_branch => $_target_branch}")
-  [[ -n $issues ]] && pr_body+=$'\n\n'$(cat_issue)
-  return 0
+  pr_body=$(printf '%s' "${body:-$1 => $to}")
+  if [[ -n $issues ]]; then
+    pr_body+=$'\n\n'$(cat_issue)
+  fi
 }
 
-create_pr_with_push() {
-  push_current_branch
-  is_origin_is_gitlab && {
-    dump_pr_or_mr MR
+# $1 を head の名前として、実行する手順を出す。
+cat_steps() {
+  if [[ $needs_rename -eq 1 ]]; then
+    echo "Rename   $head => $1"
+    echo "Recreate $head at origin/$head"
+  fi
+  if [[ $is_local -eq 1 ]]; then
+    echo "Push     $1 => origin"
+  fi
+  echo "Open $request  $1 => $to"
+}
+
+show_plan() {
+  build_parts "$1"
+  _ink yellow <<EOF
+==> Plan
+   from: $from_label
+     to: origin/$to
+  title: $pr_title
+   body: $(sed '2,$s/^./         &/' <<<"$pr_body")
+
+$(cat_steps "$1" | awk '{ print "  " NR ". " $0 }')
+EOF
+  echo >&2
+}
+
+is_usable_name() {
+  if [[ $1 == -* ]] || ! git check-ref-format "refs/heads/$1"; then
+    warn "==> Invalid branch name: $1"
+    return 1
+  fi
+  if ref_exists "refs/heads/$1" || ref_exists "refs/remotes/origin/$1"; then
+    warn "==> Branch already exists: $1"
+    return 1
+  fi
+}
+
+ask() { read -r -p "$1" answer || die "==> Canceled."; }
+
+confirm() {
+  local default_name='' label=$head answer
+  new_head=$head
+  if [[ $needs_rename -eq 1 ]]; then
+    default_name=feature/$(date +%Y%m%d-%H%M%S)
+    new_head=$default_name
+    label='<branch>'
+  fi
+  if [[ $assume_yes -eq 1 ]]; then
+    show_plan "$new_head"
+    return
+  fi
+
+  show_plan "$label"
+  if [[ ! -t 0 ]]; then
+    die "==> Error: Not a tty. Pass -y to run without confirmation."
+  fi
+  if [[ $needs_rename -eq 0 ]]; then
+    ask "==> Press Enter to run (Ctrl+C: cancel): "
+    return
+  fi
+  while true; do
+    ask "==> Type <branch> and press Enter to run (empty: $default_name, Ctrl+C: cancel): "
+    new_head=${answer:-$default_name}
+    is_usable_name "$new_head" && break
+  done
+}
+
+rename_head() {
+  [[ $needs_rename -eq 0 ]] && return
+  info "==> Renaming $head => $new_head.."
+  git branch -m "$head" "$new_head" 1>&2
+  git branch "$head" "refs/remotes/origin/$head" 1>&2
+}
+
+push_head() {
+  [[ $is_local -eq 0 ]] && return
+  info "==> Pushing $new_head.."
+  git push -u origin "$new_head" 1>&2 && return
+  if [[ $needs_rename -eq 1 ]]; then
+    warn "==> Restoring the branch name: $new_head => $head"
+    git branch -M "$new_head" "$head" 1>&2
+    git branch --set-upstream-to="origin/$head" "$head" 1>&2
+  fi
+  die "==> Error: Failed to push $new_head."
+}
+
+create_request() {
+  info "==> Creating $request.."
+  if [[ $request == MR ]]; then
     create_mr
     return
-  }
-  dump_pr_or_mr PR
+  fi
   create_pr
 }
 
-push_current_branch() {
-  [[ -n $head_branch ]] && return
-  info "==> Pushing commits.."
-  git push -u origin "$current_branch" 1>&2
-}
-
-is_origin_is_gitlab() { git remote get-url origin 2>/dev/null | grep -q gitlab; }
-dump_pr_or_mr() {
-  info "==> Creating $1!.."
-  # shellcheck disable=SC2016
-  cat <<EOF | ink yellow
-branch: $current_branch ==> $_target_branch
- title: $pr_title
-  body:
-$(sed 's/"/\\"/g; s/`/\\`/g' <<<"$pr_body")
-EOF
-}
-
 create_pr() {
-  # Make PR
   printf '%s\n' "$pr_body" |
     gh pr create \
-      --base "$_target_branch" \
-      --head "$current_branch" \
+      --base "$to" \
+      --head "$new_head" \
       --title "$pr_title" \
       --body-file - 1>&2
-  # Mark PR as ready
-  # --draft
-  # gh pr ready 1>&2
-  gh pr view "$current_branch" --json url --jq '.url'
+  gh pr view "$new_head" --json url --jq '.url'
 }
 
 create_mr() {
-  # --draft
   glab mr create \
-    --target-branch "$_target_branch" \
-    --source-branch "$current_branch" \
+    --target-branch "$to" \
+    --source-branch "$new_head" \
     --title "$pr_title" \
     --description "$pr_body" 1>&2
-  glab mr view "$current_branch" --json webUrl --jq '.webUrl'
+  glab mr view "$new_head" --json webUrl --jq '.webUrl'
 }
 
 main() {
   initialize "$@"
-  use_head_branch
+  info "==> Git fetching.."
+  git fetch origin 1>&2
+  resolve_from
+  resolve_to
+  [[ $base_only -eq 1 ]] && echo "origin/$to" && return
 
-  if [[ -z $target_branch ]]; then
-    target_branch=$(find_target_branch_with_fetch)
-    if [[ -z $target_branch ]]; then
-      die "==> No target branch found."
-    fi
-  fi
-  info "==> Target branch: $target_branch"
-  [[ $base_only -eq 1 ]] && echo "$target_branch" && return
-
-  _target_branch=${target_branch#origin/}
-  create_pr_parts
-  web_url=$(create_pr_with_push)
-  info "==> PR created successfully! see: $web_url"
+  local from_label commit_count commit_subject pr_title pr_body new_head web_url
+  count_commits
+  compare_with_origin
+  confirm
+  build_parts "$new_head"
+  rename_head
+  push_head
+  web_url=$(create_request)
+  info "==> $request created successfully! see: $web_url"
   open "$web_url"
   info "==> Done!"
 }
