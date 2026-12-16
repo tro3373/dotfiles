@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+
+# bin/tomd のユニットテスト (git と bunx を fake に差し替え)。
+#
+# 担保したいのは、mdl の main の commit を spec に付けて bunx を呼ぶこと。
+
+check() {
+  local desc="$1" expected="$2" actual="$3"
+  if [[ ${expected} != "${actual}" ]]; then
+    fail=$((fail + 1))
+    printf 'FAIL - %s\n  expected: %q\n  actual:   %q\n' "${desc}" "${expected}" "${actual}"
+    return
+  fi
+  pass=$((pass + 1))
+  printf 'ok   - %s\n' "${desc}"
+}
+
+setup() {
+  tmproot=$(mktemp -d)
+  fakebin="${tmproot}/bin"
+  mkdir -p "${fakebin}"
+  cat >"${fakebin}/git" <<'EOS'
+#!/usr/bin/env bash
+[[ $* != "ls-remote https://github.com/tro3373/mdl refs/heads/main" ]] && exit 2
+[[ ${fake_git_rc} != 0 ]] && exit "${fake_git_rc}"
+printf '%s' "${fake_git_out}"
+EOS
+  cat >"${fakebin}/bunx" <<'EOS'
+#!/usr/bin/env bash
+echo "bunx $*"
+EOS
+  chmod +x "${fakebin}/git" "${fakebin}/bunx"
+}
+
+run() {
+  local git_out="$1" git_rc="$2"
+  fake_git_out="${git_out}" fake_git_rc="${git_rc}" PATH="${fakebin}:${PATH}" "${tomd_bin}" https://example.com 2>&1
+}
+
+main() {
+  local script_dir tomd_bin unpinned
+  script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+  tomd_bin=$(cd "${script_dir}/.." && pwd)/tomd
+  pass=0
+  fail=0
+  setup
+  trap 'rm -rf "${tmproot}"' EXIT
+  unpinned="bunx -y github:tro3373/mdl --fallback playwright https://example.com"
+
+  check "main の commit を spec に付ける" \
+    "bunx -y github:tro3373/mdl#529aeaa3d6f53dc72a962adb6cb3065bca7ad59d --fallback playwright https://example.com" \
+    "$(run $'529aeaa3d6f53dc72a962adb6cb3065bca7ad59d\trefs/heads/main\n' 0)"
+  check "ls-remote が失敗したら commit なしの spec で呼ぶ" "${unpinned}" "$(run '' 128)"
+  check "ls-remote の出力が空なら commit なしの spec で呼ぶ" "${unpinned}" "$(run '' 0)"
+
+  printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
+  ((fail == 0))
+}
+
+main "$@"
