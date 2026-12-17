@@ -14,7 +14,11 @@ A shell starts in the worktree. Exiting the shell removes the worktree.
 
   Usage:
       ${name} [N]
+      ${name} --auto
     Options
+      --auto    : Reset to the merge-base with origin's default branch (no fzf).
+                  Runs 'tig status' when GIT_REVIEW_CMD is empty.
+                  Does nothing when the branch has no commits of its own.
       -h|--help : Show this usage
     Notes
       Arguments are passed to git_reset (no arg: pick the base with fzf).
@@ -65,11 +69,35 @@ cleanup() {
   info "==> Removed: $wt"
 }
 
+# stdout: origin の既定ブランチとの分岐点から HEAD までの first-parent のコミット数。
+auto_count() {
+  local default base
+  default=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) ||
+    die "==> refs/remotes/origin/HEAD not found. Run: git remote set-head origin --auto"
+  base=$(git merge-base "$default" HEAD) || die "==> No merge-base with $default"
+  git rev-list --count --first-parent "${base}..HEAD"
+}
+
 main() {
   set -euo pipefail
-  [[ ${1:-} == -h || ${1:-} == --help ]] && usage 0
+  local auto=''
+  case "${1:-}" in
+    -h | --help) usage 0 ;;
+    --auto) auto=1 ;;
+  esac
   hass git fzf
   repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || die "==> Not git repository"
+  if [[ -n $auto ]]; then
+    [[ $# -ne 1 ]] && usage 2 "--auto takes no other arguments"
+    local count
+    count=$(auto_count)
+    if [[ $count -eq 0 ]]; then
+      echo "==> No commits on this branch beyond the default branch. Nothing to review." >&2
+      return 0
+    fi
+    set -- "$count"
+    GIT_REVIEW_CMD="${GIT_REVIEW_CMD:-tig status}"
+  fi
   local target name
   target=$(git rev-parse HEAD)
   name=$(git symbolic-ref -q --short HEAD || git rev-parse --short HEAD)
