@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
 
-# bin/tmux-claude-copy-mode と、apps/tmux/.tmux.conf の copy mode の binding のテスト (実 tmux 使用)。
-# Claude Code の代わりに、全画面表示と書き出しを真似る fake の claude を pane で動かす。
-
 check() {
   local desc="$1" expected="$2" actual="$3"
   if [[ ${expected} != "${actual}" ]]; then
@@ -14,16 +11,16 @@ check() {
   printf 'ok   - %s\n' "${desc}"
 }
 
-# ctrl+o で transcript を開き、[ で会話を履歴へ書き出し、q で全画面表示へ戻る。
 write_fake_claude() {
   cat >"${tmp}/fake-claude" <<'EOF'
 #!/usr/bin/env bash
+ctrl_o=$'\x0f'
 fullscreen() { printf '\e[?1049h\e[H\e[2Jprompt\n'; }
 stty raw -echo
 fullscreen
 while IFS= read -rsn1 key; do
   case "${key}" in
-    $'\x0f') printf '\e[H\e[2Jtranscript\n' ;;
+    "${ctrl_o}") printf '\e[H\e[2Jtranscript\n' ;;
     '[') printf '\e[?1049l'; seq -f 'line %g' 300 | sed 's/$/\r/' ;;
     q) fullscreen ;;
   esac
@@ -46,14 +43,12 @@ wait_for() {
 }
 
 # send-keys で pane に送ったキーは binding を通らない。
-# 別の session の pane で client を attach し、その端末へ打つ。
 prefix_key() {
   tmux select-window -t "$1"
   tmux send-keys -t keyboard C-t "$2"
 }
 
 start_server() {
-  # zsh -ic が rc で PATH を書き換えず、worktree の bin/ を引くようにする
   PATH="${bin_dir}:${PATH}" ZDOTDIR="${tmp}/zdotdir" \
     tmux -f "${conf}" new-session -d -s t -n claude -x 120 -y 30 \
     "exec -a claude bash '${tmp}/fake-claude'"
@@ -74,7 +69,6 @@ test_claude_pane() {
     tmux send-keys -t t:claude -X cancel
     wait_for t:claude '#{alternate_on}' 1 || true
     check "${key}: copy mode を抜けると全画面表示に戻る" '1' "$(pane_value t:claude '#{alternate_on}')"
-    # 次の key で、前の key の書き出しを先頭の行と取り違えないようにする
     tmux clear-history -t t:claude
   done
 }
