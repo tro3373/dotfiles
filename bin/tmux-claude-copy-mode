@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+${name} - Write Claude Code's fullscreen conversation to the tmux history and enter copy mode.
+
+  ${name} PANE_ID  # Send ctrl+o and [ to Claude in PANE_ID, then enter copy mode
+  ${name} -h       # Show this usage
+
+Leaving copy mode sends q to Claude to return to fullscreen
+(the pane-mode-changed hook in .tmux.conf reads @claude_dumped).
+
+Exit codes: 0 success / 1 failure / 2 usage error
+EOF
+  exit "${rc}"
+}
+
+readonly poll_interval=0.05
+readonly poll_limit=100
+
+pane_value() {
+  tmux display -p -t "${pane}" "$1"
+}
+
+screen_changed() {
+  [[ $(tmux capture-pane -p -t "${pane}") != "${screen_before}" ]]
+}
+
+left_alternate_screen() {
+  [[ $(pane_value '#{alternate_on}') == 0 ]]
+}
+
+history_settled() {
+  local size
+  size=$(pane_value '#{history_size}')
+  [[ ${size} == "${last_history_size}" ]] && return 0
+  last_history_size="${size}"
+  return 1
+}
+
+wait_until() {
+  local _
+  for _ in $(seq "${poll_limit}"); do
+    "$@" && return 0
+    sleep "${poll_interval}"
+  done
+  return 1
+}
+
+fail() {
+  tmux display-message -t "${pane}" "tmux-claude-copy-mode: $1"
+  echo "==> Error: $1" >&2
+  return 1
+}
+
+main() {
+  set -euo pipefail
+  case "${1:-}" in
+    -h | --help) usage 0 ;;
+    '') usage 2 "PANE_ID is required" ;;
+  esac
+  local pane="$1" screen_before last_history_size=''
+
+  screen_before=$(tmux capture-pane -p -t "${pane}")
+  tmux send-keys -t "${pane}" C-o
+  wait_until screen_changed || fail "ctrl+o did not open the transcript"
+  tmux send-keys -t "${pane}" '['
+  wait_until left_alternate_screen || fail "[ did not write the transcript to the history"
+  wait_until history_settled || fail "the history kept growing"
+  tmux set -p -t "${pane}" @claude_dumped 1
+  tmux copy-mode -t "${pane}"
+  tmux display-message -t "${pane}" "Copy mode (Claude transcript)"
+}
+
+main "$@"
