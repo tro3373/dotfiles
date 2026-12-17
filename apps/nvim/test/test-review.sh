@@ -57,8 +57,8 @@ run_case() {
   local mode="$1" file="$2" tmux="${3:-}"
   : >"${probe}"
   (
-    unset TMUX
-    [[ -n ${tmux} ]] && export TMUX="${tmux}"
+    unset TMUX TMUX_PANE
+    [[ -n ${tmux} ]] && export TMUX="${tmux}" TMUX_PANE='%9'
     rv_conf="${conf}" rv_mode="${mode}" rv_file="${file}" rv_cwd="${repo}" rv_out="${probe}" \
       nvim --headless --clean -l "${driver}" >/dev/null 2>&1
   )
@@ -74,7 +74,7 @@ main() {
   local outside="${tmproot}/outside/task.md"
 
   check 'tmux 内: cwd の下の pane で git_review --auto' \
-    "system tmux split-window -v -c ${repo} git_review --auto" \
+    "system tmux split-window -v -t %9 -c ${repo} git_review --auto || read -r -p 'Press Enter to close' _" \
     "$(run_case launch "${outside}" /tmp/tmux-sock,1,0)"
 
   check 'tmux 外: 新しいタブの terminal で cwd (repo の外のファイルを開いていても)' \

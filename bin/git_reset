@@ -264,9 +264,11 @@ main() {
 
   # フラグはどの位置でもよい。非フラグ引数は mode 依存: restore なら復元先 hash
   # (無指定で fzf)、push なら undo する個数 (無指定でベース選択の fzf)。
-  local mode=push force=0 target='' arg pick=''
+  # --to=<rev> は push の reset 先を revision で渡す。merge を含む履歴では件数で表せない。
+  local mode=push force=0 target='' arg pick='' to=''
   for arg in "$@"; do
     case "$arg" in
+      --to=*) to="${arg#--to=}" ;;
       -r) mode=restore ;;
       -c) mode=clean ;;
       -v) mode=viewmarker ;;
@@ -286,6 +288,10 @@ main() {
     clean) cmd_clean ;;
     viewmarker) echo "$marker" | v ;;
     push)
+      if [[ -n $to ]]; then
+        cmd_push "$to"
+        return
+      fi
       pick=$(resolve_push_target "$target")
       [[ -z $pick ]] && return 0
       cmd_push "$pick"

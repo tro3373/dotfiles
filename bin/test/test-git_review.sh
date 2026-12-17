@@ -185,6 +185,22 @@ test_auto_counts_first_parent_commits() {
   check '--auto: 複数 commit でも分岐点まで戻す' 'commit B' "$(tig_value head)"
 }
 
+test_auto_resets_to_merge_base_after_merging_default() {
+  new_repo
+  add_origin
+  git -C "${repo}" checkout -q main
+  echo M >"${repo}/m"
+  git -C "${repo}" add -A
+  git -C "${repo}" commit -qm 'commit M'
+  git -C "${repo}" push -q origin main
+  git -C "${repo}" checkout -q feature
+  git -C "${repo}" merge -q --no-edit main
+  echo D >"${repo}/f"
+  git -C "${repo}" commit -qam 'commit D'
+  run_auto >/dev/null 2>&1
+  check '--auto: default を merge 済みでも分岐点まで戻す' 'commit M' "$(tig_value head)"
+}
+
 test_auto_respects_git_review_cmd() {
   new_repo
   add_origin
@@ -193,13 +209,13 @@ test_auto_respects_git_review_cmd() {
   check '--auto: GIT_REVIEW_CMD があればそれを使う' 'custom' "$(cat "${tig_log}")"
 }
 
-test_auto_no_commits_is_noop() {
+test_auto_no_commits_fails() {
   new_repo
   git -C "${repo}" checkout -q main
   add_origin
   local err rc=0
   err=$(run_auto 2>&1 >/dev/null) || rc=$?
-  check '--auto: 差分なしは exit 0' '0' "${rc}"
+  check '--auto: 差分なしは exit 1' '1' "${rc}"
   check '--auto: 差分なしは理由を stderr へ' 'yes' "$([[ ${err} == *'Nothing to review'* ]] && echo yes || echo no)"
   check '--auto: 差分なしは tig を起動しない' 'no' "$([[ -e ${tig_log} ]] && echo yes || echo no)"
   check '--auto: 差分なしは worktree を残さない' '1' "$(worktree_count)"
@@ -238,8 +254,9 @@ main() {
   test_invalid_argument_removes_worktree
   test_auto_resets_to_merge_base_and_runs_tig
   test_auto_counts_first_parent_commits
+  test_auto_resets_to_merge_base_after_merging_default
   test_auto_respects_git_review_cmd
-  test_auto_no_commits_is_noop
+  test_auto_no_commits_fails
   test_auto_without_origin_head_fails
   test_auto_rejects_extra_args
 

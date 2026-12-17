@@ -1,7 +1,16 @@
 local function review()
   local cwd = vim.fn.getcwd()
   if vim.env.TMUX then
-    vim.system({ "tmux", "split-window", "-v", "-c", cwd, "git_review", "--auto" })
+    vim.system({
+      "tmux",
+      "split-window",
+      "-v",
+      "-t",
+      vim.env.TMUX_PANE,
+      "-c",
+      cwd,
+      "git_review --auto || read -r -p 'Press Enter to close' _",
+    })
     return
   end
   vim.cmd.tabnew()
