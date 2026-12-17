@@ -221,8 +221,31 @@ test_auto_no_commits_fails() {
   check '--auto: 差分なしは worktree を残さない' '1' "$(worktree_count)"
 }
 
+test_auto_without_origin_uses_local_default() {
+  new_repo
+  run_auto >/dev/null 2>&1
+  check '--auto: origin なしは local の main との分岐点' 'commit B' "$(tig_value head)"
+
+  new_repo
+  git -C "${repo}" branch -q -m main master
+  run_auto >/dev/null 2>&1
+  check '--auto: origin も main もなければ master との分岐点' 'commit B' "$(tig_value head)"
+}
+
+test_auto_without_any_default_fails() {
+  new_repo
+  git -C "${repo}" branch -q -m main trunk
+  local err rc=0
+  err=$(run_auto 2>&1 >/dev/null) || rc=$?
+  check '--auto: 比べるブランチなしは exit 1' '1' "${rc}"
+  check '--auto: 比べるブランチなしは理由を stderr へ' 'yes' "$([[ ${err} == *'no local main or master'* ]] && echo yes || echo no)"
+  check '--auto: 比べるブランチなしは worktree を残さない' '1' "$(worktree_count)"
+}
+
 test_auto_without_origin_head_fails() {
   new_repo
+  add_origin
+  git -C "${repo}" remote set-head origin -d
   local err rc=0
   err=$(run_auto 2>&1 >/dev/null) || rc=$?
   check '--auto: origin/HEAD なしは exit 1' '1' "${rc}"
@@ -257,6 +280,8 @@ main() {
   test_auto_resets_to_merge_base_after_merging_default
   test_auto_respects_git_review_cmd
   test_auto_no_commits_fails
+  test_auto_without_origin_uses_local_default
+  test_auto_without_any_default_fails
   test_auto_without_origin_head_fails
   test_auto_rejects_extra_args
 

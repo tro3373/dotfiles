@@ -16,7 +16,8 @@ A shell starts in the worktree. Exiting the shell removes the worktree.
       ${name} [N]
       ${name} --auto
     Options
-      --auto    : Reset to the merge-base with origin's default branch.
+      --auto    : Reset to the merge-base with origin's default branch
+                  (without an origin remote: local main or master).
                   Runs 'tig status' when GIT_REVIEW_CMD is empty.
                   Exits 1 when the branch has no commits of its own.
       -h|--help : Show this usage
@@ -69,10 +70,23 @@ cleanup() {
   info "==> Removed: $wt"
 }
 
+default_branch() {
+  git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null && return 0
+  if git remote get-url origin &>/dev/null; then
+    die "==> refs/remotes/origin/HEAD not found. Run: git remote set-head origin --auto"
+  fi
+  local name
+  for name in main master; do
+    git show-ref --verify --quiet "refs/heads/$name" || continue
+    echo "refs/heads/$name"
+    return 0
+  done
+  die "==> No origin remote and no local main or master. Run: $(basename "$0") [N]"
+}
+
 default_branch_merge_base() {
   local default
-  default=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) ||
-    die "==> refs/remotes/origin/HEAD not found. Run: git remote set-head origin --auto"
+  default=$(default_branch) || exit 1
   git merge-base "$default" HEAD || die "==> No merge-base with $default"
 }
 
