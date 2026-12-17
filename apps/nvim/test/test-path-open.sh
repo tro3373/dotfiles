@@ -12,6 +12,7 @@
 #   * 行番号なし : path                          => 1 行目
 #   * 単一行     : path:42 / path:+42 / path#L42 => 42 行目
 #   * 範囲       : path:42-99 / path#L42-L99     => 開始行 42 (終了行は無視)
+#   * 末尾一致   : そのままで見つからなければ、パスの末尾が一致する追跡ファイル 1 件
 #   * 存在しない : 解決できないパスは開かない (ERROR)
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -57,12 +58,13 @@ execute 'source ' . $po_harness
 execute 'source ' . $po_funcs
 execute 'edit ' . fnameescape($po_note)
 let g:before = tabpagenr('$')
-silent! call OpenUrlOrFilePathOnCursor()
+let g:msg = execute('call OpenUrlOrFilePathOnCursor()', 'silent!')
 " 1 行目: 開かれたファイルの basename (無ければ ERROR) / 2 行目: カーソル行
+" 3 行目: 開かれたファイルのフルパス / 4 行目以降: 表示されたメッセージ
 if tabpagenr('$') > g:before
-  call writefile([fnamemodify(bufname(winbufnr(0)), ':t'), string(line('.'))], $po_out)
+  call writefile([fnamemodify(bufname(winbufnr(0)), ':t'), string(line('.')), expand('%:p')] + split(g:msg, "\n"), $po_out)
 else
-  call writefile(['ERROR', '0'], $po_out)
+  call writefile(['ERROR', '0', ''] + split(g:msg, "\n"), $po_out)
 endif
 qa!
 VIM
@@ -94,6 +96,71 @@ run_case() {
   printf '%s:%s' "$(sed -n 1p "${probe}" 2>/dev/null)" "$(sed -n 2p "${probe}" 2>/dev/null)"
 }
 
+# 追跡ファイルを repo に足す。$1=repo, $2...=repo からの相対パス。
+add_tracked() {
+  local repo="$1" path
+  shift
+  for path in "$@"; do
+    mkdir -p "$(dirname "${repo}/${path}")"
+    seq 200 >"${repo}/${path}"
+    git -C "${repo}" add -- "${path}"
+  done
+}
+
+# 直前の _drive の結果を "repo からの相対パス:カーソル行" で返す。$1=repo。
+opened() {
+  local path
+  path=$(sed -n 3p "${probe}")
+  printf '%s:%s' "${path#"$1"/}" "$(sed -n 2p "${probe}")"
+}
+
+# 書かれたパスを、追跡ファイルのパスの末尾と比べて開く挙動。
+test_suffix() {
+  local repo other
+
+  repo=$(new_repo suffix)
+  add_tracked "${repo}" api/app/internal/x.go api/app/xinternal/y.go \
+    api/app/internal/dup.go batch/internal/dup.go \
+    internal/direct.go api/app/internal/direct.go 'web/app/[id]/page.tsx' web/app/i/page.tsx
+  mkdir -p "${repo}/sub/internal"
+  seq 200 >"${repo}/sub/internal/untracked.go"
+
+  _drive "${repo}" '- internal/x.go:157'
+  check '末尾が一致する追跡ファイルを開く' 'api/app/internal/x.go:157' "$(opened "${repo}")"
+
+  _drive "${repo}" '- [x](internal/x.go#L157)'
+  check 'Markdownリンクでも末尾一致で開く' 'api/app/internal/x.go:157' "$(opened "${repo}")"
+
+  _drive "${repo}" '- internal/direct.go:3'
+  check 'そのままのパスで見つかれば末尾一致より優先' 'internal/direct.go:3' "$(opened "${repo}")"
+
+  _drive "${repo}" '- app/[id]/page.tsx:5'
+  check '名前の [ ] を glob として扱わない' 'ERROR:0' \
+    "$(sed -n 1p "${probe}"):$(sed -n 2p "${probe}")"
+
+  _drive "${repo}" '- [page](app/[id]/page.tsx:5)'
+  check 'リンク先の [ ] は文字として一致させる' 'web/app/[id]/page.tsx:5' "$(opened "${repo}")"
+
+  _drive "${repo}" '- x.go:157'
+  check '/ を含まない名前は末尾一致で開かない' 'ERROR' "$(sed -n 1p "${probe}")"
+
+  _drive "${repo}" '- internal/y.go'
+  check 'ディレクトリ名の途中からは一致しない' 'ERROR' "$(sed -n 1p "${probe}")"
+
+  _drive "${repo}" '- internal/untracked.go'
+  check '追跡していないファイルは開かない' 'ERROR' "$(sed -n 1p "${probe}")"
+
+  _drive "${repo}" '- internal/dup.go:9'
+  check '複数に一致したら開かない' 'ERROR' "$(sed -n 1p "${probe}")"
+  check '複数に一致したら候補を表示する' '2' \
+    "$(sed -n '4,$p' "${probe}" | command grep -cE '(api/app|batch)/internal/dup\.go$')"
+
+  other="${tmproot}/outside"
+  mkdir -p "${other}"
+  (cd "${repo}/api" && _drive "${other}" '- internal/x.go:157')
+  check 'メモが repo の外なら cwd の repo から探す' 'api/app/internal/x.go:157' "$(opened "${repo}")"
+}
+
 main() {
   set -euo pipefail
 
@@ -118,8 +185,22 @@ main() {
   check 'Markdownリンク内の :128-150 でも開始行 128' \
     'target.go:128' "$(run_case range_md '- [requests](pkg/target.go:128-150) を参照')"
 
+  # shellcheck disable=SC2016 # バッククォートは文字として渡す
+  check 'バッククォートの直前に空白なしで文字があっても開く' \
+    'target.go:157' "$(run_case code_prefix '- 【7】`pkg/target.go:157`')"
+
+  # shellcheck disable=SC2016 # バッククォートは文字として渡す
+  check 'バッククォートの直後に空白なしで文字があっても開く' \
+    'target.go:157' "$(run_case code_suffix '- `pkg/target.go:157`を参照')"
+
+  # shellcheck disable=SC2016 # バッククォートは文字として渡す
+  check '行番号がバッククォートの外にあっても 128 行目' \
+    'target.go:128' "$(run_case code_lnum '- `pkg/target.go`:128')"
+
   check '解決できないパスは開かない' \
     'ERROR:0' "$(run_case missing '- pkg/nope.go:128-150')"
+
+  test_suffix
 
   echo
   echo "pass=${pass} fail=${fail}"

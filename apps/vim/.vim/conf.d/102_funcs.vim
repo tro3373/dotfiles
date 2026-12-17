@@ -1490,7 +1490,52 @@ function! s:resolve_path(path, bases) abort
       return l:resolved
     endif
   endfor
+  return s:resolve_path_suffix(a:path, a:bases)
+endfunction
+
+" 末尾一致が複数あって開けなかったパスの一覧。要素は [書かれたパス, 候補のリスト]
+let s:ambiguous_paths = []
+
+" 書かれたパスが末尾と一致する git 追跡ファイルを返す (`internal/x.go` => `api/app/internal/x.go`)
+"   repo は編集中のファイル側、cwd 側の順に探し、一致があった repo で決める
+"   複数に一致したら '' を返し、候補を s:ambiguous_paths に残す
+"   名前だけの語は、文中の単語が無関係なファイルに当たるので対象にしない
+function! s:resolve_path_suffix(path, bases) abort
+  let l:path = substitute(a:path, '^\%(\./\)\+', '', '')
+  if l:path !~# '[^/]/[^/]'
+    return ''
+  endif
+  let l:roots = []
+  for l:dir in a:bases + [getcwd()]
+    call s:add_base(l:roots, s:git_root_of(l:dir))
+  endfor
+  let l:spec = shellescape(':(glob)**/' . escape(l:path, '\*?['))
+  for l:root in l:roots
+    let l:files = systemlist('git -C ' . shellescape(l:root) . ' -c core.quotePath=false ls-files -- ' . l:spec)
+    if v:shell_error != 0
+      continue
+    endif
+    call filter(map(l:files, 'l:root . "/" . v:val'), 'filereadable(v:val)')
+    if len(l:files) == 1
+      return l:files[0]
+    endif
+    if !empty(l:files)
+      call add(s:ambiguous_paths, [a:path, l:files])
+      return ''
+    endif
+  endfor
   return ''
+endfunction
+
+function! s:report_ambiguous_paths() abort
+  echohl WarningMsg
+  for [l:path, l:files] in s:ambiguous_paths
+    echomsg printf('%s: multiple files match.', l:path)
+    for l:file in l:files
+      echomsg '  ' . l:file
+    endfor
+  endfor
+  echohl None
 endfunction
 
 " 現在行 (ビジュアル選択時は選択範囲の各行) を空白区切りで走査し、
@@ -1582,7 +1627,10 @@ function! s:collect_paths(line, bases) abort
   endwhile
   " 2. Markdownリンクを除去した残りを空白区切り token として走査 (bare パス)
   let l:rest = substitute(a:line, '\v\[[^\]]*\]\([^)]+\)', ' ', 'g')
-  for l:token in split(l:rest, '\s\+')
+  "    バッククォートも区切りにする (【7】`path` のように、空白なしで文字が隣接する行がある)
+  "    `path`:42 は行番号が離れないように、閉じ側だけ先に外す
+  let l:rest = substitute(l:rest, '\v`\ze(:\+?|#L)\d', '', 'g')
+  for l:token in split(l:rest, '[[:space:]`]\+')
     call s:add_resolved_path(l:paths, s:resolve_token_as_path(l:token, a:bases))
   endfor
   return l:paths
@@ -1682,6 +1730,7 @@ function! OpenUrlOrFilePathOnCursor() range abort
     return
   endif
   " tabedit でカレントバッファが変わるので、対象行と探索ベースは先に集める
+  let s:ambiguous_paths = []
   let l:bases = s:search_bases()
   let l:lines = getline(a:firstline, a:lastline)
   let l:urls = []
@@ -1705,6 +1754,10 @@ function! OpenUrlOrFilePathOnCursor() range abort
     call extend(l:tasks_ids, s:collect_tasks_ids(l:line))
   endfor
   if empty(l:urls) && empty(l:paths) && empty(l:wikilinks) && empty(l:adrs) && empty(l:tasks_ids)
+    if !empty(s:ambiguous_paths)
+      call s:report_ambiguous_paths()
+      return
+    endif
     echo "No URL, file path, wikilink, ADR or tasks ID found."
     return
   endif
@@ -1750,6 +1803,7 @@ function! OpenUrlOrFilePathOnCursor() range abort
     endfor
   endif
   call s:open_tasks_ids(l:tasks_ids)
+  call s:report_ambiguous_paths()
 endfunction
 nnoremap <silent> <Leader>j :call OpenUrlOrFilePathOnCursor()<CR>
 nnoremap <silent> gf :call OpenUrlOrFilePathOnCursor()<CR>
