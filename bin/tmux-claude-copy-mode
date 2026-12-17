@@ -11,6 +11,7 @@ ${name} - Write Claude Code's fullscreen conversation to the tmux history and en
   ${name} PANE_ID  # Send ctrl+o and [ to Claude in PANE_ID, then enter copy mode
   ${name} -h       # Show this usage
 
+The pane's history is replaced by the conversation.
 Leaving copy mode sends q to Claude to return to fullscreen
 (the pane-mode-changed hook in .tmux.conf reads @claude_dumped).
 
@@ -21,27 +22,52 @@ EOF
 
 readonly poll_interval=0.05
 readonly poll_limit=100
+readonly transcript_open_delay=0.15
+readonly left_alternate_limit=40
+readonly settled_samples=10
 
 screen_changed() {
   [[ $(tmux capture-pane -p -t "${pane}") != "${screen_before}" ]]
 }
 
-transcript_written() {
-  local alternate_on size
-  read -r alternate_on size < <(tmux display -p -t "${pane}" '#{alternate_on} #{history_size}')
-  [[ ${alternate_on} == 1 ]] && return 1
-  [[ ${size} == "${last_history_size}" ]] && return 0
-  last_history_size="${size}"
-  return 1
+left_alternate_screen() {
+  [[ $(tmux display -p -t "${pane}" '#{alternate_on}') == 0 ]]
+}
+
+transcript_settled() {
+  local snapshot
+  snapshot=$(tmux display -p -t "${pane}" '#{history_size} #{cursor_y}')
+  [[ -z ${snapshot} ]] && return 1
+  if [[ ${snapshot} != "${last_snapshot}" ]]; then
+    last_snapshot="${snapshot}"
+    stable=0
+    return 1
+  fi
+  stable=$((stable + 1))
+  ((stable >= settled_samples))
 }
 
 wait_until() {
-  local _
-  for _ in $(seq "${poll_limit}"); do
+  local limit="$1" _
+  shift
+  for _ in $(seq "${limit}"); do
     "$@" && return 0
     sleep "${poll_interval}"
   done
   return 1
+}
+
+# Claude Code の ctrl+o は transcript の表示を開け閉めする。
+# 既に開いていると ctrl+o で閉じ、続く [ は入力欄に入る。
+dump_transcript() {
+  local screen_before
+  screen_before=$(tmux capture-pane -p -t "${pane}")
+  tmux send-keys -t "${pane}" C-o
+  wait_until "${poll_limit}" screen_changed || return 1
+  sleep "${transcript_open_delay}"
+  tmux clear-history -t "${pane}"
+  tmux send-keys -t "${pane}" '['
+  wait_until "${left_alternate_limit}" left_alternate_screen
 }
 
 fail() {
@@ -56,14 +82,20 @@ main() {
     -h | --help) usage 0 ;;
     '') usage 2 "PANE_ID is required" ;;
   esac
-  local pane="$1" screen_before last_history_size=''
+  local pane="$1" last_snapshot='' stable=0
 
-  screen_before=$(tmux capture-pane -p -t "${pane}")
-  tmux send-keys -t "${pane}" C-o
-  wait_until screen_changed || fail "ctrl+o did not open the transcript"
-  tmux send-keys -t "${pane}" '['
-  wait_until transcript_written || fail "[ did not write the transcript to the history"
-  tmux set -p -t "${pane}" @claude_dumped 1 \; copy-mode -t "${pane}" \; display-message -t "${pane}" "Copy mode"
+  [[ -n $(tmux show -pqv -t "${pane}" @claude_dumping) ]] && return 0
+  tmux set -p -t "${pane}" @claude_dumping 1
+  # shellcheck disable=SC2064 # pane は local なので、trap を置く時に展開する
+  trap "tmux set -pu -t '${pane}' @claude_dumping" EXIT
+
+  if ! dump_transcript; then
+    tmux send-keys -t "${pane}" BSpace
+    dump_transcript || fail "ctrl+o and [ did not write the transcript to the history"
+  fi
+  tmux set -p -t "${pane}" @claude_dumped 1
+  wait_until "${poll_limit}" transcript_settled || true
+  tmux copy-mode -t "${pane}" \; display-message -t "${pane}" "Copy mode"
 }
 
 main "$@"
