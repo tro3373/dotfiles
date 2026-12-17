@@ -29,6 +29,12 @@ EOF
   chmod +x "${tmp}/fake-claude"
 }
 
+check_eventually() {
+  local desc="$1" target="$2" format="$3" expected="$4"
+  wait_for "${target}" "${format}" "${expected}"
+  check "${desc}" "${expected}" "$(pane_value "${target}" "${format}")"
+}
+
 pane_value() {
   tmux display -p -t "$1" "$2"
 }
@@ -62,21 +68,18 @@ test_claude_pane() {
   local key
   for key in Space '[' ']'; do
     prefix_key t:claude "${key}"
-    wait_for t:claude '#{pane_in_mode}' 1 || true
-    check "${key}: Claude の pane で copy mode に入る" '1' "$(pane_value t:claude '#{pane_in_mode}')"
+    check_eventually "${key}: Claude の pane で copy mode に入る" t:claude '#{pane_in_mode}' 1
     check "${key}: 書き出した会話が、先頭の行から履歴に残る" '1' \
       "$(tmux capture-pane -p -t t:claude -S - | grep -cx 'line 1')"
     tmux send-keys -t t:claude -X cancel
-    wait_for t:claude '#{alternate_on}' 1 || true
-    check "${key}: copy mode を抜けると全画面表示に戻る" '1' "$(pane_value t:claude '#{alternate_on}')"
+    check_eventually "${key}: copy mode を抜けると全画面表示に戻る" t:claude '#{alternate_on}' 1
     tmux clear-history -t t:claude
   done
 }
 
 test_other_pane() {
   prefix_key t:shell Space
-  wait_for t:shell '#{pane_in_mode}' 1 || true
-  check 'Claude 以外の pane でも copy mode に入る' '1' "$(pane_value t:shell '#{pane_in_mode}')"
+  check_eventually 'Claude 以外の pane でも copy mode に入る' t:shell '#{pane_in_mode}' 1
   tmux send-keys -t t:shell -X cancel
   wait_for t:shell '#{pane_in_mode}' 0 || true
   check 'Claude 以外の pane では、抜けた後に q を送らない' '0' \
@@ -85,9 +88,8 @@ test_other_pane() {
 
 main() {
   set -uo pipefail
-  local pass=0 fail=0 tmp test_dir bin_dir conf
-  test_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  bin_dir="$(dirname "${test_dir}")"
+  local pass=0 fail=0 tmp bin_dir conf
+  bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   if ! "${bin_dir}/tmux-sandbox" --inside; then
     exec "${bin_dir}/tmux-sandbox" "$0" "$@"
   fi

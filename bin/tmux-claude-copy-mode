@@ -22,21 +22,14 @@ EOF
 readonly poll_interval=0.05
 readonly poll_limit=100
 
-pane_value() {
-  tmux display -p -t "${pane}" "$1"
-}
-
 screen_changed() {
   [[ $(tmux capture-pane -p -t "${pane}") != "${screen_before}" ]]
 }
 
-left_alternate_screen() {
-  [[ $(pane_value '#{alternate_on}') == 0 ]]
-}
-
-history_settled() {
-  local size
-  size=$(pane_value '#{history_size}')
+transcript_written() {
+  local alternate_on size
+  read -r alternate_on size < <(tmux display -p -t "${pane}" '#{alternate_on} #{history_size}')
+  [[ ${alternate_on} == 1 ]] && return 1
   [[ ${size} == "${last_history_size}" ]] && return 0
   last_history_size="${size}"
   return 1
@@ -69,11 +62,8 @@ main() {
   tmux send-keys -t "${pane}" C-o
   wait_until screen_changed || fail "ctrl+o did not open the transcript"
   tmux send-keys -t "${pane}" '['
-  wait_until left_alternate_screen || fail "[ did not write the transcript to the history"
-  wait_until history_settled || fail "the history kept growing"
-  tmux set -p -t "${pane}" @claude_dumped 1
-  tmux copy-mode -t "${pane}"
-  tmux display-message -t "${pane}" "Copy mode (Claude transcript)"
+  wait_until transcript_written || fail "[ did not write the transcript to the history"
+  tmux set -p -t "${pane}" @claude_dumped 1 \; copy-mode -t "${pane}" \; display-message -t "${pane}" "Copy mode"
 }
 
 main "$@"
