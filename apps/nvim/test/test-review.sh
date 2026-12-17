@@ -25,10 +25,16 @@ driver="${tmproot}/driver.lua"
 cat >"${driver}" <<'LUA'
 vim.opt.rtp:prepend(vim.env.rv_conf)
 vim.g.mapleader = " "
-vim.notify = function() end
 local out = {}
-vim.system = function(argv)
+vim.system = function(argv, _, on_exit)
   out = { "system " .. table.concat(argv, " ") }
+  on_exit({ code = 1, stderr = "no space for new pane\n" })
+end
+vim.schedule = function(fn)
+  fn()
+end
+vim.notify = function(msg)
+  table.insert(out, "notify " .. msg)
 end
 vim.fn.jobstart = function(argv, opts)
   out = {
@@ -79,8 +85,8 @@ main() {
   touch "${tmproot}/outside/task.md" "${repo}/a.lua"
   local outside="${tmproot}/outside/task.md"
 
-  check 'tmux 内: cwd の下の pane で git_review --auto' \
-    "system tmux split-window -v -t %9 -c ${repo} git_review --auto || { echo 'Press Enter to close'; read -r _; }" \
+  check 'tmux 内: cwd の下の pane で git_review --auto。split の失敗を通知' \
+    "$(printf '%s\n%s' "system tmux split-window -v -t %9 -c ${repo} git_review --auto || { echo 'Press Enter to close'; read -r _; }" 'notify Review: tmux split-window failed: no space for new pane')" \
     "$(run_case launch "${outside}" /tmp/tmux-sock,1,0)"
 
   check 'tmux 外: 新しいタブの terminal で cwd (repo の外のファイルを開いていても)' \

@@ -10,7 +10,13 @@ local function review()
       "-c",
       cwd,
       "git_review --auto || { echo 'Press Enter to close'; read -r _; }",
-    })
+    }, { text = true }, function(res)
+      if res.code ~= 0 then
+        vim.schedule(function()
+          vim.notify("Review: tmux split-window failed: " .. vim.trim(res.stderr), vim.log.levels.ERROR)
+        end)
+      end
+    end)
     return
   end
   vim.cmd.tabnew()
