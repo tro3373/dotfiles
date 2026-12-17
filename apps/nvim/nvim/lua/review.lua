@@ -3,17 +3,17 @@ local function review()
   if vim.env.TMUX then
     vim.system({
       "tmux",
-      "split-window",
-      "-v",
-      "-t",
-      vim.env.TMUX_PANE,
+      "new-window",
+      "-a",
+      "-n",
+      "review",
       "-c",
       cwd,
       "git_review --auto || { echo 'Press Enter to close'; read -r _; }",
     }, { text = true }, function(res)
       if res.code ~= 0 then
         vim.schedule(function()
-          vim.notify("Review: tmux split-window failed: " .. vim.trim(res.stderr), vim.log.levels.ERROR)
+          vim.notify("Review: tmux new-window failed: " .. vim.trim(res.stderr), vim.log.levels.ERROR)
         end)
       end
     end)
