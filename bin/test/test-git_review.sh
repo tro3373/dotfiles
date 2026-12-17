@@ -41,6 +41,7 @@ new_repo() {
   git -C "${repo}" add -A
   git -C "${repo}" commit -qm 'commit C'
   : >"${log}"
+  rm -f "${tig_log}"
 }
 
 setup_fakes() {
@@ -74,7 +75,14 @@ if [[ -n ${FAKE_SHELL_REDO:-} ]]; then
 fi
 exit 0
 FAKE
-  chmod +x "${fakebin}/fzf" "${fake_shell}"
+  cat >"${fakebin}/tig" <<'FAKE'
+#!/usr/bin/env bash
+{
+  echo "args=$*"
+  echo "head=$(git log -1 --format=%s)"
+} >"$FAKE_TIG_LOG"
+FAKE
+  chmod +x "${fakebin}/fzf" "${fake_shell}" "${fakebin}/tig"
 }
 
 # git_review を repo 内で実行する。stdin は $1 (削除確認への回答)。
@@ -142,11 +150,99 @@ test_invalid_argument_removes_worktree() {
   check '不正な引数: worktree 削除' '1' "$(worktree_count)"
 }
 
+add_origin() {
+  rm -rf "${tmproot}/origin.git"
+  git clone -q --bare "${repo}" "${tmproot}/origin.git"
+  git -C "${repo}" remote add origin "${tmproot}/origin.git"
+  git -C "${repo}" fetch -q origin
+  git -C "${repo}" remote set-head origin main
+}
+
+run_auto() {
+  (cd "${repo}" && printf '' |
+    PATH="${fakebin}:${PATH}" SHELL="${fake_shell}" TMPDIR="${tmproot}" \
+      FAKE_SHELL_LOG="${log}" FAKE_TIG_LOG="${tig_log}" GIT_RESET="${script_dir}/../git_reset" \
+      "${bin}" --auto "$@")
+}
+
+tig_value() { sed -n "s/^$1=//p" "${tig_log}" 2>/dev/null; }
+
+test_auto_resets_to_merge_base_and_runs_tig() {
+  new_repo
+  add_origin
+  run_auto >/dev/null 2>&1
+  check '--auto: tig status を worktree で起動' 'status' "$(tig_value args)"
+  check '--auto: ベースは origin/HEAD との分岐点' 'commit B' "$(tig_value head)"
+  check '--auto: exit 後に worktree 削除' '1' "$(worktree_count)"
+}
+
+test_auto_counts_first_parent_commits() {
+  new_repo
+  echo D >"${repo}/f"
+  git -C "${repo}" commit -qam 'commit D'
+  add_origin
+  run_auto >/dev/null 2>&1
+  check '--auto: 複数 commit でも分岐点まで戻す' 'commit B' "$(tig_value head)"
+}
+
+test_auto_resets_to_merge_base_after_merging_default() {
+  new_repo
+  add_origin
+  git -C "${repo}" checkout -q main
+  echo M >"${repo}/m"
+  git -C "${repo}" add -A
+  git -C "${repo}" commit -qm 'commit M'
+  git -C "${repo}" push -q origin main
+  git -C "${repo}" checkout -q feature
+  git -C "${repo}" merge -q --no-edit main
+  echo D >"${repo}/f"
+  git -C "${repo}" commit -qam 'commit D'
+  run_auto >/dev/null 2>&1
+  check '--auto: default を merge 済みでも分岐点まで戻す' 'commit M' "$(tig_value head)"
+}
+
+test_auto_respects_git_review_cmd() {
+  new_repo
+  add_origin
+  # shellcheck disable=SC2016
+  GIT_REVIEW_CMD='echo custom >"$FAKE_TIG_LOG"' run_auto >/dev/null 2>&1
+  check '--auto: GIT_REVIEW_CMD があればそれを使う' 'custom' "$(cat "${tig_log}")"
+}
+
+test_auto_no_commits_fails() {
+  new_repo
+  git -C "${repo}" checkout -q main
+  add_origin
+  local err rc=0
+  err=$(run_auto 2>&1 >/dev/null) || rc=$?
+  check '--auto: 差分なしは exit 1' '1' "${rc}"
+  check '--auto: 差分なしは理由を stderr へ' 'yes' "$([[ ${err} == *'Nothing to review'* ]] && echo yes || echo no)"
+  check '--auto: 差分なしは tig を起動しない' 'no' "$([[ -e ${tig_log} ]] && echo yes || echo no)"
+  check '--auto: 差分なしは worktree を残さない' '1' "$(worktree_count)"
+}
+
+test_auto_without_origin_head_fails() {
+  new_repo
+  local err rc=0
+  err=$(run_auto 2>&1 >/dev/null) || rc=$?
+  check '--auto: origin/HEAD なしは exit 1' '1' "${rc}"
+  check '--auto: origin/HEAD なしはエラーを出す' 'yes' "$([[ ${err} == *'origin/HEAD'* ]] && echo yes || echo no)"
+}
+
+test_auto_rejects_extra_args() {
+  new_repo
+  add_origin
+  local rc=0
+  run_auto 1 >/dev/null 2>&1 || rc=$?
+  check '--auto: 他の引数は exit 2' '2' "${rc}"
+}
+
 main() {
   set -uo pipefail
   tmproot=$(mktemp -d)
   trap 'rm -rf "${tmproot}"' EXIT
   log="${tmproot}/shell.log"
+  tig_log="${tmproot}/tig.log"
   setup_fakes
   local pass=0 fail=0
 
@@ -156,6 +252,13 @@ main() {
   test_base_abort_removes_worktree
   test_edited_keeps_worktree_unless_confirmed
   test_invalid_argument_removes_worktree
+  test_auto_resets_to_merge_base_and_runs_tig
+  test_auto_counts_first_parent_commits
+  test_auto_resets_to_merge_base_after_merging_default
+  test_auto_respects_git_review_cmd
+  test_auto_no_commits_fails
+  test_auto_without_origin_head_fails
+  test_auto_rejects_extra_args
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
