@@ -9,7 +9,7 @@ local function review()
       vim.env.TMUX_PANE,
       "-c",
       cwd,
-      "git_review --auto || read -r -p 'Press Enter to close' _",
+      "git_review --auto || { echo 'Press Enter to close'; read -r _; }",
     })
     return
   end

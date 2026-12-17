@@ -31,14 +31,20 @@ vim.system = function(argv)
   out = { "system " .. table.concat(argv, " ") }
 end
 vim.fn.jobstart = function(argv, opts)
-  out = { "jobstart " .. table.concat(argv, " "), "cwd " .. opts.cwd, "term " .. tostring(opts.term) }
+  out = {
+    "jobstart " .. table.concat(argv, " "),
+    "cwd " .. opts.cwd,
+    "term " .. tostring(opts.term),
+    "tabs " .. #vim.api.nvim_list_tabpages(),
+  }
   return 1
 end
 require("review")
 require("run")
 vim.cmd.cd(vim.fn.fnameescape(vim.env.rv_cwd))
-vim.cmd("edit " .. vim.fn.fnameescape(vim.env.rv_file))
-vim.cmd("doautocmd FileType")
+for f in vim.gsplit(vim.env.rv_file, ":", { plain = true }) do
+  vim.cmd("edit " .. vim.fn.fnameescape(f))
+end
 local function rhs(lhs)
   local m = vim.fn.maparg(lhs, "n", false, true)
   return m.rhs or "NONE"
@@ -74,11 +80,11 @@ main() {
   local outside="${tmproot}/outside/task.md"
 
   check 'tmux 内: cwd の下の pane で git_review --auto' \
-    "system tmux split-window -v -t %9 -c ${repo} git_review --auto || read -r -p 'Press Enter to close' _" \
+    "system tmux split-window -v -t %9 -c ${repo} git_review --auto || { echo 'Press Enter to close'; read -r _; }" \
     "$(run_case launch "${outside}" /tmp/tmux-sock,1,0)"
 
   check 'tmux 外: 新しいタブの terminal で cwd (repo の外のファイルを開いていても)' \
-    "$(printf 'jobstart git_review --auto\ncwd %s\nterm true' "${repo}")" \
+    "$(printf 'jobstart git_review --auto\ncwd %s\nterm true\ntabs 2' "${repo}")" \
     "$(run_case launch "${outside}")"
 
   check '<Leader>R は markdown でないバッファでも Review' \
@@ -88,6 +94,10 @@ main() {
   check 'markdown では <Leader>r が Review' \
     "$(printf 'R=<Cmd>Review<CR>\nr=<Cmd>Review<CR>')" \
     "$(run_case maps "${outside}")"
+
+  check 'markdown を開いた後も、他のバッファの <Leader>r は Run' \
+    "$(printf 'R=<Cmd>Review<CR>\nr=<Cmd>Run<CR>')" \
+    "$(run_case maps "${outside}:${repo}/a.lua")"
 
   echo
   echo "pass=${pass} fail=${fail}"
