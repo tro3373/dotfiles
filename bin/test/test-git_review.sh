@@ -41,6 +41,7 @@ new_repo() {
   git -C "${repo}" add -A
   git -C "${repo}" commit -qm 'commit C'
   : >"${log}"
+  rm -f "${tig_log}"
 }
 
 setup_fakes() {
@@ -74,7 +75,14 @@ if [[ -n ${FAKE_SHELL_REDO:-} ]]; then
 fi
 exit 0
 FAKE
-  chmod +x "${fakebin}/fzf" "${fake_shell}"
+  cat >"${fakebin}/tig" <<'FAKE'
+#!/usr/bin/env bash
+{
+  echo "args=$*"
+  echo "head=$(git log -1 --format=%s)"
+} >"$FAKE_TIG_LOG"
+FAKE
+  chmod +x "${fakebin}/fzf" "${fake_shell}" "${fakebin}/tig"
 }
 
 # git_review を repo 内で実行する。stdin は $1 (削除確認への回答)。
@@ -142,23 +150,12 @@ test_invalid_argument_removes_worktree() {
   check '不正な引数: worktree 削除' '1' "$(worktree_count)"
 }
 
-# new_repo の repo を clone 元にして origin を作り、origin/HEAD を main に向ける。
-# 偽 tig は GIT_REVIEW_CMD の代わりに PATH へ置き、起動したことを tig.log へ残す。
 add_origin() {
   rm -rf "${tmproot}/origin.git"
   git clone -q --bare "${repo}" "${tmproot}/origin.git"
   git -C "${repo}" remote add origin "${tmproot}/origin.git"
   git -C "${repo}" fetch -q origin
   git -C "${repo}" remote set-head origin main
-  cat >"${fakebin}/tig" <<'FAKE'
-#!/usr/bin/env bash
-{
-  echo "args=$*"
-  echo "head=$(git log -1 --format=%s)"
-} >"$FAKE_TIG_LOG"
-FAKE
-  chmod +x "${fakebin}/tig"
-  rm -f "${tig_log}"
 }
 
 run_auto() {

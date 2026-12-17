@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
 
-# apps/nvim/nvim/lua/review.lua の :Review のテスト (実 nvim headless)。
-# review.lua (と、<Leader>r の比較用に run.lua) だけを --clean な nvim に読み込む。
-# 起動は vim.system / vim.fn.jobstart を差し替えて、渡された argv と cwd を probe に書く。
-# tmux 自体は要らない。
-
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 conf=$(cd "${script_dir}/../nvim" && pwd)
 
@@ -58,13 +53,13 @@ vim.fn.writefile(out, vim.env.rv_out)
 vim.cmd("qa!")
 LUA
 
-# $1=mode (launch|maps) $2=開くファイル (絶対パス) $3=TMUX の値 (空なら未設定)。probe の中身を返す
 run_case() {
+  local mode="$1" file="$2" tmux="${3:-}"
   : >"${probe}"
   (
     unset TMUX
-    [[ -n ${3:-} ]] && export TMUX="$3"
-    rv_conf="${conf}" rv_mode="$1" rv_file="$2" rv_cwd="${repo}" rv_out="${probe}" \
+    [[ -n ${tmux} ]] && export TMUX="${tmux}"
+    rv_conf="${conf}" rv_mode="${mode}" rv_file="${file}" rv_cwd="${repo}" rv_out="${probe}" \
       nvim --headless --clean -l "${driver}" >/dev/null 2>&1
   )
   cat "${probe}"

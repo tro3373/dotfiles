@@ -69,8 +69,7 @@ cleanup() {
   info "==> Removed: $wt"
 }
 
-# stdout: origin の既定ブランチとの分岐点から HEAD までの first-parent のコミット数。
-auto_count() {
+commits_since_default_branch() {
   local default base
   default=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null) ||
     die "==> refs/remotes/origin/HEAD not found. Run: git remote set-head origin --auto"
@@ -90,7 +89,7 @@ main() {
   if [[ -n $auto ]]; then
     [[ $# -ne 1 ]] && usage 2 "--auto takes no other arguments"
     local count
-    count=$(auto_count)
+    count=$(commits_since_default_branch)
     if [[ $count -eq 0 ]]; then
       echo "==> No commits on this branch beyond the default branch. Nothing to review." >&2
       return 0

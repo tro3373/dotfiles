@@ -1,6 +1,3 @@
--- :Review - cwd の repo のブランチの差分を、使い捨ての worktree の tig status で見る (git_review --auto)。
--- バッファのディレクトリでなく cwd を使う (task.md のように repo の外のファイルを開いていることがある)。
-
 local M = {}
 
 local cmd = { "git_review", "--auto" }
