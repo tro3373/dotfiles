@@ -1,29 +1,17 @@
-local M = {}
-
-local cmd = { "git_review", "--auto" }
-
-function M.argv(cwd)
-  if vim.env.TMUX then
-    return vim.list_extend({ "tmux", "split-window", "-v", "-c", cwd }, cmd)
-  end
-  return vim.deepcopy(cmd)
-end
-
-function M.review()
+local function review()
   local cwd = vim.fn.getcwd()
-  local argv = M.argv(cwd)
   if vim.env.TMUX then
-    vim.system(argv)
+    vim.system({ "tmux", "split-window", "-v", "-c", cwd, "git_review", "--auto" })
     return
   end
   vim.cmd.tabnew()
-  vim.fn.jobstart(argv, { term = true, cwd = cwd })
+  vim.fn.jobstart({ "git_review", "--auto" }, { term = true, cwd = cwd })
   vim.cmd.startinsert()
 end
 
 vim.api.nvim_create_user_command(
   "Review",
-  M.review,
+  review,
   { desc = "ブランチの差分を使い捨て worktree の tig status で見る" }
 )
 
@@ -45,5 +33,3 @@ vim.api.nvim_create_autocmd("FileType", {
     })
   end,
 })
-
-return M

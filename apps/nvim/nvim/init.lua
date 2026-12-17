@@ -21,4 +21,4 @@ require("run") -- 現在バッファ実行 → 右 vsplit 表示 (vim-quickrun �
 require("bufpaths") -- :CopyBufPaths (開いているファイルの絶対パスをコピー)
 require("mdreview") -- :MdReviewToggle (編集中の文書を LLM にレビューさせ diagnostic と右 pane に出す)
 require("tasks") --:TasksAdd (index.md のブロックを tasks のタスクにする)
-require("review") -- :Review (ブランチの差分を使い捨て worktree の tig status で見る。<Leader>R、markdown は <Leader>r)
+require("review") -- :Review (ブランチの差分を使い捨て worktree の tig status で見る)

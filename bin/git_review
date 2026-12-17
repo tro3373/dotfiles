@@ -79,14 +79,10 @@ commits_since_default_branch() {
 
 main() {
   set -euo pipefail
-  local auto=''
-  case "${1:-}" in
-    -h | --help) usage 0 ;;
-    --auto) auto=1 ;;
-  esac
+  [[ ${1:-} == -h || ${1:-} == --help ]] && usage 0
   hass git fzf
   repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || die "==> Not git repository"
-  if [[ -n $auto ]]; then
+  if [[ ${1:-} == --auto ]]; then
     [[ $# -ne 1 ]] && usage 2 "--auto takes no other arguments"
     local count
     count=$(commits_since_default_branch)
