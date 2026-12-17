@@ -24,9 +24,18 @@ function M.review()
   vim.cmd.startinsert()
 end
 
-vim.api.nvim_create_user_command("Review", M.review, { desc = "ブランチの差分を使い捨て worktree の tig status で見る" })
+vim.api.nvim_create_user_command(
+  "Review",
+  M.review,
+  { desc = "ブランチの差分を使い捨て worktree の tig status で見る" }
+)
 
-vim.keymap.set("n", "<Leader>R", "<Cmd>Review<CR>", { silent = true, desc = "Review: ブランチの差分を tig で見る" })
+vim.keymap.set(
+  "n",
+  "<Leader>R",
+  "<Cmd>Review<CR>",
+  { silent = true, desc = "Review: ブランチの差分を tig で見る" }
+)
 
 vim.api.nvim_create_autocmd("FileType", {
   group = vim.api.nvim_create_augroup("review-markdown", { clear = true }),
