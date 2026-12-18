@@ -201,6 +201,32 @@ test_auto_resets_to_merge_base_after_merging_default() {
   check '--auto: default を merge 済みでも分岐点まで戻す' 'commit M' "$(tig_value head)"
 }
 
+commit_unpushed_on_main() {
+  git -C "${repo}" checkout -q main
+  echo L >"${repo}/l"
+  git -C "${repo}" add -A
+  git -C "${repo}" commit -qm 'commit L'
+}
+
+test_auto_prefers_local_default_ahead_of_origin() {
+  new_repo
+  add_origin
+  commit_unpushed_on_main
+  git -C "${repo}" checkout -q -b feature2
+  echo D >"${repo}/f"
+  git -C "${repo}" commit -qam 'commit D'
+  run_auto >/dev/null 2>&1
+  check '--auto: local の default が origin より進んでいれば、そこからの分岐点' 'commit L' "$(tig_value head)"
+}
+
+test_auto_on_local_default_uses_origin() {
+  new_repo
+  add_origin
+  commit_unpushed_on_main
+  run_auto >/dev/null 2>&1
+  check '--auto: local の default の上では origin との分岐点' 'commit B' "$(tig_value head)"
+}
+
 test_auto_respects_git_review_cmd() {
   new_repo
   add_origin
@@ -278,6 +304,8 @@ main() {
   test_auto_resets_to_merge_base_and_runs_tig
   test_auto_counts_first_parent_commits
   test_auto_resets_to_merge_base_after_merging_default
+  test_auto_prefers_local_default_ahead_of_origin
+  test_auto_on_local_default_uses_origin
   test_auto_respects_git_review_cmd
   test_auto_no_commits_fails
   test_auto_without_origin_uses_local_default

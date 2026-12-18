@@ -18,6 +18,8 @@ A shell starts in the worktree. Exiting the shell removes the worktree.
     Options
       --auto    : Reset to the merge-base with origin's default branch
                   (without an origin remote: local main or master).
+                  When the local branch of the same name is ahead of origin
+                  and this branch forked from it, uses that merge-base.
                   Runs 'tig status' when GIT_REVIEW_CMD is empty.
                   Exits 1 when the branch has no commits of its own.
       -h|--help : Show this usage
@@ -85,9 +87,24 @@ default_branch() {
 }
 
 default_branch_merge_base() {
-  local default
+  local default base
   default=$(default_branch) || exit 1
-  git merge-base "$default" HEAD || die "==> No merge-base with $default"
+  base=$(git merge-base "$default" HEAD) || die "==> No merge-base with $default"
+  local_default_merge_base "$default" "$base" || echo "$base"
+}
+
+# origin の default branch と同じ名前の local branch が、push していない commit を持つことがある。
+# そこから切ったブランチを origin と比べると、その commit まで差分に混ざる。
+# local 側の分岐点が origin 側より HEAD に近ければ、そちらを出す。
+# HEAD が local branch に含まれるとき (その branch の上にいる・merge 済み) は出さない。
+local_default_merge_base() {
+  local default="$1" origin_base="$2" name="${1#origin/}" base
+  [[ $name == "$default" ]] && return 1
+  base=$(git merge-base "refs/heads/$name" HEAD 2>/dev/null) || return 1
+  [[ $base == "$(git rev-parse HEAD)" ]] && return 1
+  [[ $base == "$origin_base" ]] && return 1
+  git merge-base --is-ancestor "$origin_base" "$base" || return 1
+  echo "$base"
 }
 
 main() {
