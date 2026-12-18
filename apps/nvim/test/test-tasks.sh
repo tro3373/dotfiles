@@ -25,6 +25,8 @@ setup() {
   add_args="${tmproot}/add.args"
   add_seen="${tmproot}/add.seen"
   add_count="${tmproot}/add.count"
+  fidget_rtp="${tmproot}/fidget"
+  spinner_log="${tmproot}/spinner.log"
   notes="${tmproot}/notes.txt"
   # XDG_STATE_HOME を tmproot に向けるので、stdpath("log") はここになる
   log="${tmproot}/state/nvim/tasks.log"
@@ -52,9 +54,31 @@ exit 0
 EOS
   chmod +x "${fakebin}/tasks"
 
+  mkdir -p "${fidget_rtp}/lua/fidget"
+  cat >"${fidget_rtp}/lua/fidget/progress.lua" <<LUA
+local function log(line)
+  vim.fn.writefile({ line }, "${spinner_log}", "a")
+end
+return {
+  handle = {
+    create = function(m)
+      log("create " .. m.title .. ": " .. m.message)
+      return {
+        finish = function()
+          log("finish")
+        end,
+      }
+    end,
+  },
+}
+LUA
+
   driver="${tmproot}/driver.lua"
   cat >"${driver}" <<'LUA'
 vim.opt.rtp:prepend(vim.env.md_conf)
+if vim.env.md_fidget and vim.env.md_fidget ~= "" then
+  vim.opt.rtp:prepend(vim.env.md_fidget)
+end
 -- headless の -l では ERROR の通知が例外になるので、通知を記録するだけにする
 local level_name = {}
 for name, level in pairs(vim.log.levels) do
@@ -112,13 +136,13 @@ LUA
 reset() {
   printf '%s\n' '- [ ] a' '  - a の詳細' '- [ ] b' >"${index}"
   printf '%s\n' '- [ ] x' '  - y' >"${other}"
-  rm -f "${probe}" "${add_args}" "${add_seen}" "${add_count}" "${notes}" "${log}"
+  rm -f "${probe}" "${add_args}" "${add_seen}" "${add_count}" "${notes}" "${log}" "${spinner_log}"
 }
 
 run() {
   local file="$1" cmd="$2" edit="${3:-}"
   reset
-  PATH="${fakebin}:${PATH}" md_conf="${conf}" md_file="${file}" md_cmd="${cmd}" md_edit="${edit}" md_out="${probe}" md_notes="${notes}" md_cmd2="${MD_CMD2:-}" md_cmd_after="${MD_CMD_AFTER:-}" \
+  PATH="${fakebin}:${PATH}" md_conf="${conf}" md_file="${file}" md_cmd="${cmd}" md_edit="${edit}" md_out="${probe}" md_notes="${notes}" md_cmd2="${MD_CMD2:-}" md_cmd_after="${MD_CMD_AFTER:-}" md_fidget="${MD_FIDGET:-}" \
     md_shift="${MD_SHIFT:-}" md_cursor="${MD_CURSOR:-}" XDG_STATE_HOME="${tmproot}/state" nvim --headless --clean -l "${driver}" >/dev/null 2>&1
   buffer=$(sed -n 1p "${probe}" 2>/dev/null)
   tabs=$(sed -n 2p "${probe}" 2>/dev/null)
@@ -217,6 +241,19 @@ test_rerun_while_running_is_refused() {
   check 'rerun: 最初の job の結果は通知される' '[TasksAdd] 積んだ: 20260101-000001' "$(notes_of_level INFO)"
 }
 
+test_spinner_with_fidget() {
+  MD_FIDGET="${fidget_rtp}" run "${index}" '2,3TasksAdd'
+  check 'spinner: fidget.nvim があれば、走っている間スピナーを出し、終わったら閉じる' \
+    $'create TasksAdd: tasks index add --lines 2,3\nfinish' "$(read_or_none "${spinner_log}")"
+  check 'spinner: スピナーを出しても結果を通知する' '[TasksAdd] 積んだ: 20260101-000001' "$(notes_of_level INFO)"
+}
+
+test_no_spinner_without_fidget() {
+  run "${index}" '2,3TasksAdd'
+  check 'no-spinner: fidget.nvim が無ければスピナーを出さずに結果を通知する' \
+    'none|[TasksAdd] 積んだ: 20260101-000001' "$(read_or_none "${spinner_log}")|$(notes_of_level INFO)"
+}
+
 main() {
   set -uo pipefail
   setup
@@ -232,6 +269,8 @@ main() {
   test_failure_notifies_and_logs
   test_partial_failure_notifies_added_ids
   test_rerun_after_finish_runs
+  test_spinner_with_fidget
+  test_no_spinner_without_fidget
   test_success_notifies_ids
   test_index_is_locked_while_running
   test_rerun_while_running_is_refused

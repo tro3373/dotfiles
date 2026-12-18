@@ -4,6 +4,7 @@
 -- tasks index add は LLM を呼んで数秒かかるので、バックグラウンドの job で走らせて :TasksAdd はすぐ返る。
 --   走っている間は index.md の buffer を modifiable=false にする (tasks が index.md を書き換えるため)。
 --   job は 1 つだけ。走っている間の :TasksAdd は何も始めず、警告を出す。
+--   fidget.nvim があれば、走っている間スピナーを出す。
 -- 終わったら index.md の buffer を戻して読み直し (tasks index add が add したブロックを消し、一覧を作り直す)、結果を通知する。
 --   成功: 積んだタスクの ID を通知する
 --   失敗: エラーを通知する
@@ -99,6 +100,18 @@ local function set_modifiable(path, value)
   end)
 end
 
+local function start_spinner(range)
+  local ok, progress = pcall(require, "fidget.progress")
+  if not ok then
+    return nil
+  end
+  return progress.handle.create({
+    title = "TasksAdd",
+    message = "tasks index add --lines " .. range,
+    lsp_client = { name = "tasks" },
+  })
+end
+
 local function trimmed_lines(text)
   local lines = {}
   for _, line in ipairs(vim.split(text or "", "\n", { trimempty = true })) do
@@ -161,11 +174,15 @@ function M.add(range)
   end
   local argv = { "tasks", "index", "add", "--lines", ctx.range }
   ctx.argv = table.concat(argv, " ")
+  local spinner
   local ok, spawn_err = pcall(
     vim.system,
     argv,
     { text = true, timeout = hung_job_timeout_ms },
     vim.schedule_wrap(function(r)
+      if spinner then
+        spinner:finish()
+      end
       finish(index, ctx, r)
     end)
   )
@@ -175,6 +192,7 @@ function M.add(range)
   end
   running = true
   set_modifiable(index, false)
+  spinner = start_spinner(ctx.range)
 end
 
 vim.api.nvim_create_user_command(
