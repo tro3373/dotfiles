@@ -24,6 +24,8 @@ setup() {
   probe="${tmproot}/probe.txt"
   add_args="${tmproot}/add.args"
   add_seen="${tmproot}/add.seen"
+  add_count="${tmproot}/add.count"
+  notes="${tmproot}/notes.txt"
   # XDG_STATE_HOME を tmproot に向けるので、stdpath("log") はここになる
   log="${tmproot}/state/nvim/tasks.log"
   mkdir -p "${fakebin}" "$(dirname "${index}")"
@@ -36,19 +38,31 @@ fi
 [[ \$1 != index || \$2 != add ]] && exit 2
 shift 2
 echo "\$*" >"${add_args}"
+echo x >>"${add_count}"
 cp "${index}" "${add_seen}"
+sleep "\${FAKE_ADD_SLEEP:-0}"
 sed -i 2d "${index}"
-exit "\${FAKE_ADD_EXIT:-0}"
+if [[ \${FAKE_ADD_EXIT:-0} != 0 ]]; then
+  echo "fake add failed" >&2
+  exit "\${FAKE_ADD_EXIT}"
+fi
+echo 20260101-000001
+exit 0
 EOS
   chmod +x "${fakebin}/tasks"
 
   # 対象を開き、md_edit があれば 1 行目をその文字に書き換え (保存しない)、md_cmd を打つ。
-  # 端末の job の終わりを待ち、「buffer の中身 (| 区切り)」「タブの数」を probe に書き出す
+  # md_cmd2 があれば直後にもう 1 つ打つ。通知が来る (成功・失敗・食い違いの検出) まで待ち、
+  # probe に「buffer の中身 (| 区切り)」「タブの数」「md_cmd 直後の modifiable」「終わった後の modifiable」を、
+  # notes に通知を 1 つ 1 行 (レベル<TAB>本文) で書き出す
   driver="${tmproot}/driver.lua"
   cat >"${driver}" <<'LUA'
 vim.opt.rtp:prepend(vim.env.md_conf)
--- headless の -l では ERROR の通知が例外になり、端末の job の on_exit から投げると driver が止まる
-vim.notify = function() end
+-- headless の -l では ERROR の通知が例外になるので、通知を記録するだけにする
+local notes = {}
+vim.notify = function(msg, level)
+  table.insert(notes, { msg = msg, level = level })
+end
 require("tasks")
 vim.cmd.edit(vim.fn.fnameescape(vim.env.md_file))
 local buf = vim.api.nvim_get_current_buf()
@@ -66,15 +80,27 @@ if vim.env.md_shift == "1" then
   vim.fn.writefile(disk, vim.env.md_file)
 end
 pcall(vim.cmd, vim.env.md_cmd)
-for _, b in ipairs(vim.api.nvim_list_bufs()) do
-  local job = vim.b[b].terminal_job_id
-  if job then
-    vim.fn.jobwait({ job }, 5000)
-  end
+local modifiable_during = vim.bo[buf].modifiable and "1" or "0"
+if vim.env.md_cmd2 and vim.env.md_cmd2 ~= "" then
+  pcall(vim.cmd, vim.env.md_cmd2)
 end
+vim.wait(5000, function()
+  for _, n in ipairs(notes) do
+    if n.level ~= vim.log.levels.WARN then
+      return true
+    end
+  end
+  return false
+end, 20)
 vim.wait(200)
 local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-vim.fn.writefile({ table.concat(lines, "|"), tostring(#vim.api.nvim_list_tabpages()) }, vim.env.md_out)
+local after = vim.bo[buf].modifiable and "1" or "0"
+vim.fn.writefile({ table.concat(lines, "|"), tostring(#vim.api.nvim_list_tabpages()), modifiable_during, after }, vim.env.md_out)
+local out = {}
+for _, n in ipairs(notes) do
+  table.insert(out, n.level .. "\t" .. n.msg)
+end
+vim.fn.writefile(out, vim.env.md_notes)
 vim.cmd("qa!")
 LUA
 }
@@ -82,17 +108,24 @@ LUA
 reset() {
   printf '%s\n' '- [ ] a' '  - a の詳細' '- [ ] b' >"${index}"
   printf '%s\n' '- [ ] x' '  - y' >"${other}"
-  rm -f "${probe}" "${add_args}" "${add_seen}" "${log}"
+  rm -f "${probe}" "${add_args}" "${add_seen}" "${add_count}" "${notes}" "${log}"
 }
 
 # $1=開くファイル, $2=打つ Ex コマンド, $3=保存せずに 1 行目へ書く文字 (空なら書かない)。
-# probe の 1 行目 (buffer の中身) を buffer に、2 行目 (タブの数) を tabs に入れる
+# probe の各行を buffer・tabs・modifiable_during (md_cmd 直後)・modifiable_after に入れる
 run() {
   reset
-  PATH="${fakebin}:${PATH}" md_conf="${conf}" md_file="$1" md_cmd="$2" md_edit="${3:-}" md_out="${probe}" \
+  PATH="${fakebin}:${PATH}" md_conf="${conf}" md_file="$1" md_cmd="$2" md_edit="${3:-}" md_out="${probe}" md_notes="${notes}" md_cmd2="${MD_CMD2:-}" \
     md_shift="${MD_SHIFT:-}" md_cursor="${MD_CURSOR:-}" XDG_STATE_HOME="${tmproot}/state" nvim --headless --clean -l "${driver}" >/dev/null 2>&1
   buffer=$(sed -n 1p "${probe}" 2>/dev/null)
   tabs=$(sed -n 2p "${probe}" 2>/dev/null)
+  modifiable_during=$(sed -n 3p "${probe}" 2>/dev/null)
+  modifiable_after=$(sed -n 4p "${probe}" 2>/dev/null)
+}
+
+# 通知のうち、レベル $1 (2=INFO, 3=WARN, 4=ERROR) の本文
+notes_of_level() {
+  awk -F'\t' -v lv="$1" '$1 == lv { print $2 }' "${notes}" 2>/dev/null
 }
 
 read_or_none() {
@@ -103,7 +136,7 @@ test_range_passes_lines() {
   run "${index}" '2,3TasksAdd'
   check 'range: 選んだ行範囲を tasks index add --lines に渡す' '--lines 2,3' "$(read_or_none "${add_args}")"
   check 'range: 終わったら index.md を読み直す' '- [ ] a|- [ ] b' "${buffer}"
-  check 'range: 成功したら端末のタブを閉じる' '1' "${tabs}"
+  check 'range: タブを開かない' '1' "${tabs}"
 }
 
 test_range_saves_buffer_first() {
@@ -141,16 +174,33 @@ test_range_on_other_file() {
     "$(sed -E '1s/^[0-9: -]+ //' "${log}" 2>/dev/null | grep -v -e '^  cwd: ' -e '^  buffer_real: ')"
 }
 
-test_failure_keeps_terminal() {
+test_failure_notifies_and_logs() {
   FAKE_ADD_EXIT=1 run "${index}" '2,3TasksAdd'
-  check 'failed: tasks index add が失敗したら端末のタブを残す' '2' "${tabs}"
-  check 'failed: ログに終了コードと argv を書く' $'終了コード 1\n  argv: tasks index add --lines 2,3' \
-    "$(grep -o -e '終了コード [0-9]*' -e '  argv: .*' "${log}" 2>/dev/null)"
+  check 'failed: タブを開かない' '1' "${tabs}"
+  check 'failed: 失敗したら ERROR を通知する' '1' "$(notes_of_level 4 | grep -c '終了コード 1')"
+  check 'failed: ログに終了コードと argv と job の stderr を書く' \
+    $'終了コード 1\n  argv: tasks index add --lines 2,3\n    fake add failed' \
+    "$(grep -o -e '終了コード [0-9]*' -e '  argv: .*' -e '^    fake add failed' "${log}" 2>/dev/null)"
+  check 'failed: 終わったら index.md を読み直して編集可に戻す' '- [ ] a|- [ ] b 1' "${buffer} ${modifiable_after}"
 }
 
-test_success_writes_no_log() {
+test_success_notifies_ids() {
   run "${index}" '2,3TasksAdd'
-  check 'success: 成功したらログを書かない' 'none' "$(read_or_none "${log}")"
+  check 'success: 積んだタスクの ID を INFO で通知する' '[TasksAdd] 積んだ: 20260101-000001' "$(notes_of_level 2)"
+  check 'success: ログを書かない' 'none' "$(read_or_none "${log}")"
+}
+
+test_index_is_locked_while_running() {
+  FAKE_ADD_SLEEP=1 run "${index}" '2,3TasksAdd'
+  check 'lock: 走っている間は index.md の buffer を編集不可にする' '0' "${modifiable_during}"
+  check 'lock: 終わったら編集可に戻す' '1' "${modifiable_after}"
+}
+
+test_rerun_while_running_is_refused() {
+  FAKE_ADD_SLEEP=1 MD_CMD2='2,3TasksAdd' run "${index}" '2,3TasksAdd'
+  check 'rerun: 走っている間の :TasksAdd は WARN を通知する' '1' "$(notes_of_level 3 | grep -c '実行中')"
+  check 'rerun: tasks index add は 1 回しか呼ばない' '1' "$(wc -l <"${add_count}")"
+  check 'rerun: 最初の job の結果は通知される' '[TasksAdd] 積んだ: 20260101-000001' "$(notes_of_level 2)"
 }
 
 main() {
@@ -165,8 +215,10 @@ main() {
   test_no_range_saves_buffer_first
   test_range_on_stale_buffer
   test_range_on_other_file
-  test_failure_keeps_terminal
-  test_success_writes_no_log
+  test_failure_notifies_and_logs
+  test_success_notifies_ids
+  test_index_is_locked_while_running
+  test_rerun_while_running_is_refused
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]

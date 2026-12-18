@@ -1,8 +1,13 @@
 -- :TasksAdd - index.md に書いたブロック (`- [ ]` の行と、その下の字下げした行) を tasks index add で tasks のタスクにする。
 --   範囲あり (:'<,'>TasksAdd): 保存してから、選んだ行範囲にかかるブロックを add する
 --   範囲なし (:TasksAdd): 保存してから、カーソル行にかかるブロックを add する
--- 終わったら index.md を読み直す (tasks index add が add したブロックを消し、一覧を作り直す)。
--- エラーは通知に加えて stdpath("log")/tasks.log に、cwd・buffer・index・範囲と一緒に追記する。
+-- tasks index add は LLM を呼んで数秒かかるので、バックグラウンドの job で走らせて :TasksAdd はすぐ返る。
+--   走っている間は index.md の buffer を modifiable=false にする (tasks が index.md を書き換えるため)。
+--   job は 1 つだけ。走っている間の :TasksAdd は何も始めず、警告を出す。
+-- 終わったら index.md の buffer を戻して読み直し (tasks index add が add したブロックを消し、一覧を作り直す)、結果を通知する。
+--   成功: 積んだタスクの ID を通知する
+--   失敗: エラーを通知する
+-- エラーは通知に加えて stdpath("log")/tasks.log に、cwd・buffer・index・範囲・job の出力と一緒に追記する。
 
 local M = {}
 
@@ -61,6 +66,12 @@ local function notify_error(msg, ctx)
       table.insert(entry, "  " .. k .. ": " .. ctx[k])
     end
   end
+  if ctx.output and #ctx.output > 0 then
+    table.insert(entry, "  output:")
+    for _, line in ipairs(ctx.output) do
+      table.insert(entry, "    " .. line)
+    end
+  end
   vim.fn.mkdir(vim.fs.dirname(log_path), "p")
   vim.fn.writefile(entry, log_path, "a")
   vim.notify("[TasksAdd] " .. msg .. " (詳細: " .. log_path .. ")", vim.log.levels.ERROR)
@@ -78,7 +89,47 @@ local function stale_summary(buf_lines, disk_lines)
   return ("buffer %d 行 / disk %d 行 / 最初に違う行 %d"):format(#buf_lines, #disk_lines, first)
 end
 
+local running = false
+
+local function set_modifiable(path, value)
+  each_buf_of(path, function(buf)
+    vim.bo[buf].modifiable = value
+  end)
+end
+
+local function trimmed_lines(data)
+  local lines = {}
+  for _, line in ipairs(data or {}) do
+    local t = vim.trim(line)
+    if t ~= "" then
+      table.insert(lines, t)
+    end
+  end
+  return lines
+end
+
+local function finish(index, ctx, code, stdout, stderr)
+  set_modifiable(index, true)
+  reload(index)
+  running = false
+  if code ~= 0 then
+    ctx.output = vim.list_extend(trimmed_lines(stdout), trimmed_lines(stderr))
+    notify_error("tasks index add が終了コード " .. code .. " で終わった", ctx)
+    return
+  end
+  local ids = trimmed_lines(stdout)
+  if #ids == 0 then
+    vim.notify("[TasksAdd] 積んだタスクは無かった", vim.log.levels.INFO)
+    return
+  end
+  vim.notify("[TasksAdd] 積んだ: " .. table.concat(ids, ", "), vim.log.levels.INFO)
+end
+
 function M.add(range)
+  if running then
+    vim.notify("[TasksAdd] 前の tasks index add が実行中。終わるまで待つ", vim.log.levels.WARN)
+    return
+  end
   local name = vim.api.nvim_buf_get_name(0)
   local ctx = {
     cwd = vim.fn.getcwd(),
@@ -107,27 +158,28 @@ function M.add(range)
   end
   local argv = { "tasks", "index", "add", "--lines", ctx.range }
   ctx.argv = table.concat(argv, " ")
-  vim.cmd.tabnew()
-  local term = vim.api.nvim_get_current_buf()
-  vim.bo[term].bufhidden = "wipe"
-  vim.fn.jobstart(argv, {
-    term = true,
+  local stdout, stderr = {}, {}
+  running = true
+  set_modifiable(index, false)
+  local job = vim.fn.jobstart(argv, {
+    stdout_buffered = true,
+    stderr_buffered = true,
+    on_stdout = function(_, data)
+      stdout = data
+    end,
+    on_stderr = function(_, data)
+      stderr = data
+    end,
     on_exit = function(_, code)
-      reload(index)
-      -- 失敗したらエラーを読めるようにタブを残す
-      if code ~= 0 then
-        notify_error(
-          "tasks index add が終了コード " .. code .. " で終わった。端末のタブに出力が残る",
-          ctx
-        )
-        return
-      end
-      if vim.api.nvim_buf_is_valid(term) then
-        vim.api.nvim_buf_delete(term, { force = true })
-      end
+      finish(index, ctx, code, stdout, stderr)
     end,
   })
-  vim.cmd.startinsert()
+  if job > 0 then
+    return
+  end
+  set_modifiable(index, true)
+  running = false
+  notify_error("tasks index add を起動できなかった (jobstart が " .. job .. " を返した)", ctx)
 end
 
 vim.api.nvim_create_user_command(
