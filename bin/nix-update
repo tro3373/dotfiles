@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+
+usage() {
+  cat <<EOF
+Update flake inputs (flake.lock).
+
+Usage: ${0##*/} [-g] [input...]
+
+  In a directory under a flake.nix : update that flake's lock file.
+  Anywhere else, or with -g        : update the home-manager flake and switch to it.
+
+  -g        Update the home-manager flake even under another flake.nix.
+  input...  Update only these inputs (e.g. nixpkgs). Default: all inputs.
+EOF
+}
+
+die() {
+  echo "==> $*" 1>&2
+  exit 1
+}
+
+# Print the nearest directory at or above the cwd that has a flake.nix.
+find_flake_dir() {
+  local dir=${PWD}
+  while [[ ! -f ${dir}/flake.nix ]]; do
+    [[ ${dir} == / ]] && return 1
+    dir=$(dirname "${dir}")
+  done
+  echo "${dir}"
+}
+
+update_lock() {
+  echo "==> Updating ${1}/flake.lock"
+  nix flake update --flake "${1}" "${@:2}"
+}
+
+main() {
+  set -eo pipefail
+  local global=0 home_flake flake_dir
+  local -a inputs=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -h | --help) usage && return ;;
+      -g) global=1 ;;
+      -*) usage 1>&2 && die "Unknown option: $1" ;;
+      *) inputs+=("$1") ;;
+    esac
+    shift
+  done
+
+  home_flake=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../apps/home-manager" && pwd)
+  flake_dir=$(find_flake_dir) || flake_dir=${home_flake}
+  [[ ${global} -eq 1 ]] && flake_dir=${home_flake}
+
+  update_lock "${flake_dir}" "${inputs[@]}"
+  [[ ${flake_dir} != "${home_flake}" ]] && return
+
+  echo "==> Switching home-manager"
+  home-manager switch --impure -b bak --flake "${home_flake}#default"
+}
+main "$@"
