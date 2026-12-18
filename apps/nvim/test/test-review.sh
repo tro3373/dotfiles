@@ -85,8 +85,8 @@ main() {
   touch "${tmproot}/outside/task.md" "${repo}/a.lua"
   local outside="${tmproot}/outside/task.md"
 
-  check 'tmux 内: 右隣の window で git_review --auto。window を開けない失敗を通知' \
-    "$(printf '%s\n%s' "system tmux new-window -a -n review -c ${repo} git_review --auto || { echo 'Press Enter to close'; read -r _; }" 'notify Review: tmux new-window failed: no space for new pane')" \
+  check 'tmux 内: 右隣の window の対話 zsh で git_review --auto。window を開けない失敗を通知' \
+    "$(printf '%s\n%s' "system tmux new-window -a -n review -c ${repo} zsh -ic git_review --auto || { echo 'Press Enter to close'; read -r _; }" 'notify Review: tmux new-window failed: no space for new pane')" \
     "$(run_case launch "${outside}" /tmp/tmux-sock,1,0)"
 
   check 'tmux 外: 新しいタブの terminal で cwd (repo の外のファイルを開いていても)' \
