@@ -97,9 +97,9 @@ local function set_modifiable(path, value)
   end)
 end
 
-local function trimmed_lines(data)
+local function trimmed_lines(text)
   local lines = {}
-  for _, line in ipairs(data or {}) do
+  for _, line in ipairs(vim.split(text or "", "\n", { trimempty = true })) do
     local t = vim.trim(line)
     if t ~= "" then
       table.insert(lines, t)
@@ -108,16 +108,16 @@ local function trimmed_lines(data)
   return lines
 end
 
-local function finish(index, ctx, code, stdout, stderr)
+local function finish(index, ctx, r)
   set_modifiable(index, true)
   reload(index)
   running = false
-  if code ~= 0 then
-    ctx.output = vim.list_extend(trimmed_lines(stdout), trimmed_lines(stderr))
-    notify_error("tasks index add が終了コード " .. code .. " で終わった", ctx)
+  if r.code ~= 0 then
+    ctx.output = vim.list_extend(trimmed_lines(r.stdout), trimmed_lines(r.stderr))
+    notify_error("tasks index add が終了コード " .. r.code .. " で終わった", ctx)
     return
   end
-  local ids = trimmed_lines(stdout)
+  local ids = trimmed_lines(r.stdout)
   if #ids == 0 then
     vim.notify("[TasksAdd] 積んだタスクは無かった", vim.log.levels.INFO)
     return
@@ -158,28 +158,15 @@ function M.add(range)
   end
   local argv = { "tasks", "index", "add", "--lines", ctx.range }
   ctx.argv = table.concat(argv, " ")
-  local stdout, stderr = {}, {}
-  running = true
-  set_modifiable(index, false)
-  local job = vim.fn.jobstart(argv, {
-    stdout_buffered = true,
-    stderr_buffered = true,
-    on_stdout = function(_, data)
-      stdout = data
-    end,
-    on_stderr = function(_, data)
-      stderr = data
-    end,
-    on_exit = function(_, code)
-      finish(index, ctx, code, stdout, stderr)
-    end,
-  })
-  if job > 0 then
+  local ok, spawn_err = pcall(vim.system, argv, { text = true }, vim.schedule_wrap(function(r)
+    finish(index, ctx, r)
+  end))
+  if not ok then
+    notify_error("tasks index add を起動できなかった: " .. tostring(spawn_err), ctx)
     return
   end
-  set_modifiable(index, true)
-  running = false
-  notify_error("tasks index add を起動できなかった (jobstart が " .. job .. " を返した)", ctx)
+  running = true
+  set_modifiable(index, false)
 end
 
 vim.api.nvim_create_user_command(

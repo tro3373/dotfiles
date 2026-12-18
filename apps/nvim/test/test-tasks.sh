@@ -55,9 +55,13 @@ EOS
   cat >"${driver}" <<'LUA'
 vim.opt.rtp:prepend(vim.env.md_conf)
 -- headless の -l では ERROR の通知が例外になるので、通知を記録するだけにする
+local level_name = {}
+for name, level in pairs(vim.log.levels) do
+  level_name[level] = name
+end
 local notes = {}
 vim.notify = function(msg, level)
-  table.insert(notes, { msg = msg, level = level })
+  table.insert(notes, level_name[level] .. "\t" .. msg)
 end
 require("tasks")
 vim.cmd.edit(vim.fn.fnameescape(vim.env.md_file))
@@ -82,7 +86,7 @@ if vim.env.md_cmd2 and vim.env.md_cmd2 ~= "" then
 end
 vim.wait(5000, function()
   for _, n in ipairs(notes) do
-    if n.level ~= vim.log.levels.WARN then
+    if not vim.startswith(n, "WARN\t") then
       return true
     end
   end
@@ -92,15 +96,7 @@ vim.wait(200)
 local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
 local after = vim.bo[buf].modifiable and "1" or "0"
 vim.fn.writefile({ table.concat(lines, "|"), tostring(#vim.api.nvim_list_tabpages()), modifiable_during, after }, vim.env.md_out)
-local level_name = {}
-for name, level in pairs(vim.log.levels) do
-  level_name[level] = name
-end
-local out = {}
-for _, n in ipairs(notes) do
-  table.insert(out, level_name[n.level] .. "\t" .. n.msg)
-end
-vim.fn.writefile(out, vim.env.md_notes)
+vim.fn.writefile(notes, vim.env.md_notes)
 vim.cmd("qa!")
 LUA
 }
