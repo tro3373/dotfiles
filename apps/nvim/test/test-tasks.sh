@@ -51,10 +51,6 @@ exit 0
 EOS
   chmod +x "${fakebin}/tasks"
 
-  # 対象を開き、md_edit があれば 1 行目をその文字に書き換え (保存しない)、md_cmd を打つ。
-  # md_cmd2 があれば直後にもう 1 つ打つ。通知が来る (成功・失敗・食い違いの検出) まで待ち、
-  # probe に「buffer の中身 (| 区切り)」「タブの数」「md_cmd 直後の modifiable」「終わった後の modifiable」を、
-  # notes に通知を 1 つ 1 行 (レベル<TAB>本文) で書き出す
   driver="${tmproot}/driver.lua"
   cat >"${driver}" <<'LUA'
 vim.opt.rtp:prepend(vim.env.md_conf)
@@ -96,9 +92,13 @@ vim.wait(200)
 local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
 local after = vim.bo[buf].modifiable and "1" or "0"
 vim.fn.writefile({ table.concat(lines, "|"), tostring(#vim.api.nvim_list_tabpages()), modifiable_during, after }, vim.env.md_out)
+local level_name = {}
+for name, level in pairs(vim.log.levels) do
+  level_name[level] = name
+end
 local out = {}
 for _, n in ipairs(notes) do
-  table.insert(out, n.level .. "\t" .. n.msg)
+  table.insert(out, level_name[n.level] .. "\t" .. n.msg)
 end
 vim.fn.writefile(out, vim.env.md_notes)
 vim.cmd("qa!")
@@ -111,11 +111,10 @@ reset() {
   rm -f "${probe}" "${add_args}" "${add_seen}" "${add_count}" "${notes}" "${log}"
 }
 
-# $1=開くファイル, $2=打つ Ex コマンド, $3=保存せずに 1 行目へ書く文字 (空なら書かない)。
-# probe の各行を buffer・tabs・modifiable_during (md_cmd 直後)・modifiable_after に入れる
 run() {
+  local file="$1" cmd="$2" edit="${3:-}"
   reset
-  PATH="${fakebin}:${PATH}" md_conf="${conf}" md_file="$1" md_cmd="$2" md_edit="${3:-}" md_out="${probe}" md_notes="${notes}" md_cmd2="${MD_CMD2:-}" \
+  PATH="${fakebin}:${PATH}" md_conf="${conf}" md_file="${file}" md_cmd="${cmd}" md_edit="${edit}" md_out="${probe}" md_notes="${notes}" md_cmd2="${MD_CMD2:-}" \
     md_shift="${MD_SHIFT:-}" md_cursor="${MD_CURSOR:-}" XDG_STATE_HOME="${tmproot}/state" nvim --headless --clean -l "${driver}" >/dev/null 2>&1
   buffer=$(sed -n 1p "${probe}" 2>/dev/null)
   tabs=$(sed -n 2p "${probe}" 2>/dev/null)
@@ -123,7 +122,6 @@ run() {
   modifiable_after=$(sed -n 4p "${probe}" 2>/dev/null)
 }
 
-# 通知のうち、レベル $1 (2=INFO, 3=WARN, 4=ERROR) の本文
 notes_of_level() {
   awk -F'\t' -v lv="$1" '$1 == lv { print $2 }' "${notes}" 2>/dev/null
 }
@@ -177,7 +175,7 @@ test_range_on_other_file() {
 test_failure_notifies_and_logs() {
   FAKE_ADD_EXIT=1 run "${index}" '2,3TasksAdd'
   check 'failed: タブを開かない' '1' "${tabs}"
-  check 'failed: 失敗したら ERROR を通知する' '1' "$(notes_of_level 4 | grep -c '終了コード 1')"
+  check 'failed: 失敗したら ERROR を通知する' '1' "$(notes_of_level ERROR | grep -c '終了コード 1')"
   check 'failed: ログに終了コードと argv と job の stderr を書く' \
     $'終了コード 1\n  argv: tasks index add --lines 2,3\n    fake add failed' \
     "$(grep -o -e '終了コード [0-9]*' -e '  argv: .*' -e '^    fake add failed' "${log}" 2>/dev/null)"
@@ -186,7 +184,7 @@ test_failure_notifies_and_logs() {
 
 test_success_notifies_ids() {
   run "${index}" '2,3TasksAdd'
-  check 'success: 積んだタスクの ID を INFO で通知する' '[TasksAdd] 積んだ: 20260101-000001' "$(notes_of_level 2)"
+  check 'success: 積んだタスクの ID を INFO で通知する' '[TasksAdd] 積んだ: 20260101-000001' "$(notes_of_level INFO)"
   check 'success: ログを書かない' 'none' "$(read_or_none "${log}")"
 }
 
@@ -198,9 +196,9 @@ test_index_is_locked_while_running() {
 
 test_rerun_while_running_is_refused() {
   FAKE_ADD_SLEEP=1 MD_CMD2='2,3TasksAdd' run "${index}" '2,3TasksAdd'
-  check 'rerun: 走っている間の :TasksAdd は WARN を通知する' '1' "$(notes_of_level 3 | grep -c '実行中')"
+  check 'rerun: 走っている間の :TasksAdd は WARN を通知する' '1' "$(notes_of_level WARN | grep -c '実行中')"
   check 'rerun: tasks index add は 1 回しか呼ばない' '1' "$(wc -l <"${add_count}")"
-  check 'rerun: 最初の job の結果は通知される' '[TasksAdd] 積んだ: 20260101-000001' "$(notes_of_level 2)"
+  check 'rerun: 最初の job の結果は通知される' '[TasksAdd] 積んだ: 20260101-000001' "$(notes_of_level INFO)"
 }
 
 main() {
