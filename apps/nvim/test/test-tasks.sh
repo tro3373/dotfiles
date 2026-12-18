@@ -104,10 +104,16 @@ if vim.env.md_shift == "1" then
   table.insert(disk, 1, "- ⬜ [後から足されたタスク](x/task.md)")
   vim.fn.writefile(disk, vim.env.md_file)
 end
-pcall(vim.cmd, vim.env.md_cmd)
+local function run_cmd(cmd)
+  local ok, err = pcall(vim.cmd, cmd)
+  if not ok then
+    table.insert(notes, "EXCEPTION\t" .. tostring(err))
+  end
+end
+run_cmd(vim.env.md_cmd)
 local modifiable_during = vim.bo[buf].modifiable and "1" or "0"
 if vim.env.md_cmd2 and vim.env.md_cmd2 ~= "" then
-  pcall(vim.cmd, vim.env.md_cmd2)
+  run_cmd(vim.env.md_cmd2)
 end
 vim.wait(5000, function()
   for _, n in ipairs(notes) do
@@ -119,7 +125,7 @@ vim.wait(5000, function()
 end, 20)
 if vim.env.md_cmd_after and vim.env.md_cmd_after ~= "" then
   local before = #notes
-  pcall(vim.cmd, vim.env.md_cmd_after)
+  run_cmd(vim.env.md_cmd_after)
   vim.wait(5000, function()
     return #notes > before
   end, 20)
@@ -252,6 +258,7 @@ test_no_spinner_without_fidget() {
   run "${index}" '2,3TasksAdd'
   check 'no-spinner: fidget.nvim が無ければスピナーを出さずに結果を通知する' \
     'none|[TasksAdd] 積んだ: 20260101-000001' "$(read_or_none "${spinner_log}")|$(notes_of_level INFO)"
+  check 'no-spinner: fidget.nvim が無くても :TasksAdd は例外を出さない' '' "$(notes_of_level EXCEPTION)"
 }
 
 main() {

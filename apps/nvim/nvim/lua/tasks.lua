@@ -100,14 +100,14 @@ local function set_modifiable(path, value)
   end)
 end
 
-local function start_spinner(range)
+local function start_spinner(argv)
   local ok, progress = pcall(require, "fidget.progress")
   if not ok then
     return nil
   end
   return progress.handle.create({
     title = "TasksAdd",
-    message = "tasks index add --lines " .. range,
+    message = argv,
     lsp_client = { name = "tasks" },
   })
 end
@@ -192,7 +192,7 @@ function M.add(range)
   end
   running = true
   set_modifiable(index, false)
-  spinner = start_spinner(ctx.range)
+  spinner = start_spinner(ctx.argv)
 end
 
 vim.api.nvim_create_user_command(
