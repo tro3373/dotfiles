@@ -158,9 +158,14 @@ function M.add(range)
   end
   local argv = { "tasks", "index", "add", "--lines", ctx.range }
   ctx.argv = table.concat(argv, " ")
-  local ok, spawn_err = pcall(vim.system, argv, { text = true }, vim.schedule_wrap(function(r)
-    finish(index, ctx, r)
-  end))
+  local ok, spawn_err = pcall(
+    vim.system,
+    argv,
+    { text = true },
+    vim.schedule_wrap(function(r)
+      finish(index, ctx, r)
+    end)
+  )
   if not ok then
     notify_error("tasks index add を起動できなかった: " .. tostring(spawn_err), ctx)
     return
