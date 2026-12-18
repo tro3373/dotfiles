@@ -29,6 +29,6 @@ function _G.yazi_open_in_tmux()
     vim.notify("sY: tmux の外では使えない (nvim 内は sy)", vim.log.levels.WARN)
     return
   end
-  -- 単一シェルコマンド文字列で渡す (tmux が sh -c 経由で実行、shellescape で空白対応)
-  vim.fn.jobstart({ "tmux", "new-window", "yazi " .. vim.fn.shellescape(yazi_target()) })
+  -- tmux は window のコマンドを .zshrc を読まずに流すので、zsh -ic で .zshrc の環境変数を載せる
+  vim.fn.jobstart({ "tmux", "new-window", "zsh", "-ic", "yazi " .. vim.fn.shellescape(yazi_target()) })
 end

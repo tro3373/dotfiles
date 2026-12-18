@@ -9,6 +9,8 @@ local function review()
       "review",
       "-c",
       cwd,
+      "zsh",
+      "-ic",
       "git_review --auto || { echo 'Press Enter to close'; read -r _; }",
     }, { text = true }, function(res)
       if res.code ~= 0 then
