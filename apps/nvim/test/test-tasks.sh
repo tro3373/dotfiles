@@ -43,6 +43,7 @@ cp "${index}" "${add_seen}"
 sleep "\${FAKE_ADD_SLEEP:-0}"
 sed -i 2d "${index}"
 if [[ \${FAKE_ADD_EXIT:-0} != 0 ]]; then
+  [[ -n \${FAKE_ADD_PARTIAL:-} ]] && echo 20260101-000000
   echo "fake add failed" >&2
   exit "\${FAKE_ADD_EXIT}"
 fi
@@ -92,6 +93,13 @@ vim.wait(5000, function()
   end
   return false
 end, 20)
+if vim.env.md_cmd_after and vim.env.md_cmd_after ~= "" then
+  local before = #notes
+  pcall(vim.cmd, vim.env.md_cmd_after)
+  vim.wait(5000, function()
+    return #notes > before
+  end, 20)
+end
 vim.wait(200)
 local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
 local after = vim.bo[buf].modifiable and "1" or "0"
@@ -110,7 +118,7 @@ reset() {
 run() {
   local file="$1" cmd="$2" edit="${3:-}"
   reset
-  PATH="${fakebin}:${PATH}" md_conf="${conf}" md_file="${file}" md_cmd="${cmd}" md_edit="${edit}" md_out="${probe}" md_notes="${notes}" md_cmd2="${MD_CMD2:-}" \
+  PATH="${fakebin}:${PATH}" md_conf="${conf}" md_file="${file}" md_cmd="${cmd}" md_edit="${edit}" md_out="${probe}" md_notes="${notes}" md_cmd2="${MD_CMD2:-}" md_cmd_after="${MD_CMD_AFTER:-}" \
     md_shift="${MD_SHIFT:-}" md_cursor="${MD_CURSOR:-}" XDG_STATE_HOME="${tmproot}/state" nvim --headless --clean -l "${driver}" >/dev/null 2>&1
   buffer=$(sed -n 1p "${probe}" 2>/dev/null)
   tabs=$(sed -n 2p "${probe}" 2>/dev/null)
@@ -178,6 +186,18 @@ test_failure_notifies_and_logs() {
   check 'failed: 終わったら index.md を読み直して編集可に戻す' '- [ ] a|- [ ] b 1' "${buffer} ${modifiable_after}"
 }
 
+test_partial_failure_notifies_added_ids() {
+  FAKE_ADD_EXIT=1 FAKE_ADD_PARTIAL=1 run "${index}" '2,3TasksAdd'
+  check 'partial: 途中で失敗しても、積んだ ID を ERROR の通知に出す' '1' \
+    "$(notes_of_level ERROR | grep -c '積んだ: 20260101-000000')"
+}
+
+test_rerun_after_finish_runs() {
+  MD_CMD_AFTER='1TasksAdd' run "${index}" '2,3TasksAdd'
+  check 'rerun-after: 終わった後の :TasksAdd は再び走る' '2' "$(wc -l <"${add_count}" 2>/dev/null)"
+  check 'rerun-after: 終わった後は実行中の WARN を出さない' '0' "$(notes_of_level WARN | grep -c '実行中')"
+}
+
 test_success_notifies_ids() {
   run "${index}" '2,3TasksAdd'
   check 'success: 積んだタスクの ID を INFO で通知する' '[TasksAdd] 積んだ: 20260101-000001' "$(notes_of_level INFO)"
@@ -210,6 +230,8 @@ main() {
   test_range_on_stale_buffer
   test_range_on_other_file
   test_failure_notifies_and_logs
+  test_partial_failure_notifies_added_ids
+  test_rerun_after_finish_runs
   test_success_notifies_ids
   test_index_is_locked_while_running
   test_rerun_while_running_is_refused

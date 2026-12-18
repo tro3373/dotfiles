@@ -91,6 +91,8 @@ end
 
 local running = false
 
+local hung_job_timeout_ms = 10 * 60 * 1000
+
 local function set_modifiable(path, value)
   each_buf_of(path, function(buf)
     vim.bo[buf].modifiable = value
@@ -109,15 +111,16 @@ local function trimmed_lines(text)
 end
 
 local function finish(index, ctx, r)
+  running = false
   set_modifiable(index, true)
   reload(index)
-  running = false
+  local ids = trimmed_lines(r.stdout)
   if r.code ~= 0 then
-    ctx.output = vim.list_extend(trimmed_lines(r.stdout), trimmed_lines(r.stderr))
-    notify_error("tasks index add が終了コード " .. r.code .. " で終わった", ctx)
+    ctx.output = vim.list_extend(vim.list_slice(ids), trimmed_lines(r.stderr))
+    local added = #ids > 0 and "。積んだ: " .. table.concat(ids, ", ") or ""
+    notify_error("tasks index add が終了コード " .. r.code .. " で終わった" .. added, ctx)
     return
   end
-  local ids = trimmed_lines(r.stdout)
   if #ids == 0 then
     vim.notify("[TasksAdd] 積んだタスクは無かった", vim.log.levels.INFO)
     return
@@ -161,7 +164,7 @@ function M.add(range)
   local ok, spawn_err = pcall(
     vim.system,
     argv,
-    { text = true },
+    { text = true, timeout = hung_job_timeout_ms },
     vim.schedule_wrap(function(r)
       finish(index, ctx, r)
     end)
