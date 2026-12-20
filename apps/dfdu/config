@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+
+# https://github.com/jordond/dfdu
+# A fast disk usage browser for the terminal: browse, sort and delete, with a treemap and cleanup recommendations.
+install_common() {
+  dl_gh_release jordond/dfdu latest "dfdu-$(uname -m)-unknown-linux-musl.tar.xz"
+  exe 'tar -xJf dfdu-*-unknown-linux-musl.tar.xz'
+  exe 'sudo install -m 755 dfdu-*-unknown-linux-musl/dfdu /usr/local/bin/dfdu'
+}
+install_arch() {
+  def_install dfdu-bin
+}
+install_mac() {
+  exe brew install jordond/tap/dfdu
+}
+install_msys() { not_supported; }
+install_cygwin() { not_supported; }
+setting_common() { no_settings; }
