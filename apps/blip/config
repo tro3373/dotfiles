@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+
+# https://github.com/picogeeks/blip
+# A lightweight internet speed test for the terminal: live TUI dashboard or one-shot CLI, with local history.
+install_common() {
+  local _bin
+  _bin="blip-linux-$(uname -m)"
+  dl_gh_release picogeeks/blip latest "$_bin"
+  exe "sudo install -m 755 $_bin /usr/local/bin/blip"
+}
+install_arch() {
+  # AUR "blip" is a different project (block/blip)
+  def_install blip-bin
+}
+install_mac() {
+  exe brew install picogeeks/tap/blip-speedtest
+}
+install_msys() { not_supported; }
+install_cygwin() { not_supported; }
+setting_common() { no_settings; }
