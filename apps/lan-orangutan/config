@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+
+is_installed() { has orangutan; }
+
+# https://github.com/291-Group/LAN-Orangutan
+# Self-hosted network discovery: scan the LAN with nmap, label and track devices from a web UI or CLI.
+install_common() {
+  def_install nmap
+  local _bin
+  _bin="orangutan-linux-$(get_arch)"
+  dl_gh_release 291-Group/LAN-Orangutan latest "$_bin.tar.gz"
+  exe "tar -xzf $_bin.tar.gz"
+  exe "sudo install -m 755 $_bin /usr/local/bin/orangutan"
+}
+install_arch() {
+  def_install nmap lan-orangutan-bin
+}
+install_mac() {
+  exe brew install lan-orangutan
+}
+install_msys() { not_supported; }
+install_cygwin() { not_supported; }
+setting_common() { no_settings; }
+
+tips() {
+  cat <<'EOF'
+# lan-orangutan
+
+Nothing runs in the background. Start it only when needed.
+
+- `sudo orangutan serve --bind 127.0.0.1`: web UI on http://localhost:291, this machine only, no password
+- `sudo orangutan serve`: web UI reachable from the LAN, asks to create a password on first open
+- `sudo orangutan scan`: scan the default network from the CLI
+- `orangutan list --online`: list the devices found
+
+Without sudo, a scan returns IP addresses and hostnames only (no MAC address or vendor).
+EOF
+}
