@@ -1,9 +1,80 @@
 #!/usr/bin/env bash
 
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+nix store を掃除する。どの directory で打っても store 全体が対象。
+usage: ${name} [days]
+  days  この日数 direnv で読み込んでいない repo の devShell を消す。既定は ${default_days}
+やること:
+  1. nix-direnv が repo の .direnv に置いた GC root (flake-profile*・nix-profile*・flake-inputs/) を、days 日使っていない repo の分だけ消す
+  2. profile の古い generation を全部消し、どこからも参照されない store path を消す
+消した repo は、次に cd したとき direnv が devShell を取り直す。
+EOF
+  exit "${rc}"
+}
+
+initialize() {
+  local arg
+  for arg in "$@"; do
+    case "${arg}" in
+      -h | --help) usage 0 ;;
+      *[!0-9]* | '') usage 2 "days must be a number: ${arg}" ;;
+      *) days="${arg}" ;;
+    esac
+  done
+}
+
+# nix-direnv の GC root が指す .direnv を、重複なしで出す
+direnv_layouts() {
+  local link target
+  for link in "${gcroots}"/*; do
+    target=$(readlink "${link}") || continue
+    [[ ${target} != */.direnv/* ]] && continue
+    echo "${target%%/.direnv/*}/.direnv"
+  done | sort -u
+}
+
+profiles_in() {
+  find "$1" -maxdepth 1 \( -name 'flake-profile*' -o -name 'nix-profile*' \) "${@:2}"
+}
+
+# nix-direnv は読み込むたびに profile の日時を更新する。
+# find が失敗したら、消さずに止める (空の結果を「使っていない」と読まない)
+is_stale() {
+  local layout="$1" all fresh
+  if ! all=$(profiles_in "${layout}" -print -quit); then
+    exit 1
+  fi
+  if ! fresh=$(profiles_in "${layout}" -newermt "${cutoff}" -print -quit); then
+    exit 1
+  fi
+  [[ -n ${all} && -z ${fresh} ]]
+}
+
+prune_layouts() {
+  local layout
+  while IFS= read -r layout; do
+    [[ ! -d ${layout} ]] && continue
+    is_stale "${layout}" || continue
+    echo "==> prune ${layout%/.direnv}"
+    profiles_in "${layout}" -delete
+    rm -rf "${layout}/flake-inputs"
+  done < <(direnv_layouts)
+}
+
 main() {
   set -eo pipefail
-  # -d: delete old generations and unused paths
-  #     default behavior is to only show what would be deleted
+  local default_days=14 days gcroots cutoff
+  days="${default_days}"
+  gcroots="${NIX_STATE_DIR:-/nix/var/nix}/gcroots/auto"
+  initialize "$@"
+  cutoff=$(date -d "${days} days ago" '+%Y-%m-%dT%H:%M:%S')
+  prune_layouts
+  # -d: profile の古い generation も消す
   nix-collect-garbage -d
 }
 main "$@"
