@@ -99,3 +99,67 @@ renderer.render = function(image)
   end
   return render(image)
 end
+
+-- svg の buffer を、画像とコードの間で切り替える。
+-- image.nvim は hijack_file_patterns の buffer を空にして編集不可にするので、コードにするときは読み直す。
+local image = require("image")
+local hijack_buffer = image.hijack_buffer
+image.hijack_buffer = function(path, win, buf, options)
+  if vim.b[buf or 0].image_show_code then
+    return nil
+  end
+  return hijack_buffer(path, win, buf, options)
+end
+
+local function each_window(buf, fn)
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    vim.api.nvim_win_call(win, function()
+      fn(win)
+    end)
+  end
+end
+
+local function show_code(buf)
+  vim.b[buf].image_show_code = true
+  for _, img in ipairs(image.get_images({ buffer = buf })) do
+    img:clear()
+  end
+  vim.bo[buf].buftype = ""
+  vim.bo[buf].modifiable = true
+  -- 空にされた状態を undo の履歴に残さない。u で空に戻り、そのまま保存できてしまう
+  local undoreload = vim.o.undoreload
+  vim.o.undoreload = 0
+  local ok, err = pcall(vim.cmd, "edit!")
+  vim.o.undoreload = undoreload
+  if not ok then
+    vim.notify(tostring(err), vim.log.levels.ERROR)
+  end
+  each_window(buf, function()
+    vim.cmd("setlocal colorcolumn< cursorline< number< signcolumn<")
+  end)
+end
+
+local function show_image(buf)
+  if vim.bo[buf].modified then
+    vim.notify("Save the changes before switching to the image", vim.log.levels.WARN)
+    return
+  end
+  vim.b[buf].image_show_code = nil
+  local path = vim.api.nvim_buf_get_name(buf)
+  each_window(buf, function(win)
+    image.hijack_buffer(path, win, buf)
+  end)
+end
+
+vim.keymap.set("n", "<Leader>iv", function()
+  local buf = vim.api.nvim_get_current_buf()
+  if vim.fn.expand("%:e"):lower() ~= "svg" then
+    vim.notify("Not an svg file", vim.log.levels.WARN)
+    return
+  end
+  if vim.bo[buf].filetype == "image_nvim" then
+    show_code(buf)
+    return
+  end
+  show_image(buf)
+end, { desc = "Toggle svg between image and code" })
