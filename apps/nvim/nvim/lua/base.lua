@@ -474,7 +474,7 @@ local function set_yank_post_for_win()
 end
 
 -- リモート接続時のクリップボードフォワード設定
--- OSC52 対応端末なら OSC52、未対応なら bin/clip にフォールバック
+-- tmux 内は bin/clip (tmux が端末へ送る)、tmux 外は nvim から直接 OSC52 を送る
 local function set_yank_post_in_remote()
   -- if vim.fn.getenv("IS_VAGRANT") == "1" or vim.fn.getenv("IS_ORB") == "1" then
   if vim.fn.getenv("IS_VAGRANT") == "1" then
@@ -493,14 +493,13 @@ local function set_yank_post_in_remote()
     vim.fn.system("cat <" .. cliptmp .. "| " .. clip)
   end
   local function yank_post_in_remote()
-    -- g:termfeatures.osc52 は TUI が起動時に非同期で検出するため yank 時に判定する
-    if (vim.g.termfeatures or {}).osc52 then
-      osc52_copy(vim.split(vim.fn.getreg("0"), "\n", { plain = true }))
+    if vim.env.TMUX and vim.fn.executable(clip) == 1 then
+      yank_post_via_clip()
       return
     end
-    if vim.fn.executable(clip) == 1 then
-      yank_post_via_clip()
-    end
+    -- vim.fn.system の子プロセスは /dev/tty を開けず、tmux 外の clip は失敗する。
+    -- g:termfeatures.osc52 は、手元の tmux が対応を応答せず立たないことがあるので見ない
+    osc52_copy(vim.split(vim.fn.getreg("0"), "\n", { plain = true }))
   end
   aumg({
     events = { "TextYankPost" },
