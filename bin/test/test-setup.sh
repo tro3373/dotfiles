@@ -155,6 +155,30 @@ test_ghq_keeps_unreadable_dir() {
     "0 [unreadable]" "${status} [$(dir_entries "${owner_dir}/dotfiles-worktree")]"
 }
 
+test_nvim_links_lua() {
+  printf '#!/usr/bin/env bash\n' >"${fake_bin}/nvim"
+  chmod +x "${fake_bin}/nvim"
+  local dst="${fake_home}/.config/nvim" src
+  src=$(cd "${bin_dir}/../apps/nvim/nvim" && pwd)
+  local expected="0 init.lua,lua ${src}/init.lua ${src}/lua"
+
+  reset_home
+  run_setup nvim
+  check "nvim の lua 設定へ symlink を張る" "${expected}" \
+    "${status} $(dir_entries "${dst}") $(readlink "${dst}/init.lua") $(readlink "${dst}/lua")"
+
+  run_setup nvim
+  check "2 回目の setup でも nvim の symlink は変わらない" "${expected}" \
+    "${status} $(dir_entries "${dst}") $(readlink "${dst}/init.lua") $(readlink "${dst}/lua")"
+
+  reset_home
+  mkdir -p "${dst}"
+  ln -s "${fake_home}/.vimrc" "${dst}/init.vim"
+  run_setup nvim
+  check "旧設定の init.vim が残っていれば外して lua 設定にする" "${expected}" \
+    "${status} $(dir_entries "${dst}") $(readlink "${dst}/init.lua") $(readlink "${dst}/lua")"
+}
+
 install_fake_fastfetch() {
   mkdir -p "${ff_dir}/bin"
   printf '#!/bin/sh\necho FF\n' >"${ff_dir}/bin/fastfetch"
@@ -220,6 +244,7 @@ main() {
   test_ghq_adds_roots_once
   test_ghq_keeps_existing_checkout
   test_ghq_keeps_unreadable_dir
+  test_nvim_links_lua
   test_fastfetch_profile
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"

@@ -17,14 +17,19 @@ install_ubuntu() {
 }
 install_redhat() { not_supported; }
 setting_common() {
-  local src=$HOME/.vimrc
-  local dst=${HOME}/.config/nvim/init.vim
-  local dstd
-  dstd=$(dirname "$dst")
-  if [[ ! -e $dstd ]]; then
-    exe mkdir -p "$dstd"
+  # shellcheck disable=SC2154
+  local src=$app_dir/nvim
+  local dst=${HOME}/.config/nvim
+  make_dir_if_needed "$dst"
+  # init.vim と init.lua が両方あると nvim が起動時にエラーを出す
+  if [[ -L $dst/init.vim ]]; then
+    exe "unlink \"$dst/init.vim\""
   fi
-  make_lnk_with_bkup "$src" "$dst"
+  if [[ -e $dst/init.vim ]]; then
+    backup_file "$dst/init.vim"
+  fi
+  make_lnk_with_bkup "$src/init.lua" "$dst/init.lua"
+  make_lnk_with_bkup "$src/lua" "$dst/lua"
 }
 setting_msys() { no_settings; }
 setting_cygwin() { no_settings; }
