@@ -82,11 +82,7 @@ set ignorecase
 " 検索時に大文字を含んでいたら大/小を区別
 set smartcase
 " ~/.vim/_viminfo を viminfo ファイルとして指定
-if has('nvim')
-  set viminfo+=n~/.vim/_nviminfo
-else
-  set viminfo+=n~/.vim/_viminfo
-endif
+execute 'set viminfo+=n~/.vim/' .. (has('nvim') ? '_nviminfo' : '_viminfo')
 
 
 " 挿入モードからノーマルモードに戻る時にペーストモードを自動で解除
@@ -396,6 +392,7 @@ augroup highlight_notes
   autocmd Syntax * hi def link MyNote Todo
 augroup END
 
+set clipboard=unnamed
 if g:is_linux
   set clipboard=unnamedplus
   " vmap <C-c> :w !xsel -ib<CR><CR>
@@ -408,8 +405,6 @@ if g:is_linux
   "     - option will be excluded defined after `exclude`.
   " set clipboard&
   " set clipboard^=unnamedplus
-else
-  set clipboard=unnamed
 endif
 
 " Yank post handling
@@ -432,6 +427,11 @@ function! s:set_yank_post_for_win()
   augroup END
 endfunction
 function! PassThroughClip()
+  if has('nvim') && empty($TMUX)
+    " system() の子プロセスは /dev/tty を開けず、tmux 外の clip は失敗するため、nvim から直接 OSC52 を送る
+    call luaeval('require("vim.ui.clipboard.osc52").copy("+")(_A)', split(getreg('0'), '\n', 1))
+    return
+  endif
   let s:cliptmp = $HOME.'/.vim/.clip.tmp'
   call writefile(split(getreg('0'), '\n'), s:cliptmp)
   call system('cat <'..s:cliptmp..'|'..s:clip)
@@ -449,11 +449,16 @@ function! s:set_yank_post_in_remote()
   augroup END
 endfunction
 
-if executable(g:winclip)
-  call s:set_yank_post_for_win()
-elseif executable(s:clip)
-  call s:set_yank_post_in_remote()
-endif
+function! s:set_yank_post()
+  if executable(g:winclip)
+    call s:set_yank_post_for_win()
+    return
+  endif
+  if executable(s:clip)
+    call s:set_yank_post_in_remote()
+  endif
+endfunction
+call s:set_yank_post()
 
 " augroup LargeFile
 "   let g:large_file = 10485760 " 10MB
