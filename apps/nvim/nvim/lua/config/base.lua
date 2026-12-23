@@ -149,7 +149,7 @@ vim.opt.smartcase = true -- 検索時に大文字を含んでいたら大文字�
 -- https://stackoverflow.com/questions/6726783/changing-default-position-of-quickfix-window-in-vim
 vim.opt.splitright = true -- For quickfix
 -- switchbuf をグローバルに設定すると usetab が quickfix 以外 (:stag, <C-w>f, <C-w>F,
--- :sbuffer 系) にも効き、分割せず別タブへ飛ぶ。さらに lsp.lua の <C-]> は
+-- :sbuffer 系) にも効き、分割せず別タブへ飛ぶ。さらに lspconfig.lua の <C-]> は
 -- tabnew + cfirst で定義へ飛ぶため、定義先が既に開いていると cfirst が元タブへ戻り
 -- tabnew した空バッファのタブが残る。quickfix の <CR> だけに閉じるため設定しない。
 -- vim.opt.switchbuf = "usetab,newtab" -- quickfix から開く際、既存タブがあれば再利用、無ければ新タブ
@@ -173,7 +173,7 @@ aumg({
 -- 開いていなければ LSP 診断の次/前へジャンプ (診断は loclist にも一覧表示)。
 -- markdown だけは診断の代わりに区切り (行頭のタスク `- [ ]` / `- [x]`・見出し・`---`・```) の次/前へ移る (端で wrap)。
 -- Copilot 等が全バッファに attach するため「LSP 有無」では分岐できず、quickfix 窓の
--- 開閉で振り分ける。診断ジャンプもここに集約し lsp.lua 側には buffer-local を持たせない。
+-- 開閉で振り分ける。診断ジャンプもここに集約し lspconfig.lua 側には buffer-local を持たせない。
 -- markdown の診断へは nvim 標準の ]d / [d で飛べる。
 local function diag_jump(count)
   local win = vim.api.nvim_get_current_win()

@@ -1,4 +1,3 @@
--- 設定あり (source)
 return {
   "hashivim/vim-terraform",
   ft = "terraform",

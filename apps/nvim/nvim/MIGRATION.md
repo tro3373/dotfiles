@@ -101,13 +101,12 @@
 | nvim-cmp (+ cmp-nvim-lsp/buffer/path/cmp_luasnip) | 補完エンジン |
 | LuaSnip + friendly-snippets | スニペット |
 | catgoose/nvim-colorizer.lua | カラーコード着色 (fork) |
-| claude-code.nvim | Claude Code 連携 (vim ではコメントアウトだったものを有効化) |
 
 ### 3.3 維持 (既存 vim プラグイン + 設定を source 再利用)
 
-- 外観: Apprentice, nvim-web-devicons, vim-indent-guides, vim-gitgutter, nvim-blame-line, vim-fugitive, goyo, smear-cursor, fidget
-- 編集: vim-surround, vim-repeat, vim-commentary, vim-smartinput(+context_filetype), vim-smartinput-endwise, vim-submode, accelerated-jk, vim-expand-region, clever-f, jumpcursor, vim-quickhl, Align, vim-easy-align, vim-quickrun(+shabadou), vim-ambicmd, open-browser, sudo.vim
-- 検索/ファイラ/git: fzf + fzf.vim, vaffle, tig-explorer
+- 外観: Apprentice, nvim-web-devicons, vim-indent-guides, vim-gitgutter, nvim-blame-line, vim-fugitive, goyo, fidget
+- 編集: vim-surround, vim-repeat, vim-commentary, vim-smartinput(+context_filetype), vim-smartinput-endwise, vim-submode, accelerated-jk, vim-expand-region, clever-f, jumpcursor, vim-quickhl, Align, vim-easy-align, vim-ambicmd, open-browser, sudo.vim
+- 検索/ファイラ/git: fzf + fzf.vim, tig-explorer
 - 解析: ALE (lint/fix), nvim-treesitter, hurl.nvim(+nui+plenary)
 - 言語: Dockerfile.vim, vim-toml, vim-vue, typescript-vim, vim-dbml, vim-pug, kotlin-vim, dart-vim-plugin, vim-sqlfmt, vim-terraform, vim-yapf, vim-markdown, sqls.vim, sonictemplate-vim, markdown-preview.nvim(fork), live-server.nvim
 - AI: copilot.vim, CopilotChat.nvim, denops.vim + denops-translate.vim
@@ -121,7 +120,7 @@
   - 旧構成の `executable()` ガード + 手動 enable ループは廃止
 - 設定の分担
   - cmd / filetypes / root_markers: nvim-lspconfig の `lsp/<name>.lua` プリセット
-  - サーバ固有 settings: `lsp.lua` の `vim.lsp.config(name, {settings=...})` (lua_ls/pylsp/yamlls)
+  - サーバ固有 settings: `lspconfig.lua` の `vim.lsp.config(name, {settings=...})` (lua_ls/pylsp/yamlls)
   - `setup({automatic_enable=true})` は settings 登録後に呼ぶ (順序依存)
 - 導入手順: `:Mason` または `:LspInstall <server>`
   - 例: `:MasonInstall lua-language-server python-lsp-server yaml-language-server`
@@ -174,7 +173,7 @@
 - 役割: md の ```lang コードブロックを各言語の LS へブリッジ
   - md 内の Lua/Python/Go 等で hover / definition / 補完が効く
   - host のハイライトは nvim-treesitter に任せ、attach は markdown に限定
-- 構成 (`lsp.lua`)
+- 構成 (`kakehashi.lua`)
   - バイナリ: `apps/kakehashi` で GitHub Releases から導入 (`bin/setup kakehashi`)
   - `vim.lsp.config("kakehashi", {...})` + `vim.lsp.enable` (VeryLazy ロード)
     - `ft=`/`event=` 遅延は `nvim file.md` 起動引数で発火しないため VeryLazy
