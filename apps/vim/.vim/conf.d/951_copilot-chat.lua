@@ -1,7 +1,20 @@
 -- luacheck: globals vim
+-- plenary.curl は応答 header を $XDG_RUNTIME_DIR に書き出すが、AppArmor の curl profile が
+-- そこへの書き込みを拒否する環境では curl が exit 23 で落ちる。書き出し先を tmp に変える。
+local function dump_headers_to_tmp()
+  local curl = require("plenary.curl")
+  for _, method in ipairs({ "get", "post" }) do
+    local request = curl[method]
+    curl[method] = function(url, opts)
+      return request(url, vim.tbl_extend("keep", opts or {}, { dump = { "-D", os.tmpname() } }))
+    end
+  end
+end
+
 -- グローバル変数として公開(Vimスクリプトから呼び出す)
 -- CopilotC-Nvim/CopilotChat.nvim
 _G.copilot_chat_setup = function()
+  dump_headers_to_tmp()
   local base = require("CopilotChat.config.providers").copilot
   local base_selection = require("CopilotChat.config.functions").selection
   -- OpenAI 互換エンドポイント(Anthropic/Groq)は空の tools 配列(tools: [])を
