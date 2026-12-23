@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+
+Post stdin to X (Twitter) with twty.
+
+  Usage:
+      echo foo | ${name}
+      echo foo | ${name} -a work
+    Options
+      -a|--account NAME : Post as NAME (未登録の NAME なら、確認の後に登録する)
+      -h|--help         : Show this usage
+
+  アカウントが 1 つならそれで投稿する。2 つ以上なら fzf で選ぶ。
+  最初に登録したアカウントの NAME は default。
+
+  twty が無ければ go install で入れる。
+  自分のアプリのキーが未設定なら、確認の後に nvim で設定ファイルを開く。
+
+$(key_guide)
+
+EOF
+  exit "${rc}"
+}
+
+key_guide() {
+  cat <<EOF
+  Client ID / Client Secret の取り方:
+    1. https://console.x.com に X のアカウントでログインし、Apps でアプリを開く (無ければ作る)
+    2. Keys & Tokens タブの一番下、OAuth 2.0 Keys の User authentication settings で Set up を押す
+       (設定済みのアプリでは、右上の Settings)
+         App permissions : Read and write
+         Type of App     : Web App, Automated App or Bot (Native App では Client Secret が出ない)
+         Callback URI    : http://localhost:8989/callback (1 文字でも違うと認可に失敗する)
+         Website URL     : 必須。自分のサイトが無ければ https://x.com
+    3. Save Changes を押し、出てきた Client ID と Client Secret を控える (Secret は 1 度しか表示されない)
+         Consumer Key / Access Token / Bearer Token は別物で、ここでは使わない
+    4. 投稿は従量課金なので、console でクレジットを買っておく
+  認可の後に client-not-enrolled で失敗するとき:
+    Apps => Manage apps => アプリ => Move to package で Pay-per-use を選び、Production に移す
+EOF
+}
+
+has() { command -v "${1}" >&/dev/null; }
+
+parse_arguments() {
+  while (($#)); do
+    case "$1" in
+      -h | --help) usage 0 ;;
+      -a | --account)
+        if [[ $# -lt 2 ]]; then
+          usage 2 "$1 requires a value"
+        fi
+        account="$2"
+        shift
+        ;;
+      *) usage 2 "unknown argument: $1" ;;
+    esac
+    shift
+  done
+}
+
+list_accounts() {
+  local file name
+  if [[ -f ${config_dir}/settings.json ]]; then
+    echo default
+  fi
+  for file in "${config_dir}"/settings-*.json; do
+    [[ ! -f ${file} ]] && continue
+    name="${file##*/settings-}"
+    echo "${name%.json}"
+  done
+}
+
+select_account() {
+  [[ -n ${account} ]] && return
+  local accounts
+  accounts=$(list_accounts)
+  account="${accounts:-default}"
+  [[ ${accounts} != *$'\n'* ]] && return
+  if ! account=$(fzf --height=40% --reverse --prompt='post as> ' <<<"${accounts}"); then
+    echo "==> 中止した。投稿していない" >&2
+    return 1
+  fi
+}
+
+resolve_settings() {
+  if [[ ! ${account} =~ ^[A-Za-z0-9_-]+$ ]]; then
+    usage 2 "invalid account name: ${account}"
+  fi
+  if [[ ${account} == default ]]; then
+    profile=""
+    settings="${default_settings}"
+    return
+  fi
+  profile="${account}"
+  settings="${config_dir}/settings-${account}.json"
+}
+
+install_twty() {
+  has twty && return
+  echo "==> Installing twty.." >&2
+  go install github.com/mattn/twty@latest >&2
+}
+
+is_configured() {
+  local file="$1"
+  [[ ! -f ${file} ]] && return 1
+  ! grep -qF -e "${client_id_placeholder}" -e "${client_secret_placeholder}" "${file}"
+}
+
+create_settings() {
+  [[ -f ${settings} ]] && return
+  mkdir -p "$(dirname "${settings}")"
+  (
+    umask 077
+    cat >"${settings}" <<EOF
+{
+  "client_id": "${client_id_placeholder}",
+  "client_secret": "${client_secret_placeholder}"
+}
+EOF
+  )
+}
+
+confirm() {
+  local answer=""
+  printf '==> %s [y/N]: ' "$1" >&2
+  read -r answer <"${tty}" || return 1
+  [[ ${answer} == [yY] ]]
+}
+
+confirm_edit() {
+  cat >&2 <<EOF
+==> 自分のアプリのキーが未設定: ${settings}
+$(key_guide)
+EOF
+  confirm "nvim で開いて編集する？"
+}
+
+# アプリのキーは X のアカウントに紐付かないので、token だけを除いて使い回す
+copy_default_keys() {
+  if ! confirm "アカウント ${account} は未登録。default と同じアプリのキーで登録する？"; then
+    echo "==> 中止した。投稿していない" >&2
+    return 1
+  fi
+  local keys
+  keys=$(jq '{client_id, client_secret}' "${default_settings}")
+  (
+    umask 077
+    echo "${keys}" >"${settings}"
+  )
+}
+
+warn_first_authorization() {
+  jq -e '.token.access_token // "" | . != ""' "${settings}" >/dev/null && return
+  cat >&2 <<EOF
+==> ${account} は未認可。ブラウザで認可したアカウントとして登録され、続けて投稿される
+    認可の画面に出ているアカウントが違うときは、認可せずに切り替える
+EOF
+}
+
+# 設定が無いまま twty を動かすと、twty に埋め込まれた作者のアプリのキーで投稿される
+ensure_settings() {
+  is_configured "${settings}" && return
+  if [[ ! -f ${settings} ]] && is_configured "${default_settings}"; then
+    copy_default_keys
+    return
+  fi
+  if ! confirm_edit; then
+    echo "==> 中止した。投稿していない" >&2
+    return 1
+  fi
+  create_settings
+  nvim "${settings}" <"${tty}"
+  is_configured "${settings}" && return
+  echo "==> Error: キーが未設定のまま。投稿していない: ${settings}" >&2
+  return 1
+}
+
+main() {
+  set -euo pipefail
+  readonly tty="${X_TTY:-/dev/tty}"
+  readonly config_dir="${HOME}/.config/twty"
+  readonly default_settings="${config_dir}/settings.json"
+  readonly client_id_placeholder="自分の Client ID"
+  readonly client_secret_placeholder="自分の Client Secret"
+  local account="${TWTY_ACCOUNT:-}" profile="" settings=""
+  parse_arguments "$@"
+  if [[ -t 0 ]]; then
+    usage 2 "stdin is required"
+  fi
+  select_account
+  resolve_settings
+  install_twty
+  ensure_settings
+  warn_first_authorization
+  echo "==> post as: ${account}" >&2
+  twty -a "${profile}" -ff -
+}
+main "$@"
