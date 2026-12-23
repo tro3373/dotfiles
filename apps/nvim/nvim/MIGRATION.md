@@ -24,7 +24,7 @@
   - LSP (nvim-lspconfig + mason-lspconfig の automatic_enable)
   - 補完 (nvim-cmp + LuaSnip)
   - statusline (lualine)
-  - オプション/autocmd (`lua/base.lua`)
+  - オプション/autocmd (`lua/config/base.lua`)
 - vimscript を source 再利用する領域
   - bespoke utility コマンド: `~/.vim/conf.d/102_funcs.vim` (109コマンド・80関数)
   - 汎用キーマップ: `~/.vim/conf.d/101_mapping.vim`
@@ -33,13 +33,16 @@
 
 ### 2.1 ファイル構成
 
-- `init.lua` … エントリ。`global → compat → base → pm → source(101/102/999)` の順
-- `lua/global.lua` … ヘルパ関数 (`map`/`au`/`aug`/`aumg`/`dd`) + プラットフォーム判定 `_G.is_*`
-- `lua/compat.lua` … vimscript 互換 shim
-- `lua/base.lua` … オプション・autocmd (旧 `100_base.vim` の lua 版)
-- `lua/pm.lua` … lazy.nvim ブートストラップ + spec 読み込み
-- `lua/plugins/*.lua` … lazy プラグイン spec (ui/editor/finder/lsp/treesitter/lang/ai)
-- `lua/util/debug.lua` … `dd()` デバッガ
+- `init.lua` … エントリ。`config.global → config.compat → config.base → config.filetypes → config.lazy → source(101/102/999) → features.*` の順
+- `lua/config/global.lua` … ヘルパ関数 (`map`/`au`/`aug`/`aumg`/`dd`) + プラットフォーム判定 `_G.is_*`
+- `lua/config/compat.lua` … vimscript 互換 shim
+- `lua/config/base.lua` … オプション・autocmd (旧 `100_base.vim` の lua 版)
+- `lua/config/lazy.lua` … lazy.nvim ブートストラップ + spec 読み込み
+- `lua/plugins/*.lua` … lazy プラグイン spec。plugin ごとに 1 ファイル
+  - 専用の依存は、主の plugin のファイルに置く
+  - 複数から使う依存は `libs.lua`、設定の無い syntax だけの plugin は `syntax.lua`
+- `lua/features/*.lua` … 自作機能
+- `lua/config/debug.lua` … `dd()` デバッガ
 
 ### 2.2 自前 function/コマンドを参照する仕組み
 

@@ -11,7 +11,7 @@ require("yazi").setup({
 -- nvim のビルトイン :terminal は画像プロトコル(kitty graphics/sixel)を外側端末へ
 -- 通さないため floating(sy) では画像プレビューが出ない。画像を見たい時は :terminal を
 -- 挟まない tmux 窓側で yazi を開き、端末(Ghostty)へ直接描画させる。
--- yazi 終了で窓は自動で閉じる。キー割当は plugins/finder.lua の keys 側。
+-- yazi 終了で窓は自動で閉じる。キー割当は plugins/yazi.lua の keys 側。
 -- 現在バッファから yazi に渡すパスを決める (Guard Clause: 該当したら即 return)。
 local function yazi_target()
   local name = vim.api.nvim_buf_get_name(0)
