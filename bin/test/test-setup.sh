@@ -4,6 +4,7 @@
 # curl・nix・ghq を偽物に差し替え、一時 HOME で bin/setup を実行する。
 # - nix の installer と home-manager の bootstrap が何回走るか
 # - ghq の下に ~/.dot への symlink が張られるか
+# - OS 別の導入の失敗で止まるか
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir
 bin_dir=$(cd "${script_dir}/.." && pwd) && readonly bin_dir
@@ -223,6 +224,27 @@ test_fastfetch_profile() {
     "FF,FF,end" "$(source_profile_twice "" "${with_ff}" 'declare -F; declare -pr | grep fastfetched; echo end' "${bash_i[@]}")"
 }
 
+install_fake_installer() {
+  local name="$1" rc="$2"
+  # shellcheck disable=SC2016
+  printf '#!/usr/bin/env bash\necho %s >>"${FAKE_LOG}"\nexit %d\n' "${name}" "${rc}" >"${fake_bin}/${name}"
+  chmod +x "${fake_bin}/${name}"
+}
+
+test_os_install_failure() {
+  install_fake_installer gh 1
+
+  reset_home
+  install_fake_installer yay 1
+  run_setup -f rustnet
+  check "OS 別の導入が失敗したら、共通の導入へ進まずに失敗で終わる" "1 yay" "${status} $(ran)"
+
+  reset_home
+  install_fake_installer yay 0
+  run_setup -f rustnet
+  check "OS 別の導入が成功したら、共通の導入を走らせない" "0 yay" "${status} $(ran)"
+}
+
 main() {
   local pass=0 fail=0 status=0
   local tmproot
@@ -246,6 +268,7 @@ main() {
   test_ghq_keeps_unreadable_dir
   test_nvim_links_lua
   test_fastfetch_profile
+  test_os_install_failure
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
