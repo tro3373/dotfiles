@@ -48,8 +48,8 @@ vim.fn.jobstart = function(argv, opts)
   }
   return 1
 end
-require("review")
-require("run")
+require("features.review")
+require("features.run")
 vim.cmd.cd(vim.fn.fnameescape(vim.env.rv_cwd))
 for f in vim.gsplit(vim.env.rv_file, ":", { plain = true }) do
   vim.cmd("edit " .. vim.fn.fnameescape(f))

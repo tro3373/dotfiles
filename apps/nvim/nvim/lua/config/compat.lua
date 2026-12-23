@@ -17,7 +17,7 @@ vim.g.winclip = "/mnt/c/Windows/System32/clip.exe"
 vim.g.mapleader = " "
 
 -- ~/.vim を runtimepath に載せて ftplugin/after/snippets/conf.d を解決可能にする。
--- 実際の rtp 登録は pm.lua の lazy performance.rtp.paths で行う。lazy.setup は
+-- 実際の rtp 登録は lazy.lua の lazy performance.rtp.paths で行う。lazy.setup は
 -- performance.rtp.reset で runtimepath を初期化するため、ここで append しても消える。
 _G.vimdir = vim.fn.expand("~/.vim")
 local vimdir = _G.vimdir

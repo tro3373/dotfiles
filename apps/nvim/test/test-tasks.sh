@@ -88,7 +88,7 @@ local notes = {}
 vim.notify = function(msg, level)
   table.insert(notes, level_name[level] .. "\t" .. msg)
 end
-require("tasks")
+require("features.tasks")
 vim.cmd.edit(vim.fn.fnameescape(vim.env.md_file))
 local buf = vim.api.nvim_get_current_buf()
 if vim.env.md_cursor and vim.env.md_cursor ~= "" then

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# apps/nvim/nvim/lua/filetypes.lua の拡張子判定上書きのテスト (実 nvim headless)。
+# apps/nvim/nvim/lua/config/filetypes.lua の拡張子判定上書きのテスト (実 nvim headless)。
 #
 # nvim 組み込み (runtime/lua/vim/filetype.lua) は `.gs` を GrADS スクリプト
 # (filetype=grads) と判定する。扱うのは GAS (Google Apps Script) のみなので
@@ -18,7 +18,7 @@
 # 対象外: .gs バッファへの ts_ls attach (lazy/mason 起動が必要なため実機手動確認)
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-ftconf=$(cd "${script_dir}/../nvim/lua" && pwd)/filetypes.lua
+ftconf=$(cd "${script_dir}/../nvim/lua/config" && pwd)/filetypes.lua
 
 tmproot=$(mktemp -d)
 trap 'rm -rf "${tmproot}"' EXIT
@@ -109,7 +109,7 @@ main() {
   #    重いため、require 行の有無で配線を守る。
   local init="${script_dir}/../nvim/init.lua"
   local wired='missing'
-  grep -q '^require("filetypes")' "${init}" && wired='required'
+  grep -q '^require("config.filetypes")' "${init}" && wired='required'
   check 'init.lua が filetypes を require' 'required' "${wired}"
 
   # 6. 旧 au_ft_map (base.lua) からの移行。旧マッピング対象が移行後も同じ
@@ -138,11 +138,11 @@ main() {
 
   # 7. base.lua は au_ft_map を使わない (移行完了の回帰ガード)
   check 'base.lua が au_ft_map を使わない' 'removed' \
-    "$(absence_of au_ft_map "${script_dir}/../nvim/lua/base.lua")"
+    "$(absence_of au_ft_map "${script_dir}/../nvim/lua/config/base.lua")"
 
   # 8. 未使用になった au_ft_map ヘルパを global.lua から削除済み
   check 'global.lua の au_ft_map 定義を削除' 'removed' \
-    "$(absence_of au_ft_map "${script_dir}/../nvim/lua/global.lua")"
+    "$(absence_of au_ft_map "${script_dir}/../nvim/lua/config/global.lua")"
 
   echo
   echo "pass=${pass} fail=${fail}"

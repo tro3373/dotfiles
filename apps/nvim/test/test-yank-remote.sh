@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # ssh 先の yank のテスト (実 tmux と実 nvim)。
-# 対象: lua/base.lua の yank_post_in_remote と、init.vim で動く nvim が読む conf.d/100_base.vim の PassThroughClip。
+# 対象: lua/config/base.lua の yank_post_in_remote と、init.vim で動く nvim が読む conf.d/100_base.vim の PassThroughClip。
 # ssh 先の nvim で yank した文字列が、手元の端末に見立てた外側の tmux の buffer に届くことを確かめる。
 
 start_outer() {

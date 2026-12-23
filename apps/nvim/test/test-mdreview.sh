@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# apps/nvim/nvim/lua/mdreview.lua の :MdReviewToggle のテスト (実 nvim headless)。
+# apps/nvim/nvim/lua/features/mdreview.lua の :MdReviewToggle のテスト (実 nvim headless)。
 # mdreview.lua だけを --clean な nvim に読み込み、M.transport を差し替えて API を呼ばない。
 # driver が 1 回の起動で全場面を通し、結果を "名前=値" の行で probe に書く。
 
@@ -30,7 +30,7 @@ driver="${tmproot}/driver.lua"
 cat >"${driver}" <<'LUA'
 vim.opt.rtp:prepend(vim.env.mr_conf)
 vim.notify = function() end
-local M = require("mdreview")
+local M = require("features.mdreview")
 M.config.debounce_ms = 10
 
 local sent, reply = {}, nil
