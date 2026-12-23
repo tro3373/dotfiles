@@ -169,7 +169,9 @@ install_app() {
       elog "==> Failed to install $app"
       exit 1
     fi
-    [[ $default_called -eq 0 ]] && return
+    if [[ $default_called -eq 0 ]]; then
+      return
+    fi
   done
   install_common
 }
