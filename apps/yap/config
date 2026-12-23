@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+
+# nvim は clone を plugin として読むので、バイナリと clone の両方が要る
+yap_src=$HOME/.local/share/yap
+
+is_installed() { has yap && [[ -d $yap_src/lua ]]; }
+install_common() {
+  if ! has go; then
+    add_dependency_args go
+    return
+  fi
+  fetch_yap_src
+  make_dir_if_needed "$HOME/.local/bin"
+  # go install だとバイナリ名が package 名の agent になる
+  exe "(cd \"$yap_src\" && CGO_ENABLED=0 go build -o \"$HOME/.local/bin/yap\" ./agent)"
+}
+fetch_yap_src() {
+  if [[ -d $yap_src/.git ]]; then
+    exe git -C "$yap_src" pull --ff-only
+    return
+  fi
+  exe git clone https://github.com/noisesfromspace/yap "$yap_src"
+}
+setting_common() {
+  make_dir_if_needed "$HOME/.config/yap"
+  # shellcheck disable=SC2154
+  make_lnk_with_bkup "$app_dir/settings.json" "$HOME/.config/yap/settings.json"
+}

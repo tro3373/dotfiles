@@ -1,0 +1,7 @@
+{
+  "providers": {
+    "anthropic": {
+      "api_key_env": "YAP_ANTHROPIC_API_KEY"
+    }
+  }
+}
