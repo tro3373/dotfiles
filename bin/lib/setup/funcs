@@ -162,7 +162,7 @@ ink() {
 }
 _usage() {
   if type -t usage; then
-    usage
+    usage 0
     return
   fi
   # shellcheck disable=SC2154
