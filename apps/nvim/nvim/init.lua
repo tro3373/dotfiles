@@ -1,5 +1,4 @@
--- Neovim Lua エントリ (lua モード)。
--- vim モード時は bin/nvim_switch が ~/.vimrc を init.vim として symlink する。
+-- Neovim Lua エントリ。
 --
 -- 構成 (SSoT ハイブリッド方針):
 --   - global/base/lazy/LSP/補完/statusline は lua ネイティブ

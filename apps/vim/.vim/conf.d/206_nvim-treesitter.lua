@@ -2,9 +2,7 @@
 -- treesitter でハイライトするのは、ホワイトリストの言語と、vim syntax が無い filetype (tla など)
 -- 他ファイルは従来の vim syntax / colorscheme (Apprentice) を維持する
 --
--- markdown を treesitter 化するのは lua 版 nvim のみ。
--- 旧 vim モード (init.vim / nvim_switch) では _G.src が未定義なので、
--- markdown は従来どおり vim-markdown に任せ、ここでは何も足さない。
+-- markdown の treesitter 化は _G.src に依る。_G.src が無い nvim (--clean) では足さない。
 local lua_mode = _G.src ~= nil
 
 local ts_highlight_filetypes = { hurl = true, dockerfile = true, yaml = true }
