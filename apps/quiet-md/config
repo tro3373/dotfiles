@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+
+is_installed() { has quiet; }
+
+# https://github.com/s1dashu/quiet-md
+# Local notes app (GUI) with the `quiet` CLI
+install_common() { not_supported; }
+install_arch() {
+  local _repo=s1dashu/quiet-md _tag _pkg
+  _tag=$(github_latest_release_tag "$_repo")
+  # Pin the version: packages from earlier runs stay in the work dir
+  _pkg="quiet-md-bin-${_tag#v}-*-x86_64.pkg.tar.zst"
+  # exe evals its arguments: without the inner quotes, files from an earlier run expand the glob
+  dl_gh_release "$_repo" "$_tag" "'$_pkg*'"
+  # One exe: set -e is off here, so a failed checksum would not stop a separate pacman call
+  exe "sha256sum -c $_pkg.sha256 && sudo pacman -U --noconfirm ./$_pkg"
+}
+install_mac() {
+  exe brew install --cask quiet-md
+}
+setting_common() { no_settings; }
+
+tips() {
+  cat <<'TIPS'
+# quiet-md
+
+- Update on Arch: `setup -e -f quiet-md` (the package has no in-app update)
+- `quiet telemetry off`: stop sending anonymous usage counts
+TIPS
+}
