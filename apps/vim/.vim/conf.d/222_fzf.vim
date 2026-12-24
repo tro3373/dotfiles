@@ -22,7 +22,7 @@ let g:fzf_layout = { 'window': { 'width': 1.0, 'height': 1.0, 'yoffset': 0.5, 'x
 
 " fzf の terminal buffer に限り <Esc> を fzf(既定の esc:abort)へ素通しする。
 " nvim は map テーブル上で <C-[> を <Esc> と同一キーに正規化するため、
-" nvim/lua/base.lua の t-mode <C-[> マップが <Esc> まで食い、fzf を閉じる前に
+" nvim/lua/config/base.lua の t-mode <C-[> マップが <Esc> まで食い、fzf を閉じる前に
 " terminal-normal へ抜けてしまう。buffer-local マップは global より優先されるので
 " ここで打ち消す(fzf.vim が terminal buffer に setf fzf する)。
 augroup fzf_esc_abort

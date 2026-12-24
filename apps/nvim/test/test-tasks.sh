@@ -28,8 +28,8 @@ setup() {
   fidget_rtp="${tmproot}/fidget"
   spinner_log="${tmproot}/spinner.log"
   notes="${tmproot}/notes.txt"
-  # XDG_STATE_HOME を tmproot に向けるので、stdpath("log") はここになる
-  log="${tmproot}/state/nvim/tasks.log"
+  # stdpath("log") のディレクトリは nvim の版で違う
+  log="$(XDG_STATE_HOME="${tmproot}/state" nvim --clean --headless -c 'lua io.write(vim.fn.stdpath("log"))' -c 'qa!' 2>/dev/null)/tasks.log"
   mkdir -p "${fakebin}" "$(dirname "${index}")"
   cat >"${fakebin}/tasks" <<EOS
 #!/usr/bin/env bash
@@ -88,7 +88,7 @@ local notes = {}
 vim.notify = function(msg, level)
   table.insert(notes, level_name[level] .. "\t" .. msg)
 end
-require("tasks")
+require("features.tasks")
 vim.cmd.edit(vim.fn.fnameescape(vim.env.md_file))
 local buf = vim.api.nvim_get_current_buf()
 if vim.env.md_cursor and vim.env.md_cursor ~= "" then

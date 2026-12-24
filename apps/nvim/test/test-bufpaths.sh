@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# apps/nvim/nvim/lua/bufpaths.lua の :CopyBufPaths のテスト (実 nvim headless)。
+# apps/nvim/nvim/lua/features/bufpaths.lua の :CopyBufPaths のテスト (実 nvim headless)。
 # 対象は、タブ (tabpage) の window に表示しているファイルの buffer。
 # bufpaths.lua だけを --clean な nvim に読み込む。
 # クリップボードの provider に依存しないよう、vim.fn.setreg を差し替えて渡された値を probe に書く。
@@ -34,7 +34,7 @@ local got = { "NOT_CALLED" }
 vim.fn.setreg = function(reg, value)
   got = { reg, unpack(vim.split(value, "\n", { plain = true })) }
 end
-require("bufpaths")
+require("features.bufpaths")
 -- bp_files の 1 つ目は今の window、2 つ目以降は bp_open (既定 tabedit) で開く
 local open = vim.env.bp_open ~= "" and vim.env.bp_open or "tabedit"
 local first = true

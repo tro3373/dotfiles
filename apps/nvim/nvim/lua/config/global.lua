@@ -24,7 +24,7 @@ if is_windows then
 end
 
 _G.dd = function(...)
-  require("util.debug").dump(...)
+  require("config.debug").dump(...)
 end
 vim.print = _G.dd
 

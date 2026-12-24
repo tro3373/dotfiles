@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# apps/nvim/nvim/lua/base.lua の <C-n>/<C-p> の markdown 分岐のテスト (実 nvim headless)。
+# apps/nvim/nvim/lua/config/base.lua の <C-n>/<C-p> の markdown 分岐のテスト (実 nvim headless)。
 #
 # 検証対象 (要件):
 #   * markdown で quickfix 窓が無いとき <C-n>/<C-p> は次/前の区切りへ移る
@@ -42,8 +42,8 @@ check() {
 driver="${tmproot}/driver.lua"
 cat >"${driver}" <<'LUA'
 vim.opt.rtp:prepend(vim.env.md_conf)
-require("global")
-require("base")
+require("config.global")
+require("config.base")
 vim.o.wrapscan = false -- 端の回り込みが 'wrapscan' でなく実装で効くことを見る
 vim.cmd.edit(vim.fn.fnameescape(vim.env.md_file))
 local buf = vim.api.nvim_get_current_buf()
