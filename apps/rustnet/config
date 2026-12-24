@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+
+# https://github.com/domcyrus/rustnet
+# A terminal network monitor: live connections per process, with protocol inspection.
+install_common() {
+  local _ver _name
+  _ver=$(github_latest_release_tag domcyrus/rustnet)
+  _name="rustnet-$_ver-$(uname -m)-unknown-linux-musl"
+  dl_gh_release domcyrus/rustnet "$_ver" "$_name.tar.gz"
+  exe "tar -xzf $_name.tar.gz"
+  exe "sudo install -m 755 $_name/rustnet /usr/local/bin/rustnet"
+}
+install_arch() {
+  install_via_os_default
+}
+install_mac() {
+  install_via_os_default
+}
+install_msys() { not_supported; }
+install_cygwin() { not_supported; }
+setting_common() { no_settings; }
+
+tips() {
+  cat <<'EOF'
+# rustnet
+
+Packet capture needs root. rustnet drops it after startup.
+
+- `sudo rustnet`: live connections per process
+- `sudo rustnet --no-resolve-dns`: do not send the observed IP addresses to the DNS resolver
+
+Keys: `/` filter, `Enter` details, `a` group by process, `h` help, `q` quit
+EOF
+}

@@ -162,13 +162,17 @@ debug_options() {
 
 install_app() {
   default_called=0
-  is_wsl && install_wsl && test $default_called -eq 0 && return
-  is_arch && install_arch && test $default_called -eq 0 && return
-  is_msys && install_msys && test $default_called -eq 0 && return
-  is_cygwin && install_cygwin && test $default_called -eq 0 && return
-  is_mac && install_mac && test $default_called -eq 0 && return
-  is_ubuntu && install_ubuntu && test $default_called -eq 0 && return
-  is_redhat && install_redhat && test $default_called -eq 0 && return
+  local _target
+  for _target in wsl arch msys cygwin mac ubuntu redhat; do
+    "is_$_target" || continue
+    if ! "install_$_target"; then
+      elog "==> Failed to install $app"
+      exit 1
+    fi
+    if [[ $default_called -eq 0 ]]; then
+      return
+    fi
+  done
   install_common
 }
 
