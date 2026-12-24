@@ -474,16 +474,6 @@ local function set_yank_post_for_win()
 end
 
 local function set_yank_post_to_terminal()
-  if vim.fn.getenv("IS_VAGRANT") == "1" then
-    return
-  end
-  -- tmux は起動後に別の端末から attach されるので、起動時の環境で ssh 先かを決められない
-  local remote_state = getenv("REMOTEHOST", "") .. getenv("SSH_CONNECTION", "")
-  if not vim.env.TMUX and remote_state == "" then
-    return
-  end
-  local clip = getenv("HOME", "") .. "/.dot/bin/clip"
-  local osc52_copy = require("vim.ui.clipboard.osc52").copy("+")
   local function yank_post_to_terminal()
     local event = vim.v.event
     local is_clipboard_yank = event.operator == "y" and vim.tbl_contains({ "", "+", "*" }, event.regname)
@@ -494,12 +484,7 @@ local function set_yank_post_to_terminal()
     if event.regtype == "V" then
       table.insert(lines, "")
     end
-    if vim.env.TMUX and vim.fn.executable(clip) == 1 then
-      vim.fn.system({ clip }, lines)
-      return
-    end
-    -- vim.fn.system の子プロセスは /dev/tty を開けず、tmux 外の clip は失敗する。
-    osc52_copy(lines)
+    require("features.terminal_clipboard").copy(lines)
   end
   aumg({
     events = { "TextYankPost" },

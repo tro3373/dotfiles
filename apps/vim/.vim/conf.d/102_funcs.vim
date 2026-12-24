@@ -90,7 +90,7 @@ function! ClipComm()
   if g:is_orb
     call PassThroughClip(split(getreg('*'), '\n', 1))
   endif
-  if (!empty($REMOTEHOST) || !empty($SSH_CONNECTION)) && executable('clip')
+  if (!empty($TMUX) || !empty($REMOTEHOST) || !empty($SSH_CONNECTION)) && executable('clip')
     call system('clip', @*)
   endif
   echo "Clip!=> ".@*

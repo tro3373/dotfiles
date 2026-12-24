@@ -61,7 +61,7 @@ run_case() {
   (
     cd "${tmproot}/work" || exit 1
     bp_conf="${conf}" bp_files="$1" bp_extra="${2:-}" bp_open="${3:-}" bp_out="${probe}" \
-      nvim --headless --clean -l "${driver}" >/dev/null 2>&1
+      env -u TMUX -u SSH_CONNECTION -u REMOTEHOST nvim --headless --clean -l "${driver}" >/dev/null 2>&1
   )
   cat "${probe}"
 }

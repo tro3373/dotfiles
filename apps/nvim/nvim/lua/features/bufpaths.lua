@@ -23,6 +23,7 @@ function M.copy()
     return
   end
   vim.fn.setreg("+", table.concat(paths, "\n"))
+  require("features.terminal_clipboard").copy(paths)
   vim.notify(("CopyBufPaths: copied %d paths"):format(#paths))
 end
 
