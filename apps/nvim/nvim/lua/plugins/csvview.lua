@@ -6,23 +6,28 @@ return {
   init = function()
     vim.g.csvlens_auto = true
 
-    local function open_csvlens(buf)
+    local function csvlens_cmd(buf)
       local file = vim.api.nvim_buf_get_name(buf)
       -- 選択は row のまま起動する (column/cell 選択だと検索・フィルタが選択列だけになる)
-      local cmd = { "csvlens", "-W", "-i", file }
+      local argv = { "csvlens", "-W", "-i" }
       if vim.bo[buf].filetype == "tsv" then
-        table.insert(cmd, 2, "-t")
+        table.insert(argv, 2, "-t")
       end
       -- csvlens は UTF-8 以外 (cp932 等) を parse error で拒否するので、変換して stdin で渡す
       local fenc = vim.bo[buf].fileencoding
       if fenc ~= "" and fenc ~= "utf-8" then
-        table.remove(cmd)
-        cmd = ("iconv -f %s -t UTF-8 %s | %s"):format(
+        return ("iconv -f %s -t UTF-8 %s | %s"):format(
           vim.fn.shellescape(fenc),
           vim.fn.shellescape(file),
-          table.concat(cmd, " ")
+          table.concat(argv, " ")
         )
       end
+      table.insert(argv, file)
+      return argv
+    end
+
+    local function open_csvlens(buf)
+      local cmd = csvlens_cmd(buf)
       vim.cmd.tabnew()
       local term = vim.api.nvim_get_current_buf()
       vim.bo[term].bufhidden = "wipe"

@@ -221,7 +221,7 @@ local function review(buf)
       if not err then
         items, err = M.parse(body, api.nvim_buf_line_count(buf))
       end
-      if err then
+      if not items then
         st.status = "error: " .. err
         render(buf)
         return

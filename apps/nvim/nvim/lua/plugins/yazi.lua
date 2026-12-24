@@ -10,6 +10,7 @@ return {
     {
       "sY",
       function()
+        ---@diagnostic disable-next-line: undefined-field
         _G.yazi_open_in_tmux()
       end,
       desc = "Open yazi in a new tmux window (画像プレビュー可)",
