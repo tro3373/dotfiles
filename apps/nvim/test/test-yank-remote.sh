@@ -14,6 +14,9 @@ read_buffer() {
 all_arrived() {
   local name
   for name in "${names[@]}"; do
+    if [[ -z ${expected[${name}]} && ! -s ${tmp}/${name}.register ]]; then
+      return 1
+    fi
     if [[ $(read_buffer "${name}") != "${expected[${name}]}." ]]; then
       return 1
     fi
@@ -58,9 +61,10 @@ write_nvim() {
   local env_line="unset SSH_CONNECTION SSH_TTY REMOTEHOST"
   local register="${tmp}/${name}.register"
   local copy="['tee', '${register}']"
-  if [[ ${origin} == started-over-ssh ]]; then
-    env_line='export SSH_CONNECTION="1 2 3 4"'
-  fi
+  case "${origin}" in
+    started-over-ssh) env_line='export SSH_CONNECTION="1 2 3 4"' ;;
+    started-in-vagrant) env_line='export SSH_CONNECTION="1 2 3 4" IS_VAGRANT=1' ;;
+  esac
   if [[ ${provider} == provider-shares-terminal-clipboard ]]; then
     copy="['tmux', '-L', 'outer-${name}', 'load-buffer', '-']"
   fi
@@ -98,6 +102,14 @@ add_yank_cases() {
     $'yanked text\n' "SSH_CONNECTION 無しで起動した tmux 内の yank が届く"
   add_case "${kind}-charwise" inside-tmux started-locally yiw separate-provider \
     "yanked" "文字単位の yank に改行を足さない"
+  add_case "${kind}-blockwise" inside-tmux started-locally '<C-v>jly' separate-provider \
+    $'ya\nse\n' "矩形の yank を、provider が書く中身と揃える"
+  add_case "${kind}-unnamed" inside-tmux started-locally '\"\"yy' separate-provider \
+    $'yanked text\n' "無名 register を明示した yank も届く"
+  add_case "${kind}-local" outside-tmux started-locally yy separate-provider \
+    "" "tmux 外の手元の yank は端末に送らない"
+  add_case "${kind}-vagrant" inside-tmux started-in-vagrant yy separate-provider \
+    "" "IS_VAGRANT の yank は端末に送らない"
   add_case "${kind}-delete" inside-tmux started-locally yyjdd provider-shares-terminal-clipboard \
     $'second line\n' "削除した行を、前の yank で上書きしない"
   add_case "${kind}-named" inside-tmux started-locally 'yyj\"ayy' provider-shares-terminal-clipboard \
@@ -112,8 +124,9 @@ main() {
   failed=0
   root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
   tmp=$(mktemp -d /tmp/test-yank-remote.XXXXXX)
-  local -a names=()
-  local -A expected=() desc=()
+  # EXIT trap は main を抜けた後に走り、local の変数を読めない
+  names=()
+  declare -gA expected=() desc=()
   trap cleanup EXIT
   printf 'yanked text\nsecond line\n' >"${tmp}/in.txt"
   echo "set -s set-clipboard on" >"${tmp}/on.conf"
@@ -130,6 +143,10 @@ main() {
     "${tmp}/in.txt" "SSH_CONNECTION 無しで起動した tmux 内の :CopyBufPaths が届く"
   add_case lua-clippath inside-tmux started-locally ':call ClipFullPath()<CR>' separate-provider \
     "${tmp}/in.txt" "SSH_CONNECTION 無しで起動した tmux 内の ClipFullPath が届く"
+  add_case lua-clippath-direct outside-tmux started-over-ssh ':call ClipFullPath()<CR>' separate-provider \
+    "${tmp}/in.txt" "ssh 先の tmux 外の ClipFullPath が OSC52 で届く"
+  add_case lua-clippath-vagrant inside-tmux started-in-vagrant ':call ClipFullPath()<CR>' separate-provider \
+    "${tmp}/in.txt" "IS_VAGRANT でも ClipFullPath は届く"
 
   wait_arrival
   let_late_overwrites_land

@@ -474,14 +474,17 @@ local function set_yank_post_for_win()
 end
 
 local function set_yank_post_to_terminal()
+  if vim.env.IS_VAGRANT == "1" then
+    return
+  end
   local function yank_post_to_terminal()
     local event = vim.v.event
-    local is_clipboard_yank = event.operator == "y" and vim.tbl_contains({ "", "+", "*" }, event.regname)
+    local is_clipboard_yank = event.operator == "y" and vim.tbl_contains({ "", '"', "+", "*" }, event.regname)
     if not is_clipboard_yank then
       return
     end
     local lines = event.regcontents
-    if event.regtype == "V" then
+    if event.regtype ~= "v" then
       table.insert(lines, "")
     end
     require("features.terminal_clipboard").copy(lines)

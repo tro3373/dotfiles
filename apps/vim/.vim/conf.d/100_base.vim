@@ -434,10 +434,10 @@ function! PassThroughClip(lines)
   call system(s:clip, a:lines)
 endfunction
 function! s:yank_post_to_terminal()
-  if v:event.operator !=# 'y' || index(['', '+', '*'], v:event.regname) < 0
+  if v:event.operator !=# 'y' || index(['', '"', '+', '*'], v:event.regname) < 0
     return
   endif
-  call PassThroughClip(v:event.regcontents + (v:event.regtype ==# 'V' ? [''] : []))
+  call PassThroughClip(v:event.regcontents + (v:event.regtype ==# 'v' ? [] : ['']))
 endfunction
 function! s:set_yank_post_to_terminal()
   " tmux は起動後に別の端末から attach されるので、起動時の環境で ssh 先かを決められない

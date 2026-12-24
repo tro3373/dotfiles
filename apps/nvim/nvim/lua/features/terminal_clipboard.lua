@@ -7,9 +7,6 @@ local function is_started_over_ssh()
 end
 
 function M.copy(lines)
-  if vim.env.IS_VAGRANT == "1" then
-    return
-  end
   -- tmux は起動後に別の端末から attach されるので、起動時の環境で ssh 先かを決められない
   if vim.env.TMUX and vim.fn.executable(clip) == 1 then
     vim.fn.system({ clip }, lines)

@@ -87,6 +87,11 @@ function! ClipComm()
   if g:is_wsl && executable(g:winclip)
     call system(g:winclip, @*)
   endif
+  if has('nvim')
+    call luaeval('require("features.terminal_clipboard").copy(_A)', split(@*, '\n', 1))
+    echo "Clip!=> ".@*
+    return
+  endif
   if g:is_orb
     call PassThroughClip(split(getreg('*'), '\n', 1))
   endif
