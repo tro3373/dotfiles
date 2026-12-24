@@ -473,41 +473,45 @@ local function set_yank_post_for_win()
   })
 end
 
--- リモート接続時のクリップボードフォワード設定
--- tmux 内は bin/clip (tmux が端末へ送る)、tmux 外は nvim から直接 OSC52 を送る
-local function set_yank_post_in_remote()
+-- yank を端末のクリップボードへ送る設定
+-- tmux 内は bin/clip (tmux が端末へ送る)、tmux 外の ssh 先は nvim から直接 OSC52 を送る
+local function set_yank_post_to_terminal()
   -- if vim.fn.getenv("IS_VAGRANT") == "1" or vim.fn.getenv("IS_ORB") == "1" then
   if vim.fn.getenv("IS_VAGRANT") == "1" then
     return
   end
+  -- tmux は起動後に別の端末から attach されるので、起動時の環境で ssh 先かを決められない
   local remote_state = getenv("REMOTEHOST", "") .. getenv("SSH_CONNECTION", "")
-  if remote_state == "" then
+  if not vim.env.TMUX and remote_state == "" then
     return
   end
   local clip = getenv("HOME", "") .. "/.dot/bin/clip"
   local osc52_copy = require("vim.ui.clipboard.osc52").copy("+")
-  local function yank_post_via_clip()
-    local cliptmp = vim.fn.getenv("HOME") .. "/.vim/.clip.tmp"
-    local clip_content = vim.fn.split(vim.fn.getreg("0"), "\n")
-    vim.fn.writefile(clip_content, cliptmp)
-    vim.fn.system("cat <" .. cliptmp .. "| " .. clip)
-  end
-  local function yank_post_in_remote()
+  local function yank_post_to_terminal()
+    local event = vim.v.event
+    local is_clipboard_yank = event.operator == "y" and vim.tbl_contains({ "", "+", "*" }, event.regname)
+    if not is_clipboard_yank then
+      return
+    end
+    local lines = event.regcontents
+    if event.regtype == "V" then
+      table.insert(lines, "")
+    end
     if vim.env.TMUX and vim.fn.executable(clip) == 1 then
-      yank_post_via_clip()
+      vim.fn.system({ clip }, lines)
       return
     end
     -- vim.fn.system の子プロセスは /dev/tty を開けず、tmux 外の clip は失敗する。
     -- g:termfeatures.osc52 は、手元の tmux が対応を応答せず立たないことがあるので見ない
-    osc52_copy(vim.split(vim.fn.getreg("0"), "\n", { plain = true }))
+    osc52_copy(lines)
   end
   aumg({
     events = { "TextYankPost" },
     group = "my-yank-post",
-    cb = yank_post_in_remote,
+    cb = yank_post_to_terminal,
   })
 end
-local set_yank_post = vim.fn.executable(winclip) == 1 and set_yank_post_for_win or set_yank_post_in_remote
+local set_yank_post = vim.fn.executable(winclip) == 1 and set_yank_post_for_win or set_yank_post_to_terminal
 set_yank_post()
 
 -- local rc の置き場は git root 基準 (vim 側 100_base.vim の GetGitRoot() と揃える)。

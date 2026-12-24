@@ -88,8 +88,7 @@ function! ClipComm()
     call system(g:winclip, @*)
   endif
   if g:is_orb
-    let @0 = getreg('*')
-    call PassThroughClip()
+    call PassThroughClip(split(getreg('*'), '\n', 1))
   endif
   if (!empty($REMOTEHOST) || !empty($SSH_CONNECTION)) && executable('clip')
     call system('clip', @*)
