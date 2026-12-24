@@ -14,7 +14,9 @@ read_buffer() {
 all_arrived() {
   local name
   for name in "${names[@]}"; do
-    [[ $(read_buffer "${name}") != "${expected[${name}]}." ]] && return 1
+    if [[ $(read_buffer "${name}") != "${expected[${name}]}." ]]; then
+      return 1
+    fi
   done
   return 0
 }
