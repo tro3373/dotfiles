@@ -473,10 +473,7 @@ local function set_yank_post_for_win()
   })
 end
 
--- yank を端末のクリップボードへ送る設定
--- tmux 内は bin/clip (tmux が端末へ送る)、tmux 外の ssh 先は nvim から直接 OSC52 を送る
 local function set_yank_post_to_terminal()
-  -- if vim.fn.getenv("IS_VAGRANT") == "1" or vim.fn.getenv("IS_ORB") == "1" then
   if vim.fn.getenv("IS_VAGRANT") == "1" then
     return
   end
@@ -502,7 +499,6 @@ local function set_yank_post_to_terminal()
       return
     end
     -- vim.fn.system の子プロセスは /dev/tty を開けず、tmux 外の clip は失敗する。
-    -- g:termfeatures.osc52 は、手元の tmux が対応を応答せず立たないことがあるので見ない
     osc52_copy(lines)
   end
   aumg({

@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
 
-# yank を端末へ送る設定のテスト (実 tmux と実 nvim)。
-# 対象: lua/config/base.lua と conf.d/100_base.vim の TextYankPost。
-# 手元の端末に見立てた外側の tmux の buffer に、yank した文字列が届くことを確かめる。
-
 start_outer() {
   local name="${1}" cmd="${2}"
   tmux -L "outer-${name}" -f "${tmp}/on.conf" new-session -d -s s -x 100 -y 30 "${cmd}"
@@ -21,7 +17,6 @@ wait_buffer() {
     [[ $(read_buffer "${name}") == "${expected}." ]] && break
     command sleep 0.2
   done
-  # 期待値の後に別の中身で上書きされないことも見る
   command sleep 0.5
   read_buffer "${name}"
 }
@@ -48,9 +43,7 @@ cleanup() {
   trash "${tmp}"
 }
 
-# ssh: 1 なら ssh 先で起動した nvim、空なら手元の画面で起動した nvim
-# copy: nvim 組み込みの clipboard provider が打つ command。
-#   既定の provider は tmux か実際の clipboard へ書くので、必ず差し替える
+# 既定の provider は tmux か実際の clipboard へ書くので、必ず差し替える
 write_nvim() {
   local name="${1}" ssh="${2}" keys="${3}" copy="${4}"
   local file="${tmp}/${name}.sh" env_line="unset SSH_CONNECTION SSH_TTY REMOTEHOST"
@@ -104,7 +97,6 @@ main() {
     start_nested "${kind}-nested" 1 yy "${noop}"
     start_nested "${kind}-reattach" "" yy "${noop}"
     start_nested "${kind}-charwise" "" yiw "${noop}"
-    # provider と端末が同じ clipboard へ書く、手元の画面の再現
     shared="['tmux', '-L', 'outer-${kind}-delete', 'load-buffer', '-']"
     start_nested "${kind}-delete" "" yyjdd "${shared}"
     shared="['tmux', '-L', 'outer-${kind}-named', 'load-buffer', '-']"

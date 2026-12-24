@@ -428,7 +428,6 @@ function! s:set_yank_post_for_win()
 endfunction
 function! PassThroughClip(lines)
   if has('nvim') && empty($TMUX)
-    " system() の子プロセスは /dev/tty を開けず、tmux 外の clip は失敗するため、nvim から直接 OSC52 を送る
     call luaeval('require("vim.ui.clipboard.osc52").copy("+")(_A)', a:lines)
     return
   endif
@@ -443,7 +442,6 @@ endfunction
 function! s:set_yank_post_to_terminal()
   " tmux は起動後に別の端末から attach されるので、起動時の環境で ssh 先かを決められない
   let s:is_remote = $REMOTEHOST..$SSH_CONNECTION
-  " if empty(s:is_remote) || $IS_VAGRANT == '1' || $IS_ORB == '1'
   if (empty($TMUX) && empty(s:is_remote)) || $IS_VAGRANT == '1'
     return
   endif
