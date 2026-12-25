@@ -51,7 +51,7 @@ main() {
   check "改行を含む日本語がそのまま届く" $'あ\nb\n.' "$(copied_by multiline "printf 'あ\nb\n' | ${clip}")"
   check "base64 が折り返す長さでも届く" "${long}." "$(copied_by long "printf ${long} | ${clip}")"
   check "stdout を捨てる呼び方でも届く" "a." "$(copied_by silent "printf a | ${clip} >/dev/null 2>&1")"
-  setsid --wait "${clip}" <<<"a" >/dev/null 2>"${tmp}/err" || rc=$?
+  perl -MPOSIX -e 'setsid; exec @ARGV' "${clip}" <<<"a" >/dev/null 2>"${tmp}/err" || rc=$?
   check "端末が無ければ失敗する" 1 "${rc}"
   check "端末が無い理由を stderr に出す" 1 "$(grep -c /dev/tty "${tmp}/err")"
 
