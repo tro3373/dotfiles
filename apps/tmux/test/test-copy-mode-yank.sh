@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 
-# copy-mode の y が、選択した行を外側の端末の clipboard へ送ることを、OS ごとの設定で確かめる。
-
 wait_until() {
   local deadline=$((SECONDS + 10))
   until "$@" >/dev/null 2>&1; do
@@ -16,7 +14,7 @@ outer_has_buffer() { tmux -L outer show-buffer; }
 check_conf() {
   local os="$1" got
   cat >"${tmp}/inner.conf" <<EOF
-set -s set-clipboard on
+source-file ${tmp}/outer.conf
 setw -g mode-keys vi
 source-file ${root}/apps/tmux/.tmux/tmux.conf.${os}
 EOF
