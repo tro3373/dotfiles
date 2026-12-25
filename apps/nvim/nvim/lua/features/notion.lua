@@ -61,7 +61,7 @@ local function page_title(page)
       local texts = vim.tbl_map(function(t)
         return t.plain_text
       end, prop.title)
-      return (table.concat(texts):gsub("[/%c]", " "))
+      return (table.concat(texts):gsub("%c", " "))
     end
   end
   return ""
@@ -84,16 +84,32 @@ local function appears_once(text, part)
   return first ~= nil and text:find(part, first + 1, true) == nil
 end
 
+-- file の URL は、取り直すたびに署名の query が変わる
+local function without_url_query(text)
+  return (text:gsub('(https?://[^%s?()"<>]+)%?[^%s()"<>]*', "%1"))
+end
+
+-- 編集していない行を、取り直した本文の行 (新しい署名の URL を持つ) に置き換える
+local function refresh_unedited(lines, base_lines, current_lines)
+  local current = {}
+  for i, line in ipairs(base_lines) do
+    current[line] = current_lines[i]
+  end
+  return vim.tbl_map(function(line)
+    return current[line] or line
+  end, lines)
+end
+
 -- API は old_str が 1 箇所だけに当たることを求めるので、当たるまで前後の行を足す
-local function build_update(old_text, new_text)
+local function build_update(old, new)
+  local old_text = table.concat(old, "\n")
   if not old_text:find("%S") then
     return {
       markdown_version = "v2",
-      type = "replace_content",
-      replace_content = { new_str = new_text, allow_deleting_content = false },
+      type = "insert_content",
+      insert_content = { content = table.concat(new, "\n"), position = { type = "end" } },
     }
   end
-  local old, new = vim.split(old_text, "\n"), vim.split(new_text, "\n")
   local head, tail = count_common_ends(old, new)
   local old_str, new_str
   while true do
@@ -118,10 +134,6 @@ local function build_update(old_text, new_text)
   }
 end
 
-local function buf_text(buf)
-  return table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
-end
-
 local function read_only_reason(doc)
   if doc.truncated then
     return "ページが大きく、全文を取れませんでした"
@@ -131,7 +143,7 @@ local function read_only_reason(doc)
   end
 end
 
-local function show(buf, id, edited, doc)
+local function show(buf, id, doc)
   vim.bo[buf].modifiable = true
   local old, new = api.nvim_buf_get_lines(buf, 0, -1, false), vim.split(doc.markdown, "\n")
   local head, tail = count_common_ends(old, new)
@@ -144,40 +156,29 @@ local function show(buf, id, edited, doc)
     notify(reason .. "。読み取り専用で開きます", "WARN")
     return
   end
-  vim.b[buf].notion_writable_base = { id = id, edited = edited, text = doc.markdown }
-end
-
-local function fetch(id)
-  local page, page_err = request("GET", "/pages/" .. id)
-  if not page then
-    return nil, page_err
-  end
-  local doc, doc_err = request("GET", "/pages/" .. id .. "/markdown")
-  if not doc then
-    return nil, doc_err
-  end
-  return doc, page.last_edited_time
+  vim.b[buf].notion_writable_base = { id = id, text = doc.markdown }
 end
 
 local function read(buf, name)
   vim.b[buf].notion_writable_base = nil
   vim.bo[buf].buftype = "acwrite"
   vim.bo[buf].swapfile = false
+  vim.bo[buf].modeline = false
   vim.bo[buf].modifiable = false
   local id = parse_id(name:match("^notion://([^/]*)"))
   if not id then
     notify("ページを開けません: ID が正しくありません", "ERROR")
     return
   end
-  local doc, edited_or_err = fetch(id)
+  local doc, err = request("GET", "/pages/" .. id .. "/markdown")
   if not doc then
-    notify("ページを開けません: " .. edited_or_err, "ERROR")
+    notify("ページを開けません: " .. err, "ERROR")
     return
   end
   -- 読み込みを undo できると、空の buffer に戻して :w で全文を消せてしまう
   local undolevels = vim.bo[buf].undolevels
   vim.bo[buf].undolevels = -1
-  show(buf, id, edited_or_err, doc)
+  show(buf, id, doc)
   vim.bo[buf].undolevels = undolevels
   vim.bo[buf].filetype = "markdown"
 end
@@ -188,46 +189,50 @@ local function write(buf)
     notify("このページは書き戻せません。:e! で読み直してください", "ERROR")
     return
   end
-  local text = buf_text(buf)
-  if text == base.text then
+  local lines = api.nvim_buf_get_lines(buf, 0, -1, false)
+  if table.concat(lines, "\n") == base.text then
     vim.bo[buf].modified = false
     return
   end
-  local page, page_err = request("GET", "/pages/" .. base.id)
-  if not page then
-    notify("保存できません: " .. page_err, "ERROR")
+  local path = "/pages/" .. base.id .. "/markdown"
+  local current, current_err = request("GET", path)
+  if not current then
+    notify("保存できません: " .. current_err, "ERROR")
     return
   end
-  if page.last_edited_time ~= base.edited then
+  if read_only_reason(current) or without_url_query(current.markdown) ~= without_url_query(base.text) then
     notify(
-      "保存しませんでした。開いた後に Notion 側で更新されています。:w <ファイル名> で編集を退避し、:e! で読み直してください",
+      "保存しませんでした。Notion 側の内容が、開いたときから変わっています。:w <ファイル名> で編集を退避し、:e! で読み直してください",
       "ERROR"
     )
     return
   end
-  local doc, err = request("PATCH", "/pages/" .. base.id .. "/markdown", build_update(base.text, text))
+  local current_lines = vim.split(current.markdown, "\n")
+  local new_lines = refresh_unedited(lines, vim.split(base.text, "\n"), current_lines)
+  local doc, err = request("PATCH", path, build_update(current_lines, new_lines))
   if not doc then
     notify("保存できません: " .. err, "ERROR")
     return
   end
-  for _, w in ipairs(doc.warnings or {}) do
-    notify(w.message, "WARN")
-  end
-  local after, after_err = request("GET", "/pages/" .. base.id)
-  if not after then
-    vim.bo[buf].modified = false
-    vim.b[buf].notion_writable_base = nil
-    notify("保存しました。続けて編集する前に :e で読み直してください: " .. after_err, "WARN")
+  if doc.warnings and #doc.warnings > 0 then
+    vim.b[buf].notion_writable_base = { id = base.id, text = doc.markdown }
+    for _, warning in ipairs(doc.warnings) do
+      notify(warning.message, "WARN")
+    end
+    notify(
+      "保存しましたが、反映されなかった行があるかもしれません。編集は buffer に残しています。:e! で Notion の内容を読み直せます",
+      "WARN"
+    )
     return
   end
-  show(buf, base.id, after.last_edited_time, doc)
+  show(buf, base.id, doc)
   notify("保存しました")
 end
 
 local function open(id, title)
   local name = "notion://" .. id
   if title and title ~= "" then
-    name = name .. "/" .. title
+    name = name .. "/" .. title:gsub("[^%w\128-\255._-]", "_")
   end
   vim.cmd.edit({ args = { name }, magic = { file = false, bar = false } })
 end

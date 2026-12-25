@@ -35,24 +35,22 @@ cat >"${tmproot}/server.py" <<'PY'
 import json, re, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-pages, writes, clock = {}, [], [0]
-
-def tick():
-    clock[0] += 1
-    return "t%d" % clock[0]
+pages, writes, reads = {}, [], [0]
+race, lose = {}, []
 
 def add(n, title, markdown, **extra):
     pid = "%032x" % n
-    pages[pid] = {"title": title, "markdown": markdown, "edited": tick(), "extra": extra}
+    pages[pid] = {"title": title, "markdown": markdown, "extra": extra}
 
 def page_object(pid):
     title = {"type": "title", "title": [{"plain_text": t} for t in pages[pid]["title"]]}
-    return {"object": "page", "id": pid, "last_edited_time": pages[pid]["edited"],
-            "properties": {"状態": {"type": "status"}, "名前": title}}
+    return {"object": "page", "id": pid, "properties": {"状態": {"type": "status"}, "名前": title}}
 
 def doc(pid):
     p = pages[pid]
-    return {"object": "page_markdown", "id": pid, "markdown": p["markdown"], "truncated": False,
+    reads[0] += 1
+    markdown = p["markdown"].replace("SIGNATURE", "sig=%d" % reads[0])
+    return {"object": "page_markdown", "id": pid, "markdown": markdown, "truncated": False,
             "unknown_block_ids": [], **p["extra"]}
 
 def error(status, code, message):
@@ -60,23 +58,35 @@ def error(status, code, message):
 
 def update(pid, body):
     p = pages[pid]
-    if body["type"] == "replace_content":
-        p["markdown"] = body["replace_content"]["new_str"]
+    warnings = []
+    unsigned = lambda text: re.sub(r"sig=%d\b" % reads[0], "SIGNATURE", text)
+    if body["type"] == "insert_content":
+        assert body["insert_content"]["position"] == {"type": "end"}
+        p["markdown"] = "\n".join(filter(None, [p["markdown"], body["insert_content"]["content"]]))
     if body["type"] == "update_content":
         for u in body["update_content"]["content_updates"]:
+            u = {k: unsigned(v) for k, v in u.items()}
             if p["markdown"].count(u["old_str"]) != 1:
                 return error(400, "validation_error", "old_str must match once")
             if "<page" in u["old_str"] and "<page" not in u["new_str"]:
                 return error(400, "validation_error", "would delete child page")
             p["markdown"] = p["markdown"].replace(u["old_str"], u["new_str"])
-    p["edited"] = tick()
-    return 200, doc(pid)
+    if "DROPPED" in p["markdown"]:
+        p["markdown"] = "\n".join(l for l in p["markdown"].split("\n") if "DROPPED" not in l)
+        warnings = [{"code": "indentation_mismatch", "message": "dropped"}]
+    return 200, {**doc(pid), **({"warnings": warnings} if warnings else {})}
 
 def handle(method, path, body, headers):
     if path == "/_writes":
         return 200, writes
     if path == "/_edit":
-        pages[body["id"]].update(markdown=body["markdown"], edited=tick())
+        pages[body["id"]].update(markdown=body["markdown"])
+        return 200, {}
+    if path == "/_edit_before_patch":
+        race[body["id"]] = body["markdown"]
+        return 200, {}
+    if path == "/_lose_next_reply":
+        lose.append(True)
         return 200, {}
     if headers["Authorization"] != 'Bearer to"k\\en' or headers["Notion-Version"] != "2026-12-01":
         return error(401, "unauthorized", "API token is invalid.")
@@ -93,6 +103,8 @@ def handle(method, path, body, headers):
         return error(404, "object_not_found", "Could not find page.")
     if method == "PATCH":
         writes.append(body)
+        if m[1] in race:
+            pages[m[1]]["markdown"] = race.pop(m[1])
         return update(m[1], body)
     return 200, doc(m[1]) if m[2] else page_object(m[1])
 
@@ -101,6 +113,10 @@ class Handler(BaseHTTPRequestHandler):
         size = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(size)) if size else None
         status, data = handle(self.command, self.path, body, self.headers)
+        if self.command == "PATCH" and lose:
+            lose.pop()
+            self.close_connection = True
+            return
         out = json.dumps(data).encode()
         self.send_response(status)
         self.send_header("Content-Length", str(len(out)))
@@ -112,11 +128,13 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-add(1, ["日本語", "/題名"], '# 見出し\n\n- a\n- a\n\n<callout>\n\t"囲み" \\*\n</callout>\n\n末尾')
+add(1, ["日本語", " /;#(題名)|&"], '# 見出し\n\n- a\n- a\n\n<callout>\n\t"囲み" \\*\n</callout>\n\n末尾')
 add(2, ["空"], "")
 add(3, ["部品"], "本文\n\n<unknown url=\"u\" alt=\"breadcrumb\" />", unknown_block_ids=["x"])
 add(4, ["長い"], "本文", truncated=True)
 add(5, ["子ページ"], '本文\n\n<page url="u">子</page>\n\n末尾')
+add(7, ["modeline"], "本文\n\nvim: set tw=33 :")
+add(6, ["画像"], "a\n![x](https://files.example/x.png?SIGNATURE)\nb")
 
 server = HTTPServer(("127.0.0.1", 0), Handler)
 with open(sys.argv[1], "w") as f:
@@ -195,6 +213,12 @@ vim.cmd("write")
 put("insert_text", text())
 put("insert_modified", vim.bo.modified)
 
+vim.fn.setline(5, "- c")
+vim.cmd("write")
+put("repeat_old", last_update().old_str)
+vim.fn.setline(5, "- a")
+vim.cmd("write")
+
 vim.cmd("4delete")
 vim.cmd("write")
 put("delete_error", errored())
@@ -216,6 +240,39 @@ put("empty_type", writes()[#writes()].type)
 vim.cmd("edit")
 put("empty_text", text())
 
+server("/_edit", { id = id(2), markdown = "" })
+vim.cmd("edit")
+vim.fn.setline(1, "自分")
+server("/_edit_before_patch", { id = id(2), markdown = "他の人" })
+vim.cmd("write")
+put("empty_race", text())
+
+vim.fn.append(vim.fn.line("$"), "追記")
+server("/_lose_next_reply", {})
+vim.cmd("write")
+put("lost_modified", errored() and vim.bo.modified)
+before = #writes()
+vim.cmd("write")
+put("lost_retry", errored() and #writes() == before)
+vim.cmd("edit!")
+put("lost_text", text())
+
+vim.fn.append(vim.fn.line("$"), "DROPPED")
+vim.cmd("write")
+put("dropped", text():match("DROPPED$") ~= nil and vim.bo.modified and notes[#notes].level == vim.log.levels.WARN)
+vim.cmd("silent! wq")
+put("dropped_wq", text():match("DROPPED$") ~= nil)
+vim.cmd("edit!")
+
+vim.cmd("Notion " .. id(6))
+vim.fn.setline(1, "A")
+vim.cmd("write")
+vim.fn.append(2, "c")
+vim.cmd("write")
+put("signed", (text():gsub("sig=%d+", "sig")))
+put("signed_modified", vim.bo.modified)
+put("signed_sent", vim.startswith(last_update().new_str, vim.split(last_update().old_str, "\n")[1]))
+
 vim.cmd("Notion https://www.notion.so/ws/" .. id(9) .. "?v=" .. id(8) .. "&p=" .. id(3) .. "&pm=s")
 put("unknown", text():match("^本文") ~= nil and not vim.bo.modifiable)
 vim.cmd("Notion " .. id(4))
@@ -226,6 +283,11 @@ vim.cmd("3delete")
 vim.cmd("write")
 put("child", errored() and vim.bo.modified)
 put("child_flag", writes()[#writes()].update_content.allow_deleting_content)
+
+vim.cmd("enew!")
+vim.o.modeline = true
+vim.cmd("Notion " .. id(7))
+put("modeline", vim.bo.textwidth)
 
 vim.cmd("enew!")
 vim.cmd("Notion foo")
@@ -267,8 +329,14 @@ main() {
     sleep 0.05
   done
 
-  nt_conf="${conf}" nt_out="${probe}" nt_url="http://127.0.0.1:$(<"${tmproot}/port")" \
+  mkdir "${tmproot}/bin"
+  printf '#!/bin/sh\necho "$*" >>"%s"\nexec "%s" "$@"\n' "${tmproot}/argv" "$(command -v curl)" >"${tmproot}/bin/curl"
+  chmod +x "${tmproot}/bin/curl"
+
+  PATH="${tmproot}/bin:${PATH}" nt_conf="${conf}" nt_out="${probe}" nt_url="http://127.0.0.1:$(<"${tmproot}/port")" \
     timeout 60 nvim --headless --clean -l "${driver}" >"${tmproot}/nvim.log" 2>&1 || cat "${tmproot}/nvim.log"
+
+  [[ -s ${tmproot}/argv ]] && echo "argv_token=$(grep -c 'Bearer\|to"k' "${tmproot}/argv")" >>"${probe}"
 
   check 'token が無ければ、エラーを出して編集させない' 'true' no_token
   check 'token が違えば、エラーを出して編集させない' 'true' bad_token
@@ -284,24 +352,37 @@ main() {
   check '保存すると、未変更になる' 'false' edit_modified
   check '同じ行が並ぶ所に足しても、保存できる' \
     '# 見出し2\n\n- a\n- b\n- a\n\n<callout>\n\t"囲み" \*\n</callout>\n\n末尾' insert_text
+  check '同じ中身の行は、1 箇所に決まるまで前後の行を足して送る' '- b\n- a\n' repeat_old
   check '足した行の保存で、未変更になる' 'false' insert_modified
   check '行を消して保存できる' 'false' delete_error
   check '消した行だけが、Notion からも消える' \
     '# 見出し2\n\n- a\n- a\n\n<callout>\n\t"囲み" \*\n</callout>\n\n末尾' reload_text
   check 'Notion 側で更新されていれば、送らずにエラーを出す' 'true' conflict
   check ':e! で、Notion 側の中身を読み直す' '他の人の編集' conflict_reload
-  check '空のページは、全文を送る' 'replace_content' empty_type
+  check '空のページには、足すだけの要求を送る' 'insert_content' empty_type
   check '空のページに書いた中身が残る' '最初の行' empty_text
+  check '空のページに送る直前に他の人が書いても、消さない' '他の人\n自分' empty_race
+  check '応答が届かなければ、エラーを出して編集を残す' 'true' lost_modified
+  check '応答が届かなかった保存をやり直しても、二重に送らない' 'true' lost_retry
+  check '応答が届かなかった保存も、Notion には 1 回だけ入る' '他の人\n自分\n追記' lost_text
+  check 'Notion が捨てた行は、警告を出して buffer に残す' 'true' dropped
+  check 'Notion が捨てた行があれば、:wq で閉じない' 'true' dropped_wq
+  check 'file の署名が変わっても、続けて保存できる' \
+    'A\n![x](https://files.example/x.png?sig)\nc\nb' signed
+  check 'file の署名が変わっても、未変更になる' 'false' signed_modified
+  check '編集していない file の行は、取り直した署名で送る' 'true' signed_sent
+  check 'token を curl の引数に載せない' '0' argv_token
   check '直せないブロックがあるページは、編集させない' 'true' unknown
   check '全文が取れないページは、編集させない' 'true' truncated
   check '子ページを消す保存は、API のエラーを出して編集を残す' 'true' child
   check '子ページの削除を許さない指定で送る' 'false' child_flag
+  check '本文の modeline は、option を変えない' '0' modeline
   check 'ID でない引数は、エラーを出す' 'true' bad_id
   check 'DB の ID が無ければ、エラーを出す' 'true' no_db
-  check '一覧は、続きの分も取る' '5' list
-  check '一覧の行は、題名と ID' '日本語 題名|00000000000000000000000000000001' list_first
-  check '選ぶと、題名の付いた buffer で開く' \
-    'notion://00000000000000000000000000000001/日本語 題名' pick_name
+  check '一覧は、続きの分も取る' '7' list
+  check '一覧の行は、題名と ID' '日本語 /;#(題名)|&|00000000000000000000000000000001' list_first
+  check '選ぶと、記号を除いた題名の付いた buffer で開く' \
+    'notion://00000000000000000000000000000001/日本語_____題名___' pick_name
   check '選んだページの中身を出す' '他の人の編集' pick_text
 
   echo
