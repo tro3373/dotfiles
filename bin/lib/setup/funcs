@@ -837,14 +837,17 @@ init_detect_os() {
 init_funcs() {
   set -e
   local _os=$1
-  local _user=${2:-$USER}
+  # コンテナなど USER が無い環境では実行ユーザーから補う
+  local _user=${2:-${USER:-$(id -un)}}
   [[ $_funcs_initialized -eq 1 ]] && return
   _funcs_initialized=1
 
-  local _home=/home
-  [[ $(uname) == "Darwin" ]] && _home=/Users
+  local _home=/home/$_user
+  [[ $(uname) == "Darwin" ]] && _home=/Users/$_user
+  # root のホームは /home の下に無い
+  [[ $_user == root ]] && _home=~root
   # lint-ignore: uppercase 子プロセスへ渡す環境変数
-  export DOT_PATH=$_home/$_user/.dot
+  export DOT_PATH=$_home/.dot
   export _backup_root="${DOT_PATH}/bkup/setup"
   # 関数ロード
   init_export_path_if_possible
