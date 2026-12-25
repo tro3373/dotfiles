@@ -1,41 +1,119 @@
 #!/usr/bin/env bash
 
-# ssh 先の yank のテスト (実 tmux と実 nvim)。
-# 対象: lua/config/base.lua の yank_post_in_remote と、conf.d/100_base.vim の PassThroughClip。
-# ssh 先の nvim で yank した文字列が、手元の端末に見立てた外側の tmux の buffer に届くことを確かめる。
-
 start_outer() {
   local name="${1}" cmd="${2}"
   tmux -L "outer-${name}" -f "${tmp}/on.conf" new-session -d -s s -x 100 -y 30 "${cmd}"
 }
 
-wait_buffer() {
-  local name="${1}" got=""
-  for _ in $(seq 1 75); do
-    got=$(tmux -L "outer-${name}" show-buffer 2>/dev/null || true)
-    [[ -n ${got} ]] && break
-    command sleep 0.2
-  done
-  printf '%s' "${got}"
+# 末尾の改行も比べるため、読んだ中身の後ろに . を付ける
+read_buffer() {
+  tmux -L "outer-${1}" show-buffer 2>/dev/null || true
+  printf .
 }
 
+all_arrived() {
+  local name
+  for name in "${names[@]}"; do
+    if [[ -z ${expected[${name}]} && ! -s ${tmp}/${name}.register ]]; then
+      return 1
+    fi
+    if [[ $(read_buffer "${name}") != "${expected[${name}]}." ]]; then
+      return 1
+    fi
+  done
+  return 0
+}
+
+wait_arrival() {
+  local deadline=$((SECONDS + 15))
+  while ((SECONDS < deadline)); do
+    all_arrived && return
+    command sleep 0.2
+  done
+}
+
+let_late_overwrites_land() { command sleep 0.5; }
+
 check() {
-  local desc="${1}" name="${2}" got
-  got=$(wait_buffer "${name}")
-  if [[ ${got} == "yanked text" ]]; then
-    echo "ok   - ${desc}"
+  local name="${1}" got
+  got=$(read_buffer "${name}")
+  if [[ ${got} == "${expected[${name}]}." ]]; then
+    echo "ok   - ${name}: ${desc[${name}]}"
     return
   fi
-  echo "FAIL - ${desc}: got '${got}'"
+  printf 'FAIL - %s: %s\n  expected: %q\n  actual:   %q\n' \
+    "${name}" "${desc[${name}]}" "${expected[${name}]}" "${got%.}"
   failed=1
 }
 
 cleanup() {
   local name
-  for name in outer-{lua,vim}-{direct,nested} inner-{lua,vim}; do
-    tmux -L "${name}" kill-server 2>/dev/null || true
+  for name in "${names[@]}"; do
+    tmux -L "outer-${name}" kill-server 2>/dev/null || true
+    tmux -L "inner-${name}" kill-server 2>/dev/null || true
   done
   trash "${tmp}"
+}
+
+# 既定の provider は tmux か実際の clipboard へ書くので、必ず差し替える
+write_nvim() {
+  local name="${1}" origin="${2}" keys="${3}" provider="${4}"
+  local env_line="unset SSH_CONNECTION SSH_TTY REMOTEHOST"
+  local register="${tmp}/${name}.register"
+  local copy="['tee', '${register}']"
+  case "${origin}" in
+    started-over-ssh) env_line='export SSH_CONNECTION="1 2 3 4"' ;;
+    started-in-vagrant) env_line='export SSH_CONNECTION="1 2 3 4" IS_VAGRANT=1' ;;
+  esac
+  if [[ ${provider} == provider-shares-terminal-clipboard ]]; then
+    copy="['tmux', '-L', 'outer-${name}', 'load-buffer', '-']"
+  fi
+  cat >"${tmp}/${name}.sh" <<SH
+#!/usr/bin/env bash
+${env_line}
+export PATH="${root}/bin:\${PATH}"
+exec nvim --clean -n \\
+  --cmd "let g:clipboard = {'name': 'fake', 'copy': {'+': ${copy}, '*': ${copy}}, 'paste': {'+': ['cat', '${register}'], '*': ['cat', '${register}']}}" \\
+  ${load[${name%%-*}]} \\
+  -c "lua vim.defer_fn(function() vim.api.nvim_input('${keys}') end, 1000)" "${tmp}/in.txt"
+SH
+  chmod +x "${tmp}/${name}.sh"
+}
+
+add_case() {
+  local name="${1}" place="${2}" origin="${3}" keys="${4}" provider="${5}"
+  names+=("${name}")
+  expected[${name}]="${6}"
+  desc[${name}]="${7}"
+  write_nvim "${name}" "${origin}" "${keys}" "${provider}"
+  case "${place}" in
+    outside-tmux) start_outer "${name}" "env -u TMUX ${tmp}/${name}.sh" ;;
+    inside-tmux) start_outer "${name}" "env -u TMUX tmux -L inner-${name} -f ${tmp}/external.conf new-session ${tmp}/${name}.sh" ;;
+  esac
+}
+
+add_yank_cases() {
+  local kind="${1}"
+  add_case "${kind}-direct" outside-tmux started-over-ssh yy separate-provider \
+    $'yanked text\n' "ssh 先の tmux 外の yank が OSC52 で届く"
+  add_case "${kind}-nested" inside-tmux started-over-ssh yy separate-provider \
+    $'yanked text\n' "ssh 先の tmux 内の yank が clip 経由で届く"
+  add_case "${kind}-reattach" inside-tmux started-locally yy separate-provider \
+    $'yanked text\n' "SSH_CONNECTION 無しで起動した tmux 内の yank が届く"
+  add_case "${kind}-charwise" inside-tmux started-locally yiw separate-provider \
+    "yanked" "文字単位の yank に改行を足さない"
+  add_case "${kind}-blockwise" inside-tmux started-locally '<C-v>jly' separate-provider \
+    $'ya\nse\n' "矩形の yank を、provider が書く中身と揃える"
+  add_case "${kind}-unnamed" inside-tmux started-locally '\"\"yy' separate-provider \
+    $'yanked text\n' "無名 register を明示した yank も届く"
+  add_case "${kind}-local" outside-tmux started-locally yy separate-provider \
+    "" "tmux 外の手元の yank は端末に送らない"
+  add_case "${kind}-vagrant" inside-tmux started-in-vagrant yy separate-provider \
+    "" "IS_VAGRANT の yank は端末に送らない"
+  add_case "${kind}-delete" inside-tmux started-locally yyjdd provider-shares-terminal-clipboard \
+    $'second line\n' "削除した行を、前の yank で上書きしない"
+  add_case "${kind}-named" inside-tmux started-locally 'yyj\"ayy' provider-shares-terminal-clipboard \
+    $'yanked text\n' "名前付き register への yank は clipboard に送らない"
 }
 
 main() {
@@ -46,35 +124,34 @@ main() {
   failed=0
   root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
   tmp=$(mktemp -d /tmp/test-yank-remote.XXXXXX)
+  # EXIT trap は main を抜けた後に走り、local の変数を読めない
+  names=()
+  declare -gA expected=() desc=()
   trap cleanup EXIT
-  echo "yanked text" >"${tmp}/in.txt"
+  printf 'yanked text\nsecond line\n' >"${tmp}/in.txt"
   echo "set -s set-clipboard on" >"${tmp}/on.conf"
   # アプリが出す OSC52 を無視する設定。clip 経由なら届く
   echo "set -s set-clipboard external" >"${tmp}/external.conf"
-  # nvim 組み込みの clipboard provider も tmux へ書くので、何もしない物に差し替える
-  cat >"${tmp}/nvim.sh" <<SH
-#!/usr/bin/env bash
-export SSH_CONNECTION="1 2 3 4"
-exec nvim \\
-  --cmd "let g:clipboard = {'name': 'noop', 'copy': {'+': 'true', '*': 'true'}, 'paste': {'+': 'true', '*': 'true'}}" \\
-  -c "lua vim.defer_fn(function() vim.cmd('normal! yy') end, 2000)" "\$@" "${tmp}/in.txt"
-SH
-  cp "${tmp}/nvim.sh" "${tmp}/lua.sh"
-  cat >"${tmp}/vim.sh" <<SH
-#!/usr/bin/env bash
-exec "${tmp}/nvim.sh" -u NONE -c "source ${root}/apps/vim/.vim/conf.d/100_base.vim"
-SH
-  chmod +x "${tmp}"/*.sh
+  local -A load=(
+    [lua]="--cmd 'set rtp^=${root}/apps/nvim/nvim' -c 'lua require([[config.global]]) require([[config.compat]]) require([[config.base]]) require([[features.bufpaths]])' -c 'source ${root}/apps/vim/.vim/conf.d/102_funcs.vim'"
+    [vim]="-c 'let g:is_linux = 1' -c 'source ${root}/apps/vim/.vim/conf.d/100_base.vim'"
+  )
 
-  local kind
-  for kind in lua vim; do
-    start_outer "${kind}-direct" "env -u TMUX ${tmp}/${kind}.sh"
-    start_outer "${kind}-nested" "env -u TMUX tmux -L inner-${kind} -f ${tmp}/external.conf new-session ${tmp}/${kind}.sh"
-  done
-  for kind in lua vim; do
-    check "${kind} の設定、ssh 先の tmux 外: OSC52 で届く" "${kind}-direct"
-    check "${kind} の設定、ssh 先の tmux 内: clip 経由で届く" "${kind}-nested"
-  done
+  add_yank_cases lua
+  add_yank_cases vim
+  add_case lua-bufpaths inside-tmux started-locally ':CopyBufPaths<CR>' separate-provider \
+    "${tmp}/in.txt" "SSH_CONNECTION 無しで起動した tmux 内の :CopyBufPaths が届く"
+  add_case lua-clippath inside-tmux started-locally ':call ClipFullPath()<CR>' separate-provider \
+    "${tmp}/in.txt" "SSH_CONNECTION 無しで起動した tmux 内の ClipFullPath が届く"
+  add_case lua-clippath-direct outside-tmux started-over-ssh ':call ClipFullPath()<CR>' separate-provider \
+    "${tmp}/in.txt" "ssh 先の tmux 外の ClipFullPath が OSC52 で届く"
+  add_case lua-clippath-vagrant inside-tmux started-in-vagrant ':call ClipFullPath()<CR>' separate-provider \
+    "${tmp}/in.txt" "IS_VAGRANT でも ClipFullPath は届く"
+
+  wait_arrival
+  let_late_overwrites_land
+  local name
+  for name in "${names[@]}"; do check "${name}"; done
   return "${failed}"
 }
 

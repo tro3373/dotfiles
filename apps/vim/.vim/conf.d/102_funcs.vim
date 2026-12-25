@@ -87,11 +87,15 @@ function! ClipComm()
   if g:is_wsl && executable(g:winclip)
     call system(g:winclip, @*)
   endif
-  if g:is_orb
-    let @0 = getreg('*')
-    call PassThroughClip()
+  if has('nvim')
+    call luaeval('require("features.terminal_clipboard").copy(_A)', split(@*, '\n', 1))
+    echo "Clip!=> ".@*
+    return
   endif
-  if (!empty($REMOTEHOST) || !empty($SSH_CONNECTION)) && executable('clip')
+  if g:is_orb
+    call PassThroughClip(split(getreg('*'), '\n', 1))
+  endif
+  if (!empty($TMUX) || !empty($REMOTEHOST) || !empty($SSH_CONNECTION)) && executable('clip')
     call system('clip', @*)
   endif
   echo "Clip!=> ".@*

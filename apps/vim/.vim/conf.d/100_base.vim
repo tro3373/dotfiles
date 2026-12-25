@@ -426,26 +426,28 @@ function! s:set_yank_post_for_win()
     autocmd TextYankPost * call system(g:winclip, @0)
   augroup END
 endfunction
-function! PassThroughClip()
+function! PassThroughClip(lines)
   if has('nvim') && empty($TMUX)
-    " system() の子プロセスは /dev/tty を開けず、tmux 外の clip は失敗するため、nvim から直接 OSC52 を送る
-    call luaeval('require("vim.ui.clipboard.osc52").copy("+")(_A)', split(getreg('0'), '\n', 1))
+    call luaeval('require("vim.ui.clipboard.osc52").copy("+")(_A)', a:lines)
     return
   endif
-  let s:cliptmp = $HOME.'/.vim/.clip.tmp'
-  call writefile(split(getreg('0'), '\n'), s:cliptmp)
-  call system('cat <'..s:cliptmp..'|'..s:clip)
-  " echo system(s:clip, @0)
+  call system(s:clip, a:lines)
 endfunction
-function! s:set_yank_post_in_remote()
+function! s:yank_post_to_terminal()
+  if v:event.operator !=# 'y' || index(['', '"', '+', '*'], v:event.regname) < 0
+    return
+  endif
+  call PassThroughClip(v:event.regcontents + (v:event.regtype ==# 'v' ? [] : ['']))
+endfunction
+function! s:set_yank_post_to_terminal()
+  " tmux は起動後に別の端末から attach されるので、起動時の環境で ssh 先かを決められない
   let s:is_remote = $REMOTEHOST..$SSH_CONNECTION
-  " if empty(s:is_remote) || $IS_VAGRANT == '1' || $IS_ORB == '1'
-  if empty(s:is_remote) || $IS_VAGRANT == '1'
+  if (empty($TMUX) && empty(s:is_remote)) || $IS_VAGRANT == '1'
     return
   endif
   augroup my-yank-post
     autocmd!
-    autocmd TextYankPost * call PassThroughClip()
+    autocmd TextYankPost * call s:yank_post_to_terminal()
   augroup END
 endfunction
 
@@ -455,7 +457,7 @@ function! s:set_yank_post()
     return
   endif
   if executable(s:clip)
-    call s:set_yank_post_in_remote()
+    call s:set_yank_post_to_terminal()
   endif
 endfunction
 call s:set_yank_post()
