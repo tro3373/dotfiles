@@ -2,7 +2,8 @@
 
 start_outer() {
   local name="${1}" cmd="${2}"
-  tmux -L "outer-${name}" -f "${tmp}/on.conf" new-session -d -s s -x 100 -y 30 "${cmd}"
+  tmux -L "outer-${name}" -f "${tmp}/on.conf" new-session -d -s s -x 100 -y 30 "${cmd}" \; \
+    pipe-pane -t s "cat >${tmp}/${name}.raw"
 }
 
 # 末尾の改行も比べるため、読んだ中身の後ろに . を付ける
@@ -43,6 +44,18 @@ check() {
   fi
   printf 'FAIL - %s: %s\n  expected: %q\n  actual:   %q\n' \
     "${name}" "${desc[${name}]}" "${expected[${name}]}" "${got%.}"
+  failed=1
+}
+
+# tmux は payload の改行を読み飛ばすので、端末へ書かれた byte 列そのものを見る
+check_sent_in_one_line() {
+  local name="${1}" payload
+  payload=$(printf '%s' "${expected[${name}]}" | base64 | tr -d '\n')
+  if grep -qaF "]52;c;${payload}" "${tmp}/${name}.raw"; then
+    echo "ok   - ${name}: base64 が折り返す長さでも 1 行で送る"
+    return
+  fi
+  echo "FAIL - ${name}: base64 が折り返す長さでも 1 行で送る"
   failed=1
 }
 
@@ -154,7 +167,9 @@ main() {
   names=()
   declare -gA expected=() desc=()
   trap cleanup EXIT
-  printf 'yanked text\nsecond line\n' >"${tmp}/in.txt"
+  local long
+  long=$(printf 'x%.0s' {1..90})
+  printf 'yanked text\nsecond line\n%s\n' "${long}" >"${tmp}/in.txt"
   echo "set -s set-clipboard on" >"${tmp}/on.conf"
   mkdir "${tmp}/bin"
   cat >"${tmp}/bin/pandoc" <<'SH'
@@ -170,6 +185,8 @@ SH
     $'second line\n' "削除した行を、前の yank で上書きしない"
   add_case vim-delete inside-tmux started-locally yyjdd no-provider \
     $'yanked text\n' "削除した行は端末に送らない"
+  add_case vim-long outside-tmux started-over-ssh Gyy no-provider \
+    "${long}"$'\n' "長い行の yank が届く"
   add_case vim-clippath inside-tmux started-locally ':call ClipFullPath()<CR>' no-provider \
     "${tmp}/in.txt" "tmux 内の ClipFullPath が届く"
   add_case lua-richtext inside-tmux started-locally ':call CopyAsRichText()<CR>' separate-provider \
@@ -187,6 +204,7 @@ SH
   let_late_overwrites_land
   local name
   for name in "${names[@]}"; do check "${name}"; done
+  check_sent_in_one_line vim-long
   return "${failed}"
 }
 
