@@ -82,22 +82,21 @@ endfunction
 " 通常 * レジスタはクリップボードとなっている(macなど)
 " が、ubuntu では + レジスタがクリップボードとなってる(ミソ)
 " じゃあ両方にコピーすべし
-function! ClipComm()
+function! s:copy_star_register()
   let @+=@*
   if g:is_wsl && executable(g:winclip)
     call system(g:winclip, @*)
   endif
   if has('nvim')
     call luaeval('require("features.terminal_clipboard").copy(_A)', split(@*, '\n', 1))
-    echo "Clip!=> ".@*
     return
   endif
-  if g:is_orb
-    call PassThroughClip(split(getreg('*'), '\n', 1))
+  if g:is_orb || !empty($TMUX) || !empty($REMOTEHOST) || !empty($SSH_CONNECTION)
+    call PassThroughClip(split(@*, '\n', 1))
   endif
-  if (!empty($TMUX) || !empty($REMOTEHOST) || !empty($SSH_CONNECTION)) && executable('clip')
-    call system('clip', @*)
-  endif
+endfunction
+function! ClipComm()
+  call s:copy_star_register()
   echo "Clip!=> ".@*
 endfunction
 function! ClipDir()
@@ -1368,13 +1367,10 @@ function! CopyAsRichText() abort
     echo "pandoc not found."
     return
   endif
-  if !executable('clip')
-    echo "clip not found."
-    return
-  endif
   let tmpfile = tempname() . '.md'
   execute 'write! ' . tmpfile
-  call system('pandoc -f markdown -t html ' . shellescape(tmpfile) . ' | clip')
+  let @* = system('pandoc -f markdown -t html ' . shellescape(tmpfile))
+  call s:copy_star_register()
   call delete(tmpfile)
   echo "Copied as rich text!"
 endfunction

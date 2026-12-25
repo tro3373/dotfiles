@@ -411,10 +411,7 @@ endif
 " @see
 " - [Vim: pipe register to external command - Stack Overflow](https://stackoverflow.com/questions/10780469/vim-pipe-register-to-external-command)
 " - [vim : how to write to another file my lines yanked? - Stack Overflow](https://stackoverflow.com/questions/34785759/vim-how-to-write-to-another-file-my-lines-yanked)
-" autocmd TextYankPost * if v:event.operator ==# 'y' | call system('echo '.@0.'|'.s:clip) | endif
-" autocmd TextYankPost * call system(s:clip, @0)
 let g:winclip = '/mnt/c/Windows/System32/clip.exe'  " change this path according to your mount point
-let s:clip = $HOME.'/.dot/bin/clip'
 function! s:set_yank_post_for_win()
   if $DISPLAY == ':0'
     " DISPLAY :0 => wslg is running
@@ -427,11 +424,8 @@ function! s:set_yank_post_for_win()
   augroup END
 endfunction
 function! PassThroughClip(lines)
-  if has('nvim') && empty($TMUX)
-    call luaeval('require("vim.ui.clipboard.osc52").copy("+")(_A)', a:lines)
-    return
-  endif
-  call system(s:clip, a:lines)
+  let l:encoded = substitute(system('base64', a:lines), '\n', '', 'g')
+  call echoraw("\e]52;c;" .. l:encoded .. "\x07")
 endfunction
 function! s:yank_post_to_terminal()
   if v:event.operator !=# 'y' || index(['', '"', '+', '*'], v:event.regname) < 0
@@ -456,9 +450,7 @@ function! s:set_yank_post()
     call s:set_yank_post_for_win()
     return
   endif
-  if executable(s:clip)
-    call s:set_yank_post_to_terminal()
-  endif
+  call s:set_yank_post_to_terminal()
 endfunction
 call s:set_yank_post()
 
