@@ -17,7 +17,6 @@ local function notify(msg, level)
   vim.notify("Notion: " .. msg, vim.log.levels[level or "INFO"])
 end
 
--- 応答の table を返す。失敗したら nil とエラー文を返す。
 -- token を argv (ps で見える) に載せないよう、curl の設定を stdin で渡す
 local function request(method, path, body)
   local token = vim.env.NOTION_TOKEN
@@ -54,7 +53,6 @@ local function request(method, path, body)
   return data
 end
 
--- URL か ID の文字列から、32 桁の ID を取り出す。取れなければ nil
 local function parse_id(s)
   local peeked = s:match("[?&]p=(%x+)")
   local path = (peeked or s:gsub("[?#].*", "")):gsub("-", "")
@@ -74,8 +72,7 @@ local function page_title(page)
   return ""
 end
 
--- 先頭と末尾の一致する行数を返す
-local function common_ends(a, b)
+local function count_common_ends(a, b)
   local max = math.min(#a, #b)
   local head, tail = 0, 0
   while head < max and a[head + 1] == b[head + 1] do
@@ -92,7 +89,6 @@ local function appears_once(text, part)
   return first ~= nil and text:find(part, first + 1, true) == nil
 end
 
--- 変えた行の範囲だけを書き換える request の本文を作る。
 -- API は old_str が 1 箇所だけに当たることを求めるので、当たるまで前後の行を足す
 local function build_update(old_text, new_text)
   if not old_text:find("%S") then
@@ -103,7 +99,7 @@ local function build_update(old_text, new_text)
     }
   end
   local old, new = vim.split(old_text, "\n"), vim.split(new_text, "\n")
-  local head, tail = common_ends(old, new)
+  local head, tail = count_common_ends(old, new)
   local old_str, new_str
   while true do
     old_str = table.concat(old, "\n", head + 1, #old - tail)
@@ -131,7 +127,6 @@ local function buf_text(buf)
   return table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
 end
 
--- 書き戻すと中身を失い得るページなら、その理由を返す
 local function read_only_reason(doc)
   if doc.truncated then
     return "ページが大きく、全文を取れませんでした"
@@ -141,21 +136,20 @@ local function read_only_reason(doc)
   end
 end
 
--- vim.b.notion は、書き戻してよい buffer だけが持つ
 local function show(buf, id, edited, doc)
   vim.bo[buf].modifiable = true
   local old, new = api.nvim_buf_get_lines(buf, 0, -1, false), vim.split(doc.markdown, "\n")
-  local head, tail = common_ends(old, new)
+  local head, tail = count_common_ends(old, new)
   api.nvim_buf_set_lines(buf, head, #old - tail, false, vim.list_slice(new, head + 1, #new - tail))
   vim.bo[buf].modified = false
   local reason = read_only_reason(doc)
   if reason then
-    vim.b[buf].notion = nil
+    vim.b[buf].notion_writable_base = nil
     vim.bo[buf].modifiable = false
     notify(reason .. "。読み取り専用で開きます", "WARN")
     return
   end
-  vim.b[buf].notion = { id = id, edited = edited, text = doc.markdown }
+  vim.b[buf].notion_writable_base = { id = id, edited = edited, text = doc.markdown }
 end
 
 local function fetch(id)
@@ -171,7 +165,7 @@ local function fetch(id)
 end
 
 local function read(buf, name)
-  vim.b[buf].notion = nil
+  vim.b[buf].notion_writable_base = nil
   vim.bo[buf].buftype = "acwrite"
   vim.bo[buf].swapfile = false
   local id = parse_id(name:match("^notion://([^/]*)"))
@@ -193,7 +187,7 @@ local function read(buf, name)
 end
 
 local function write(buf)
-  local base = vim.b[buf].notion
+  local base = vim.b[buf].notion_writable_base
   if not base then
     notify("このページは書き戻せません。:e! で読み直してください", "ERROR")
     return
@@ -226,7 +220,7 @@ local function write(buf)
   local after, after_err = request("GET", "/pages/" .. base.id)
   if not after then
     vim.bo[buf].modified = false
-    vim.b[buf].notion = nil
+    vim.b[buf].notion_writable_base = nil
     notify("保存しました。続けて編集する前に :e で読み直してください: " .. after_err, "WARN")
     return
   end
@@ -242,7 +236,6 @@ local function open(id, title)
   vim.cmd.edit({ args = { name }, magic = { file = false, bar = false } })
 end
 
--- DB の全ページを、更新の新しい順に "<題名>\t<ID>" の行で返す
 local function list_pages(database_id)
   local db, db_err = request("GET", "/databases/" .. database_id)
   if not db then
