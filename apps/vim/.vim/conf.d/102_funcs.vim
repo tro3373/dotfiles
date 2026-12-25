@@ -91,8 +91,8 @@ function! s:copy_star_register()
     call luaeval('require("features.terminal_clipboard").copy(_A)', split(@*, '\n', 1))
     return
   endif
-  if g:is_orb || !empty($TMUX) || !empty($REMOTEHOST) || !empty($SSH_CONNECTION)
-    call PassThroughClip(split(@*, '\n', 1))
+  if g:is_orb || IsTerminalMaybeRemote()
+    call PassThroughClip(@*)
   endif
 endfunction
 function! ClipComm()

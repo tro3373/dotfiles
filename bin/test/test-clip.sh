@@ -11,17 +11,15 @@ check() {
   printf 'ok   - %s\n' "${desc}"
 }
 
-wait_file() {
-  local file="$1" deadline=$((SECONDS + 10))
-  while [[ ! -s ${file} ]] && ((SECONDS < deadline)); do command sleep 0.1; done
+wait_buffer() {
+  local deadline=$((SECONDS + 10))
+  until tmux -L "$1" show-buffer >/dev/null 2>&1 || ((SECONDS >= deadline)); do command sleep 0.1; done
 }
 
 copied_with_end_mark() {
   local name="$1" cmd="$2"
-  tmux -L "${name}" -f "${tmp}/tmux.conf" new-session -d -s s \
-    "${cmd}; echo \$? >${tmp}/${name}.rc; command sleep 10"
-  wait_file "${tmp}/${name}.rc"
-  command sleep 0.3
+  tmux -L "${name}" -f "${tmp}/tmux.conf" new-session -d -s s "${cmd}; command sleep 20"
+  wait_buffer "${name}"
   tmux -L "${name}" show-buffer 2>/dev/null || true
   tmux -L "${name}" kill-server
   printf .

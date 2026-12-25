@@ -423,8 +423,12 @@ function! s:set_yank_post_for_win()
     autocmd TextYankPost * call system(g:winclip, @0)
   augroup END
 endfunction
-function! PassThroughClip(lines)
-  let l:encoded = substitute(system('base64', a:lines), '\n', '', 'g')
+function! IsTerminalMaybeRemote()
+  " tmux は起動後に別の端末から attach されるので、起動時の環境で ssh 先かを決められない
+  return !empty($TMUX) || !empty($REMOTEHOST) || !empty($SSH_CONNECTION)
+endfunction
+function! PassThroughClip(text)
+  let l:encoded = substitute(system('base64', a:text), '\n', '', 'g')
   call echoraw("\e]52;c;" .. l:encoded .. "\x07")
 endfunction
 function! s:yank_post_to_terminal()
@@ -434,9 +438,7 @@ function! s:yank_post_to_terminal()
   call PassThroughClip(v:event.regcontents + (v:event.regtype ==# 'v' ? [] : ['']))
 endfunction
 function! s:set_yank_post_to_terminal()
-  " tmux は起動後に別の端末から attach されるので、起動時の環境で ssh 先かを決められない
-  let s:is_remote = $REMOTEHOST..$SSH_CONNECTION
-  if (empty($TMUX) && empty(s:is_remote)) || $IS_VAGRANT == '1'
+  if !IsTerminalMaybeRemote() || $IS_VAGRANT == '1'
     return
   endif
   augroup my-yank-post
