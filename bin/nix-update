@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 
 usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
 Update flake inputs (flake.lock).
 
-Usage: ${0##*/} [-g] [input...]
+Usage: ${name} [-g] [input...]
 
   In a directory under a flake.nix : update that flake's lock file.
   Anywhere else, or with -g        : update the home-manager flake and switch to it.
@@ -12,11 +16,7 @@ Usage: ${0##*/} [-g] [input...]
   -g        Update the home-manager flake even under another flake.nix.
   input...  Update only these inputs (e.g. nixpkgs). Default: all inputs.
 EOF
-}
-
-die() {
-  echo "==> $*" 1>&2
-  exit 1
+  exit "${rc}"
 }
 
 # Print the nearest directory at or above the cwd that has a flake.nix.
@@ -40,9 +40,9 @@ main() {
   local -a inputs=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      -h | --help) usage && return ;;
+      -h | --help) usage 0 ;;
       -g) global=1 ;;
-      -*) usage 1>&2 && die "Unknown option: $1" ;;
+      -*) usage 2 "Unknown option: $1" ;;
       *) inputs+=("$1") ;;
     esac
     shift

@@ -21,3 +21,4 @@ require("features.bufpaths") -- :CopyBufPaths (開いているファイルの絶
 require("features.mdreview") -- :MdReviewToggle (編集中の文書を LLM にレビューさせ diagnostic と右 pane に出す)
 require("features.tasks") --:TasksAdd (index.md のブロックを tasks のタスクにする)
 require("features.review") -- :Review (ブランチの差分を使い捨て worktree の tig status で見る)
+require("features.notion") -- :Notion (Notion のページを Markdown の buffer で編集し、:w で書き戻す)

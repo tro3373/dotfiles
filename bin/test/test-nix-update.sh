@@ -67,7 +67,7 @@ test_in_home_flake() {
 # 6. 知らない option は、何も実行せずに失敗する。
 test_unknown_option() {
   run_nix_update "${tmproot}/repo" -x
-  check 'unknown option: fails' '1' "${status}"
+  check 'unknown option: fails' '2' "${status}"
   check 'unknown option: runs nothing' '' "${calls}"
 }
 
