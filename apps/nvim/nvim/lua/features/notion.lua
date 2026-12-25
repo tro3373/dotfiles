@@ -18,26 +18,7 @@ local function notify(msg, level)
   vim.notify("Notion: " .. msg, vim.log.levels[level or "INFO"])
 end
 
-local function request(method, path, body)
-  local token = vim.env.NOTION_TOKEN
-  if not token or token == "" then
-    return nil, "環境変数 NOTION_TOKEN がありません"
-  end
-  local err, text
-  local job = curl.request({
-    url = M.config.url .. path,
-    token = token,
-    timeout_sec = M.config.timeout_sec,
-    method = method,
-    headers = { "Notion-Version: " .. M.config.version },
-    body = body and vim.json.encode(body),
-  }, function(e, t)
-    err, text = e, t
-  end)
-  job:wait()
-  if err then
-    return nil, err
-  end
+local function parse_reply(text)
   local ok, data = pcall(vim.json.decode, text, { luanil = { object = true, array = true } })
   if not ok or type(data) ~= "table" then
     return nil, "応答を JSON として読めません"
@@ -46,6 +27,40 @@ local function request(method, path, body)
     return nil, ("%s (%s)"):format(data.message, data.code)
   end
   return data
+end
+
+-- cb(data, err) を job の終了時に呼ぶ。送れなければ、その場で cb を呼んで nil を返す
+local function send(method, path, body, cb)
+  local token = vim.env.NOTION_TOKEN
+  if not token or token == "" then
+    cb(nil, "環境変数 NOTION_TOKEN がありません")
+    return nil
+  end
+  return curl.request({
+    url = M.config.url .. path,
+    token = token,
+    timeout_sec = M.config.timeout_sec,
+    method = method,
+    headers = { "Notion-Version: " .. M.config.version },
+    body = body and vim.json.encode(body),
+  }, function(err, text)
+    if err then
+      cb(nil, err)
+      return
+    end
+    cb(parse_reply(text))
+  end)
+end
+
+local function request(method, path, body)
+  local data, err
+  local job = send(method, path, body, function(d, e)
+    data, err = d, e
+  end)
+  if job then
+    job:wait()
+  end
+  return data, err
 end
 
 local function parse_id(s)
@@ -237,30 +252,54 @@ local function open(id, title)
   vim.cmd.edit({ args = { name }, magic = { file = false, bar = false } })
 end
 
-local function list_pages(database_id)
-  local db, db_err = request("GET", "/databases/" .. database_id)
-  if not db then
-    return nil, db_err
-  end
-  local lines = {}
-  for _, source in ipairs(db.data_sources) do
-    local cursor
-    repeat
-      local res, err = request("POST", "/data_sources/" .. source.id .. "/query", {
+-- ページを取れた分から "<題名>\t<ID>" の行で fifo に書く。読む側が閉じたら、続きを取らない
+local function stream_pages(sources, fifo)
+  vim.uv.fs_open(fifo, "w", tonumber("600", 8), function(open_err, fd)
+    vim.uv.fs_unlink(fifo)
+    if open_err then
+      return
+    end
+    local function fetch(index, cursor)
+      local source = sources[index]
+      if not source then
+        vim.uv.fs_close(fd)
+        return
+      end
+      local body = {
         sorts = { { timestamp = "last_edited_time", direction = "descending" } },
         page_size = 100,
         start_cursor = cursor,
-      })
-      if not res then
-        return nil, err
-      end
-      for _, page in ipairs(res.results) do
-        lines[#lines + 1] = page_title(page) .. "\t" .. page.id
-      end
-      cursor = res.has_more and res.next_cursor or nil
-    until not cursor
-  end
-  return lines
+      }
+      send("POST", "/data_sources/" .. source.id .. "/query", body, function(res, err)
+        if not res then
+          vim.uv.fs_close(fd)
+          vim.schedule(function()
+            notify("ページの一覧を最後まで取れません: " .. err, "ERROR")
+          end)
+          return
+        end
+        local lines = vim.tbl_map(function(page)
+          return page_title(page) .. "\t" .. page.id .. "\n"
+        end, res.results)
+        vim.uv.fs_write(fd, table.concat(lines), nil, function(write_err)
+          if write_err then
+            vim.uv.fs_close(fd)
+            return
+          end
+          vim.schedule(function()
+            if res.has_more then
+              fetch(index, res.next_cursor)
+              return
+            end
+            fetch(index + 1)
+          end)
+        end)
+      end)
+    end
+    vim.schedule(function()
+      fetch(1)
+    end)
+  end)
 end
 
 local function pick()
@@ -269,19 +308,22 @@ local function pick()
     notify("環境変数 NOTION_DATABASE_ID に DB の ID がありません", "ERROR")
     return
   end
-  local lines, err = list_pages(id)
-  if not lines then
+  local db, err = request("GET", "/databases/" .. id)
+  if not db then
     notify("ページの一覧を取れません: " .. err, "ERROR")
     return
   end
+  local fifo = vim.fn.tempname()
+  vim.system({ "mkfifo", "-m", "600", fifo }):wait()
   vim.fn["fzf#run"](vim.fn["fzf#wrap"]({
-    source = lines,
+    source = "cat " .. vim.fn.shellescape(fifo),
     options = { "--delimiter", "\t", "--with-nth", "1", "--no-multi", "--preview", "", "--prompt", "Notion> " },
     sink = function(line)
       local title, page_id = line:match("^(.*)\t(.-)$")
       open(page_id, title)
     end,
   }))
+  stream_pages(db.data_sources, fifo)
 end
 
 api.nvim_create_user_command("Notion", function(args)

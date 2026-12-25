@@ -308,9 +308,17 @@ vim.cmd("Notion")
 put("no_db", errored() and spec == nil)
 vim.env.NOTION_DATABASE_ID = "https://www.notion.so/ws/" .. ("d"):rep(32) .. "?v=" .. id(9)
 vim.cmd("Notion")
-put("list", #spec.source)
-put("list_first", (spec.source[1]:gsub("\t", "|")))
-spec.sink(spec.source[1])
+local listing
+vim.system({ "sh", "-c", spec.source }, {}, function(res)
+  listing = res.stdout
+end)
+vim.wait(10000, function()
+  return listing ~= nil
+end, 5)
+local listed = vim.split(listing or "", "\n", { trimempty = true })
+put("list", #listed)
+put("list_first", ((listed[1] or ""):gsub("\t", "|")))
+spec.sink(listed[1])
 put("pick_name", vim.api.nvim_buf_get_name(0))
 put("pick_text", text())
 
