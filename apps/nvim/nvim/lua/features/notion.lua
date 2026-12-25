@@ -161,27 +161,28 @@ local function fetch(id)
   if not doc then
     return nil, doc_err
   end
-  return { edited = page.last_edited_time, doc = doc }
+  return doc, page.last_edited_time
 end
 
 local function read(buf, name)
   vim.b[buf].notion_writable_base = nil
   vim.bo[buf].buftype = "acwrite"
   vim.bo[buf].swapfile = false
+  vim.bo[buf].modifiable = false
   local id = parse_id(name:match("^notion://([^/]*)"))
-  local got, err
-  if id then
-    got, err = fetch(id)
+  if not id then
+    notify("ページを開けません: ID が正しくありません", "ERROR")
+    return
   end
-  if not got then
-    vim.bo[buf].modifiable = false
-    notify("ページを開けません: " .. (err or "ID が正しくありません"), "ERROR")
+  local doc, edited_or_err = fetch(id)
+  if not doc then
+    notify("ページを開けません: " .. edited_or_err, "ERROR")
     return
   end
   -- 読み込みを undo できると、空の buffer に戻して :w で全文を消せてしまう
   local undolevels = vim.bo[buf].undolevels
   vim.bo[buf].undolevels = -1
-  show(buf, id, got.edited, got.doc)
+  show(buf, id, edited_or_err, doc)
   vim.bo[buf].undolevels = undolevels
   vim.bo[buf].filetype = "markdown"
 end
