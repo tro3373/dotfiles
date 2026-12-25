@@ -163,3 +163,6 @@ fi
 # shellcheck disable=SC1090
 [ -f ~/.fzf.bash ] && source ~/.fzf.bash
 [ -f ~/.cargo/env ] && source ~/.cargo/env
+
+# Turso
+export PATH="$PATH:/home/archuser/.turso"
