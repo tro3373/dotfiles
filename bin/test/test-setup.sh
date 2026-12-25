@@ -5,6 +5,7 @@
 # - nix の installer と home-manager の bootstrap が何回走るか
 # - ghq の下に ~/.dot への symlink が張られるか
 # - OS 別の導入の失敗で止まるか
+# - DOT_PATH が実行ユーザーのホームの .dot を指すか
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir
 bin_dir=$(cd "${script_dir}/.." && pwd) && readonly bin_dir
@@ -245,6 +246,22 @@ test_os_install_failure() {
   check "OS 別の導入が成功したら、共通の導入を走らせない" "0 yay" "${status} $(ran)"
 }
 
+# $1 を USER にして funcs を読み込み、決まった DOT_PATH を出す
+dot_path_of() {
+  # shellcheck disable=SC2016
+  USER="$1" PATH="${base_path}" bash -c 'source "$1" "" "$USER" >/dev/null && echo "$DOT_PATH"' _ "${bin_dir}/lib/setup/funcs"
+}
+
+test_dot_path() {
+  local home_base=/home me
+  [[ $(uname) == "Darwin" ]] && home_base=/Users
+  me=$(id -un)
+
+  check "一般ユーザーの DOT_PATH はホームの .dot" "${home_base}/alice/.dot" "$(dot_path_of alice)"
+  check "root の DOT_PATH は root のホームの .dot" "$(echo ~root)/.dot" "$(dot_path_of root)"
+  check "USER が空なら実行ユーザーの DOT_PATH になる" "$(dot_path_of "${me}")" "$(dot_path_of "")"
+}
+
 main() {
   local pass=0 fail=0 status=0
   local tmproot
@@ -269,6 +286,7 @@ main() {
   test_nvim_links_lua
   test_fastfetch_profile
   test_os_install_failure
+  test_dot_path
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
