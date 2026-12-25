@@ -6,6 +6,7 @@
 -- token は NOTION_TOKEN から読む。題名と DB の列は書き換えない。
 local M = {}
 local api = vim.api
+local curl = require("features.curl")
 
 M.config = {
   url = "https://api.notion.com/v1",
@@ -17,33 +18,27 @@ local function notify(msg, level)
   vim.notify("Notion: " .. msg, vim.log.levels[level or "INFO"])
 end
 
--- token を argv (ps で見える) に載せないよう、curl の設定を stdin で渡す
 local function request(method, path, body)
   local token = vim.env.NOTION_TOKEN
   if not token or token == "" then
     return nil, "環境変数 NOTION_TOKEN がありません"
   end
-  local function q(s)
-    return '"' .. s:gsub('[\\"]', "\\%0") .. '"'
+  local err, text
+  local job = curl.request({
+    url = M.config.url .. path,
+    token = token,
+    timeout_sec = M.config.timeout_sec,
+    method = method,
+    headers = { "Notion-Version: " .. M.config.version },
+    body = body and vim.json.encode(body),
+  }, function(e, t)
+    err, text = e, t
+  end)
+  job:wait()
+  if err then
+    return nil, err
   end
-  local conf = {
-    "url = " .. q(M.config.url .. path),
-    "request = " .. method,
-    "header = " .. q("Authorization: Bearer " .. token),
-    "header = " .. q("Notion-Version: " .. M.config.version),
-  }
-  if body then
-    vim.list_extend(conf, {
-      "header = " .. q("Content-Type: application/json"),
-      "data-raw = " .. q(vim.json.encode(body)),
-    })
-  end
-  local cmd = { "curl", "-sS", "-m", tostring(M.config.timeout_sec), "-K", "-" }
-  local res = vim.system(cmd, { stdin = table.concat(conf, "\n"), text = true }):wait()
-  if res.code ~= 0 then
-    return nil, vim.trim(res.stderr)
-  end
-  local ok, data = pcall(vim.json.decode, res.stdout, { luanil = { object = true, array = true } })
+  local ok, data = pcall(vim.json.decode, text, { luanil = { object = true, array = true } })
   if not ok or type(data) ~= "table" then
     return nil, "応答を JSON として読めません"
   end

@@ -2,6 +2,7 @@
 -- :MdReviewToggle (<leader>ar) で buffer ごとに on/off する。on の間は buffer の全文を M.config.url へ送る。
 local M = {}
 local api = vim.api
+local curl = require("features.curl")
 
 M.config = {
   url = "https://api.groq.com/openai/v1/chat/completions",
@@ -107,31 +108,14 @@ function M.parse(text, line_count)
   return items
 end
 
--- body (JSON 文字列) を送り、cb(err, 応答本文) を呼ぶ。中断用の job を返す。
--- API key を argv (ps で見える) に載せないよう、curl の設定を stdin で渡す
+-- body (JSON 文字列) を送り、cb(err, 応答本文) を呼ぶ。中断用の job を返す
 function M.transport(body, cb)
   local key = os.getenv(M.config.key_env)
   if not key or key == "" then
     cb(M.config.key_env .. " is not set")
     return nil
   end
-  local function q(s)
-    return '"' .. (s:gsub('[\\"]', "\\%0")) .. '"'
-  end
-  local conf = table.concat({
-    "url = " .. q(M.config.url),
-    "header = " .. q("Authorization: Bearer " .. key),
-    "header = " .. q("Content-Type: application/json"),
-    "data = " .. q(body),
-  }, "\n")
-  local cmd = { "curl", "-sS", "-m", tostring(M.config.timeout_sec), "-K", "-" }
-  return vim.system(cmd, { stdin = conf, text = true }, function(res)
-    if res.code ~= 0 then
-      cb(vim.trim(res.stderr or "") ~= "" and vim.trim(res.stderr) or ("curl exit " .. res.code))
-      return
-    end
-    cb(nil, res.stdout)
-  end)
+  return curl.request({ url = M.config.url, token = key, timeout_sec = M.config.timeout_sec, body = body }, cb)
 end
 
 local function render(buf)
