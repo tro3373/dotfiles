@@ -157,7 +157,11 @@ main() {
   printf 'yanked text\nsecond line\n' >"${tmp}/in.txt"
   echo "set -s set-clipboard on" >"${tmp}/on.conf"
   mkdir "${tmp}/bin"
-  printf '#!/usr/bin/env bash\necho "<p>rich</p>"\n' >"${tmp}/bin/pandoc"
+  cat >"${tmp}/bin/pandoc" <<'SH'
+#!/usr/bin/env bash
+[[ " $* " == *" --quiet "* ]] || echo "[WARNING] missing title" >&2
+echo "<p>rich</p>"
+SH
   chmod +x "${tmp}/bin/pandoc"
 
   add_yank_cases lua

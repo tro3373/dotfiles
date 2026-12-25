@@ -1369,9 +1369,14 @@ function! CopyAsRichText() abort
   endif
   let tmpfile = tempname() . '.md'
   execute 'write! ' . tmpfile
-  let @* = system('pandoc -f markdown -t html ' . shellescape(tmpfile))
-  call s:copy_star_register()
+  let html = system('pandoc --quiet -f markdown -t html ' . shellescape(tmpfile))
   call delete(tmpfile)
+  if v:shell_error
+    echo "pandoc failed: " . html
+    return
+  endif
+  let @* = html
+  call s:copy_star_register()
   echo "Copied as rich text!"
 endfunction
 command! CopyAsRichText call CopyAsRichText()
