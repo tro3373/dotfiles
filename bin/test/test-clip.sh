@@ -1,16 +1,5 @@
 #!/usr/bin/env bash
 
-# bin/clip のユニットテスト (tmux / pbcopy / wl-copy / xclip を fake に差し替え)。
-#
-# 担保したいのは、どの経路で clipboard に書くかの選び方。
-#
-# tmux 内は ssh 先でも tmux load-buffer -w: copy-pipe から呼ばれると /dev/tty が無い為。
-# tmux 外の ssh 先は /dev/tty へ OSC52: ssh 先の pbcopy / xclip では手元に届かない為。
-# tmux 外の local は pbcopy => wl-copy (Wayland のみ) => xclip の順。
-
-script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-clip_bin=$(cd "${script_dir}/.." && pwd)/clip
-
 check() {
   local desc="$1" expected="$2" actual="$3"
   if [[ ${expected} != "${actual}" ]]; then
@@ -22,66 +11,55 @@ check() {
   printf 'ok   - %s\n' "${desc}"
 }
 
-make_fake() {
-  local name="$1"
-  cat >"${fakebin}/${name}" <<EOS
-#!/usr/bin/env bash
-echo "${name} \$* <\$(cat)" >>"\${calls_log}"
-EOS
-  chmod +x "${fakebin}/${name}"
+# tmux は payload の改行を読み飛ばすので、clip が書いた byte 列そのものを見る
+sent_payloads() {
+  local cmd="$1" deadline=$((SECONDS + 10))
+  tmux -L raw -f "${tmp}/tmux.conf" new-session -d -s s "command sleep 0.5; ${cmd}; command sleep 20" \; \
+    pipe-pane -t s "cat >${tmp}/raw"
+  until grep -qa ']52;' "${tmp}/raw" 2>/dev/null || ((SECONDS >= deadline)); do command sleep 0.1; done
+  tmux -L raw kill-server
+  grep -oaE ']52;c;[A-Za-z0-9+/=]+'$'\a' "${tmp}/raw" | tr -d '\a' || true
 }
 
-setup() {
-  tmproot=$(mktemp -d)
-  fakebin="${tmproot}/bin"
-  calls_log="${tmproot}/calls.log"
-  tty_file="${tmproot}/tty"
-  export calls_log
-  sysbin="${tmproot}/sys"
-  mkdir -p "${fakebin}" "${sysbin}"
-  local name
-  # mac の /usr/bin には pbcopy があるので、PATH には clip が使う道具だけを置く
-  for name in bash env basename base64 tr cat; do ln -s "$(command -v "${name}")" "${sysbin}/${name}"; done
-  for name in tmux pbcopy wl-copy xclip; do make_fake "${name}"; done
+wait_buffer() {
+  local deadline=$((SECONDS + 10))
+  until tmux -L "$1" show-buffer >/dev/null 2>&1 || ((SECONDS >= deadline)); do command sleep 0.1; done
 }
 
-# 引数で fake を消して (無い環境の再現)、clip に hello を流す
-run() {
-  local name
-  : >"${calls_log}"
-  : >"${tty_file}"
-  for name in "$@"; do rm -f "${fakebin}/${name}"; done
-  printf hello | env -u TMUX -u SSH_CONNECTION -u SSH_TTY -u WAYLAND_DISPLAY \
-    "${run_env[@]}" CLIP_TTY="${tty_file}" PATH="${fakebin}:${sysbin}" "${clip_bin}" 2>&1
-  cat "${calls_log}" "${tty_file}"
-  for name in "$@"; do make_fake "${name}"; done
+copied_with_end_mark() {
+  local name="$1" cmd="$2"
+  tmux -L "${name}" -f "${tmp}/tmux.conf" new-session -d -s s "${cmd}; command sleep 20"
+  wait_buffer "${name}"
+  tmux -L "${name}" show-buffer 2>/dev/null || true
+  tmux -L "${name}" kill-server
+  printf .
+}
+
+cleanup() {
+  trash "${tmp}"
 }
 
 main() {
+  set -euo pipefail
+  if ! tmux-sandbox --inside; then
+    exec tmux-sandbox "${BASH_SOURCE[0]}" "$@"
+  fi
   pass=0
   fail=0
-  setup
-  trap 'rm -rf "${tmproot}"' EXIT
-  local run_env osc52
-  osc52=$(printf '\033]52;c;aGVsbG8=\a')
+  local clip rc=0 long
+  clip=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/clip
+  tmp=$(mktemp -d /tmp/test-clip.XXXXXX)
+  trap cleanup EXIT
+  echo "set -s set-clipboard on" >"${tmp}/tmux.conf"
+  long=$(printf 'x%.0s' {1..500})
 
-  run_env=(TMUX=/tmp/x)
-  check "tmux 内の local: tmux load-buffer -w" "tmux load-buffer -w - <hello" "$(run)"
-  run_env=(TMUX=/tmp/x SSH_CONNECTION=x)
-  check "tmux 内の ssh 先: tmux load-buffer -w" "tmux load-buffer -w - <hello" "$(run)"
-  run_env=(SSH_CONNECTION=x)
-  check "tmux 外の ssh 先: /dev/tty へ OSC52" "${osc52}" "$(run)"
-  run_env=(SSH_TTY=/dev/pts/0)
-  check "SSH_TTY だけでも ssh 先とみなす" "${osc52}" "$(run)"
-  run_env=()
-  check "local: pbcopy" "pbcopy  <hello" "$(run)"
-  run_env=(WAYLAND_DISPLAY=wayland-0)
-  check "local Wayland: wl-copy" "wl-copy  <hello" "$(run pbcopy)"
-  run_env=()
-  check "local X11: Wayland でなければ wl-copy を使わず xclip" \
-    "xclip -selection clipboard <hello" "$(run pbcopy)"
-  check "local: コピー手段が無ければエラー" \
-    "==> Error: No clipboard command (pbcopy / wl-copy / xclip)." "$(run pbcopy wl-copy xclip)"
+  check "改行を含む日本語がそのまま届く" $'あ\nb\n.' "$(copied_with_end_mark multiline "printf 'あ\nb\n' | ${clip}")"
+  check "base64 が折り返す長さでも 1 行で送る" "]52;c;$(printf '%s' "${long}" | base64 | tr -d '\n')" \
+    "$(sent_payloads "printf ${long} | ${clip}")"
+  check "stdout を捨てる呼び方でも届く" "a." "$(copied_with_end_mark silent "printf a | ${clip} >/dev/null 2>&1")"
+  perl -MPOSIX -e 'setsid; exec @ARGV' "${clip}" <<<"a" >/dev/null 2>"${tmp}/err" || rc=$?
+  check "端末が無ければ失敗する" 1 "${rc}"
+  check "端末が無い理由を stderr に出す" 1 "$(grep -c /dev/tty "${tmp}/err")"
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
