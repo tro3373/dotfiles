@@ -1,8 +1,8 @@
 #!/bin/bash
 
 echo "bef________"
-pgrep -fl ssh-agent
+pgrep -af ssh-agent
 echo "killing...."
 pkill -9 -f ssh-agent
 echo "aft________"
-pgrep -fl ssh-agent
+pgrep -af ssh-agent

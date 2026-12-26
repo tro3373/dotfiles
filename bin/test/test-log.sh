@@ -54,6 +54,15 @@ test_without_ink() {
   check "ink が無くても stdout に出さない" "" "${out}"
 }
 
+test_die_with_failing_ink() {
+  mkdir -p "${tmp}/fake"
+  printf '#!/bin/sh\nexit 7\n' >"${tmp}/fake/ink"
+  chmod +x "${tmp}/fake/ink"
+  run "${tmp}/fake:${PATH}" 'die x; echo continued'
+  check 'ink が失敗しても die は終了コード 1 で抜ける' 1 "${rc}"
+  check 'ink が失敗しても die の後へ進まない' '' "${out}"
+}
+
 main() {
   set -uo pipefail
   local pass=0 fail=0 tmp out err rc
@@ -63,6 +72,7 @@ main() {
   test_messages
   test_hass
   test_without_ink
+  test_die_with_failing_ink
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
 }

@@ -18,4 +18,7 @@ _ink() { if has ink; then ink "$@"; else cat - 1>&2; fi; }
 log() { _log white "$*"; }
 info() { _log cyan "$*"; }
 warn() { _log yellow "$*"; }
-die() { _log red "$*" && exit 1; }
+die() {
+  _log red "$*" || :
+  exit 1
+}

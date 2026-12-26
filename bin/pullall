@@ -47,8 +47,7 @@ _pull() {
 main() {
   find "$root_dir" -maxdepth 3 -name ".git" -type d |
     while read -r f; do
-      dir=$(basename "$(dirname "$f")")
-      dir=$(cd "$root_dir/$dir" && pwd)
+      dir=$(cd "$(dirname "$f")" && pwd)
       _pull "$dir"
     done
   echo "Done."

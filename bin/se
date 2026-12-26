@@ -43,7 +43,8 @@ get_pass() {
   local row
   row=$(echo -e "$result" | pick_row)
   result=${row#*=}
-  echo "$result" | sed -e "s/^[\'\"]//g" | sed -e "s/[\'\"]$//g"
+  echo "$result" |
+    sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e "s/^['\"]//" -e "s/['\"]$//"
 }
 
 clipboard() {

@@ -1,11 +1,11 @@
 #!/bin/bash
 
-target_dir=${PWD}
-if [ ! "$*" == "" ]; then
-  target_dir="$*"
+target_dirs=("$@")
+if [[ $# -eq 0 ]]; then
+  target_dirs=("$PWD")
 fi
 
-list=$(find "${target_dir}" -name ".git" -prune -o -type f -print)
+list=$(find "${target_dirs[@]}" -name ".git" -prune -o -type f -print)
 # -perm 755 => 755 パーミッションを探す
 # st=`find ${target_dir} -type f -perm 755`
 # not = !

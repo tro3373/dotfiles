@@ -44,7 +44,7 @@ get_iso_url() {
 }
 
 find_current_dir() {
-  find "$current_dir/$1" -type f -print 2>/dev/null | head -1
+  find "$current_dir" -maxdepth 1 -name "$1" -type f 2>/dev/null | sort | head -1
 }
 
 dl_iso() {
