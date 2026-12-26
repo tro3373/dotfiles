@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-readonly timestamp=$(date +%Y%m%d%H%M%S)
+timestamp=$(date +%Y%m%d%H%M%S) && readonly timestamp
 has() { command -v "${1}" >&/dev/null; }
 main() {
   if ! has nkf; then

@@ -76,7 +76,8 @@ for_file() {
   local end=$(($(cat "$file" | sed -e "s/ //g" | grep --line-number "(){" | head -1 | cut -d":" -f1) - 1))
   # 指定行間を抽出& `*/` `--` `**` を削除
   while IFS= read -r line; do
-    local tmp=$(trim "$line")
+    local tmp
+    tmp=$(trim "$line")
     case "$tmp" in
       '*'*)
         # フィールド日本語名
@@ -98,7 +99,9 @@ for_file() {
         [[ -n $fa_size ]] && f_type_dsp="$f_type_dsp($fa_size)"
 
         # 1行出力
-        local out_line="$(printf "$tsv_format" "$f_name_ja" "$f_name" "$f_type_dsp" "$f_type_rq")\n"
+        local out_line
+        # shellcheck disable=SC2059
+        out_line="$(printf "$tsv_format" "$f_name_ja" "$f_name" "$f_type_dsp" "$f_type_rq")\n"
         clip_message="$clip_message$out_line\n"
         print_line
         clear

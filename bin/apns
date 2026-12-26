@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 base64() { openssl base64 -e -A | tr -- '+/' '-_' | tr -d =; }
-sign() { printf "$1" | openssl dgst -binary -sha256 -sign "$key_id" | base64; }
+sign() { printf '%s' "$1" | openssl dgst -binary -sha256 -sign "$key_id" | base64; }
 main() {
   bundle_id=$1
   pem_path=$2

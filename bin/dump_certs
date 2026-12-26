@@ -3,7 +3,7 @@
 target_file="$1"
 while [[ $target_file == "" ]]; do
   echo "Input cert file for dump to..."
-  read target_file
+  read -r target_file
 done
 
 is_file_exists() {

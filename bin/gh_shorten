@@ -30,7 +30,7 @@ EOF
   echo "  code: $code_msg"
   echo
   echo "Are you Ready?(Cancel: Ctrl+c)"
-  read
+  read -r
   if [ -z "$code" ]; then
     curl -i $GITIO_URL -F "url=$url"
   else

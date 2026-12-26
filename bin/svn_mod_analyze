@@ -89,7 +89,7 @@ log "--------------------------------------------------------------------"
 log "TARGET DIR [$ROOTDIR]"
 log "OUTPUT DIR [$OUTDIR]"
 
-cd "$ROOTDIR"
+cd "$ROOTDIR" || exit 1
 log "Now checking fixed files..."
 FIXED_FILES="$(svn diff | awk '/^Index/ {print $NF}')"
 
@@ -108,7 +108,7 @@ if [ $exist -eq 0 ]; then
 fi
 
 log "choose your mission type. 1:copy(default)/2:svn revert/3:compareable/4:copy and revert"
-read prcType
+read -r prcType
 log "Count Down!"
 log "2m"
 sleep 1
@@ -141,4 +141,4 @@ log ""
 log "--------------------------------------------------------------------"
 log "<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<< MISSIOIN COMPLETE"
 log "--------------------------------------------------------------------"
-read Wait
+read -r _

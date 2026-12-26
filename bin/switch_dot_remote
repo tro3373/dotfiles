@@ -9,7 +9,7 @@ main() {
     url=$_git_url
     key=git@
   fi
-  cd ~/.dot
+  cd ~/.dot || exit 1
   if git remote -v | grep $key >&/dev/null; then
     return
   fi

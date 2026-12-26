@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-readonly current_dir=$(pwd)
+current_dir=$(pwd) && readonly current_dir
 readonly arch_iso_latest_url=http://ftp.jaist.ac.jp/pub/Linux/ArchLinux/iso/latest/
 readonly tgz=ArchLinux.tar.gz
 readonly import_image_path=$current_dir/$tgz
@@ -15,9 +15,11 @@ gen_arch_tgz() {
     return
   fi
   log "> Generating $target"
-  local tmp_d=$(mktemp -d)
+  local tmp_d
+  tmp_d=$(mktemp -d)
   cd "$tmp_d"
-  local url=$(get_arch_iso_url_latest)
+  local url
+  url=$(get_arch_iso_url_latest)
   log "> Downloading to $tmp_d from $url.."
   curl -LO "$url"
   sudo tar xzfp ./*.tar.gz
@@ -27,7 +29,8 @@ gen_arch_tgz() {
 }
 
 get_arch_iso_url_latest() {
-  local fname=$(
+  local fname
+  fname=$(
     curl -fSsL $arch_iso_latest_url |
       grep href |
       grep --color 'tar.gz"' |

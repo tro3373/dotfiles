@@ -24,7 +24,8 @@ _kill_tree() {
   local _ppid=$1
   local _only_child=${2:-0}
   local _deep=${3:-0}
-  local children=$(ps --ppid "$_ppid" --no-heading | awk '{ print $1 }')
+  local children
+  children=$(ps --ppid "$_ppid" --no-heading | awk '{ print $1 }')
   for child in $children; do
     _kill_tree "$child" 0 $((_deep + 1))
   done

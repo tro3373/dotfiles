@@ -30,22 +30,28 @@ pre_task=
 pass_time() {
   local from=$1
   local to=$2
-  local all_second=$(echo "scale=0; ($to-$from)" | bc)
+  local all_second
+  all_second=$(echo "scale=0; ($to-$from)" | bc)
   echo "$all_second"
 }
 human_pass_time() {
   local all_second=$1
-  local h=$(echo "scale=0; $all_second/60/60" | bc)
-  local m=$(echo "scale=0; ($all_second/60)%60" | bc)
-  local s=$(echo "scale=0; $all_second%60" | bc)
+  local h
+  h=$(echo "scale=0; $all_second/60/60" | bc)
+  local m
+  m=$(echo "scale=0; ($all_second/60)%60" | bc)
+  local s
+  s=$(echo "scale=0; $all_second%60" | bc)
   # echo "$h $m" 1>&2
   printf "%02dh%02dm%02ds" "$h" "$m" "$s"
 }
 sub() {
   if [[ -n $pre_unixt ]]; then
     if [[ -n $pre_group ]]; then
-      local pass_time_s=$(pass_time "$pre_unixt" "$unixt")
-      local human_pass_time=$(human_pass_time "$pass_time_s")
+      local pass_time_s
+      pass_time_s=$(pass_time "$pre_unixt" "$unixt")
+      local human_pass_time
+      human_pass_time=$(human_pass_time "$pass_time_s")
       # echo "$pre_unixt $unixt $pass_time_s $human_pass_time" 1>&2
       printf "%s\t%s\t%s\t%s\t%s\t%s\\n" "$pre_ymd" "$pre_hms" "$pass_time_s" "$human_pass_time" "$pre_group" "$pre_task"
     fi
@@ -82,7 +88,8 @@ show_last() {
     cat -
     return
   fi
-  local lines=$(cat - | sort -k5)
+  local lines
+  lines=$(cat - | sort -k5)
   summary
 }
 
@@ -91,8 +98,10 @@ show() {
     cat -
     return
   fi
-  local list=$(cat -)
-  local last_date=$(echo -e "$list" | tail -1 | awk '{print $1}')
+  local list
+  list=$(cat -)
+  local last_date
+  last_date=$(echo -e "$list" | tail -1 | awk '{print $1}')
   echo ">> $last_date" 1>&2
   echo -e "$list" |
     grep -E "^$last_date" |
@@ -109,7 +118,8 @@ pick_memo() {
 
 main() {
   [[ $vtype =~ ^(-h|--help)$ ]] && usage 0
-  local f=$(
+  local f
+  f=$(
     find "$HOME/works/00_memos/" -name "*月.md" |
       sort -r |
       pick_memo
@@ -128,8 +138,10 @@ main() {
     done |
     sort |
     while read -r ymd hms group task; do
-      local strd=$(echo "${ymd}_${hms}" | sed -e "s/^\([0-9]\{4\}\)\([0-9]\{2\}\)\([0-9]\{2\}\)_\([0-9]\{2\}\)\([0-9]\{2\}\)\([0-9]\{2\}\)/\1\/\2\/\3 \4:\5:\6/g")
-      local unixt=$(date -d "$strd" "+%s")
+      local strd
+      strd=$(echo "${ymd}_${hms}" | sed -e "s/^\([0-9]\{4\}\)\([0-9]\{2\}\)\([0-9]\{2\}\)_\([0-9]\{2\}\)\([0-9]\{2\}\)\([0-9]\{2\}\)/\1\/\2\/\3 \4:\5:\6/g")
+      local unixt
+      unixt=$(date -d "$strd" "+%s")
       # echo "$strd $unixt"
       printf "%s\t%s\t%s\t%s\t%s\\n" "$ymd" "$hms" "$unixt" "$group" "$task"
     done |

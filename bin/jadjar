@@ -25,7 +25,7 @@ _jadjar() {
   fi
 
   unzip -d "$target_jar.tmp" "$target_jar"
-  pushd "$target_jar.tmp"
+  pushd "$target_jar.tmp" || exit 1
   find . -name '*.class' |
     while read -r f; do
       jad -d "$(dirname "$f")" -s java -lnc "$f"

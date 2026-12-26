@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 
 readonly text=1
-readonly script_dir=$(
+script_dir=$(
   cd "$(dirname "${BASH_SOURCE:-$0}")"
   pwd
-)
+) && readonly script_dir
 readonly node_table_pipe_hor=──
 readonly node_table_pipe=│
 readonly node_table_pipe_rep='_____pipe_____'
@@ -28,7 +28,8 @@ escape_pipe() {
 }
 
 handle_file() {
-  local tmpf=$(mktemp)
+  local tmpf
+  tmpf=$(mktemp)
   # shellcheck disable=SC2064
   trap "rm $tmpf" 0 1 2 3 15
   cat <<EOF >"$tmpf"
@@ -38,7 +39,8 @@ EOF
 }
 
 handle_no_file() {
-  local data=$("$script_dir/robo2json" "$@" | escape_pipe)
+  local data
+  data=$("$script_dir/robo2json" "$@" | escape_pipe)
   node -e "console.table([$data]);"
 }
 

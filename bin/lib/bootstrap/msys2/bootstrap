@@ -33,7 +33,7 @@ update_pkgs() {
   echo "==> Updating packages.."
   echo "==> Terminal will be disapper. Next Do is Re-run bootstrap too!"
   echo "==> Press Enter to continue..(Cancel: Ctrl+C)"
-  read _
+  read -r _
   touch "$_state"
   pacman -Syyu pacman --noconfirm # terminal will be disapper!
 }

@@ -28,7 +28,7 @@ output_header() {
   printf "% ${start}s"
   for i in $(seq 1 "$len"); do
     # echo $i |tail -c +1
-    printf "${i: -1}"
+    printf '%s' "${i: -1}"
   done
   echo
 }
@@ -51,7 +51,8 @@ main() {
     echo "      expect:  $(expect -l "$len")"
   fi
   if has openssl; then
-    local numb=$(echo "$len" | awk '{print int($1*1.16)+1}')
+    local numb
+    numb=$(echo "$len" | awk '{print int($1*1.16)+1}')
     echo "     openssl:  $(
       openssl rand -base64 "$numb" | tr -d "=+/" | head -c "$len"
       echo

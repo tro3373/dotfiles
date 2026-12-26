@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-readonly current_dir=$(pwd)
+current_dir=$(pwd) && readonly current_dir
 readonly env_f=$current_dir/.envrc
 readonly env_key=VIM_DISABLE_LINTER
 cat_settings() {

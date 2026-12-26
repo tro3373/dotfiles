@@ -50,7 +50,7 @@ capture() { t capture-pane -p -J -t "${session}" 2>/dev/null; }
 wait_screen() {
   local pattern=$1 limit=$2 i
   for ((i = 0; i < limit * 2; i++)); do
-    capture | grep -Eq "${pattern}" && return 0
+    grep -Eq "${pattern}" < <(capture) && return 0
     sleep 0.5
   done
   return 1

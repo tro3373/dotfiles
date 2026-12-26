@@ -140,7 +140,7 @@ post_via_bot() {
     -H "Content-Type: application/json" \
     -d "$json_data")
 
-  if ! echo "$response" | grep -q '"id"'; then
+  if ! grep -q '"id"' <<<"$response"; then
     die "❌ 投稿失敗: $response"
   fi
   info "✅ 投稿成功！"

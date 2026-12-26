@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 
-readonly command_name=$(basename "$0")
-readonly current_dir=$(pwd)
-readonly script_dir=$(
-  cd "$(dirname "${BASH_SOURCE:-$0}")"
+command_name=$(basename "$0") && readonly command_name
+current_dir=$(pwd) && readonly current_dir
+script_dir=$(
+  cd "$(dirname "${BASH_SOURCE:-$0}")" || exit 1
   pwd
-)
+) && readonly script_dir
 export PATH=$script_dir/../../../../:$PATH
 source "$script_dir/../../../setup/funcs"
 
@@ -36,7 +36,8 @@ check() {
 }
 
 get_iso_url() {
-  local fnm=$(curl -fSsL $iso_url | grep 'href="' | sed -e 's,^.*href=",,g' | cut -d\" -f1 | grep -E 'iso$' | head -1)
+  local fnm
+  fnm=$(curl -fSsL $iso_url | grep 'href="' | sed -e 's,^.*href=",,g' | cut -d\" -f1 | grep -E 'iso$' | head -1)
   test -z "$fnm" && echo "Failed to latest iso url" 1>&2 && exit 1
   echo $iso_url/"$fnm"
 }
@@ -48,9 +49,12 @@ find_current_dir() {
 dl_iso() {
   local find_key_iso='archlinux*.iso'
   local find_key_sig='archlinux*.sig'
-  local url=$(get_iso_url)
-  local _iso=$(find_current_dir "$find_key_iso")
-  local _sig=$(find_current_dir "$find_key_sig")
+  local url
+  url=$(get_iso_url)
+  local _iso
+  _iso=$(find_current_dir "$find_key_iso")
+  local _sig
+  _sig=$(find_current_dir "$find_key_sig")
   if [[ -e $_iso && -e $_sig ]]; then
     echo "$_iso"
     return
@@ -82,7 +86,8 @@ main() {
   set -e
   initialize_args "$@" -d
   check_has gpg
-  local iso=$(dl_iso)
+  local iso
+  iso=$(dl_iso)
   write_to_usb "$@"
 
   show_dummy_warn_if_needed

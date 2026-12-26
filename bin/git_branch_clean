@@ -52,7 +52,7 @@ resolve_base_ref() {
 }
 
 has_origin() {
-  git remote | grep -qx origin
+  grep -qx origin < <(git remote)
 }
 
 # 候補は 1 行 1 件の `<state>\t<kind>\t<name>\t<reason>`。

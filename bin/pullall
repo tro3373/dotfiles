@@ -14,12 +14,14 @@ _exe() {
 }
 _pull() {
   target=$1
-  cd "$target"
-  local modified=$(git status -s)
+  cd "$target" || exit 1
+  local modified
+  modified=$(git status -s)
   local stash=0
   local stash_msg=""
   if [[ $modified != "" ]]; then
-    local shuld_stash=$(echo "$modified" | grep -c -v '??')
+    local shuld_stash
+    shuld_stash=$(echo "$modified" | grep -c -v '??')
     if [[ $shuld_stash -gt 0 ]]; then
       stash=1
       stash_msg="(with_stash)"
@@ -27,7 +29,8 @@ _pull() {
     fi
   fi
   _exe git pull --rebase
-  local nochanged=$(echo "$result" | grep -c "up to date")
+  local nochanged
+  nochanged=$(echo "$result" | grep -c "up to date")
   local update_msg="up-to-date"
   if [[ $nochanged -eq 0 ]]; then
     update_msg="pulled"

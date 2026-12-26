@@ -14,12 +14,14 @@ main() {
       [[ -z $path ]] && continue
       [[ $path =~ ^#.* ]] && continue
       # # echo $line |grep 3172 >/dev/null || continue
-      local d=$(dirname "$path")
+      local d
+      d=$(dirname "$path")
       if [[ $d != "$pd" ]]; then
         pd=$d
         echo "=> For Directory $pd .."
       fi
-      local f=$(basename "$path")
+      local f
+      f=$(basename "$path")
       local fnm=${f%.*}
       local dst=$d/$fnm.jpg
       if [[ -e $dst ]]; then

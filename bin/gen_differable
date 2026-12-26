@@ -27,7 +27,8 @@ check() {
     echo "Not git directory." 1>&2
     exit 1
   fi
-  local files="$(git status -s)"
+  local files
+  files="$(git status -s)"
   if [[ $files != "" ]]; then
     echo "Modified file exist. stash or commit it. $files" 1>&2
     exit 1
@@ -52,7 +53,7 @@ get_commitid() {
     echo
     git log --oneline -$list_log_count
     echo
-    read selectid
+    read -r selectid
   done
   eval "${variable}"="$selectid"
 }
@@ -74,8 +75,10 @@ gen_files() {
 }
 
 gen_diff() {
-  local currentbranch=$(git rev-parse --abbrev-ref HEAD)
-  local files=$(git diff "$from_commitid" "$to_commitid" --name-only)
+  local currentbranch
+  currentbranch=$(git rev-parse --abbrev-ref HEAD)
+  local files
+  files=$(git diff "$from_commitid" "$to_commitid" --name-only)
   gen_files "$from_commitid" "$output_dir/01_Before" "$files"
   sleep 1
   gen_files "$to_commitid" "$output_dir/02_After" "$files"
@@ -86,13 +89,13 @@ gen_diff() {
 
 main() {
   initialize
-  cd "$target_root"
+  cd "$target_root" || exit 1
   check
   get_commitid from_commitid "Input commit id from"
   get_commitid to_commitid "Input commit id to"
   echo
   echo "==> Are you ready? from=$from_commitid to=$to_commitid (Cancel Ctrl+C)"
-  read
+  read -r
   echo
   gen_diff
   echo "Done."

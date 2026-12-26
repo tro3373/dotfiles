@@ -3,7 +3,7 @@
 ppa=${1:-}
 while [[ $ppa == "" ]]; do
   echo "Input ppa(ex. ppa:shantzu/clipt)."
-  read ppa
+  read -r ppa
 done
 main() {
   if [[ $UID -ne 0 ]]; then

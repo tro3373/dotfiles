@@ -8,7 +8,7 @@ intaractive() {
     echo
     echo "Input install version. Now version is .. "
     node -v
-    read input_word
+    read -r input_word
   done
   version=$input_word
 }

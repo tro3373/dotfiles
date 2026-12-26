@@ -9,6 +9,7 @@
 #split_dump $PATH
 if [ -n "$PATH" ]; then
   old_PATH="$PATH:"
+  # shellcheck disable=SC2123
   PATH=
   while [ -n "$old_PATH" ]; do
     x="${old_PATH%%:*}" # the first remaining entry

@@ -19,7 +19,7 @@ EOF
   exit "${rc}"
 }
 
-readonly current_dir=$(pwd)
+current_dir=$(pwd) && readonly current_dir
 readonly ignore_exts=(png csv jpg jpeg exe mp3 mp4)
 
 ignore_reg_exts=
@@ -77,14 +77,16 @@ convert_file() {
 }
 
 handle_line() {
-  local src_enc=$(show_encode "$line")
+  local src_enc
+  src_enc=$(show_encode "$line")
   if ! is_convert_target; then
     # show file encoding/line ending
     printf "% 18s: %s\n" "$src_enc" "$line"
     return
   fi
   convert_file
-  local dst_enc=$(show_encode "$line")
+  local dst_enc
+  dst_enc=$(show_encode "$line")
   printf "% 40s: %s\n" "$src_enc => $dst_enc" "$line"
 }
 

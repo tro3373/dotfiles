@@ -65,14 +65,16 @@ main() {
 
   specifyd=$(cd "$specifyd" && pwd)
   echo "==> Cp932 Zipping $specifyd .."
-  local name=$(basename "$specifyd")
-  local dst=$(pwd)/$name.zip
+  local name
+  name=$(basename "$specifyd")
+  local dst
+  dst=$(pwd)/$name.zip
   local targetd=$specifyd
-  readonly timestamp=$(date +%Y%m%d%H%M%S)
+  timestamp=$(date +%Y%m%d%H%M%S) && readonly timestamp
   if [[ $fast -ne 1 ]]; then
     mkdir "$timestamp"
     echo "==> Copying $specifyd to $timestamp .."
-    cp -rf "$specifyd" "$timestamp"
+    cp -Rf "$specifyd" "$timestamp"
     targetd="$(pwd)/$timestamp/$name"
   fi
 

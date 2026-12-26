@@ -88,7 +88,7 @@ show_cert() {
 # 解像度の表示/変更。prop get/set は session 停止中でもエラーを表示するだけで
 # exit 0 を返す為、黙って失敗しないよう先に session を確認する
 size() {
-  wd status | grep -q '^Session:[[:space:]]*RUNNING$' ||
+  grep -q '^Session:[[:space:]]*RUNNING$' < <(wd status) ||
     die "==> session is stopped. start it first: wad"
 
   local spec w h

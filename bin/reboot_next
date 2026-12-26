@@ -6,7 +6,8 @@ list() {
 }
 
 main() {
-  local number=$(list |
+  local number
+  number=$(list |
     fzf |
     cut -d' ' -f1)
   [[ -z $number ]] && return

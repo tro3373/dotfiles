@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
 DOT_PATH=$HOME/.dot
-export DETECT_OS=$("$DOT_PATH/bin/os")
+DETECT_OS=$("$DOT_PATH/bin/os")
+export DETECT_OS
 is_arch() { [[ $DETECT_OS == "arch" ]]; }
 #current_dir=$(pwd)
 #script_dir=$(cd "$(dirname $0)"; pwd)

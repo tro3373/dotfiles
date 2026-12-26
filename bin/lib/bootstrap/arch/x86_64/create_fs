@@ -11,7 +11,7 @@ waiting_for() {
   echo "# Starting $*"
   echo "#   Press enter to continue"
   echo "#########################################################"
-  read _
+  read -r _
 }
 
 setup_network_for_live() {
@@ -302,6 +302,7 @@ EOF
 
 check_conf() {
   if [[ -e $conf ]]; then
+    # shellcheck source=/dev/null
     source "$conf"
     return
   fi

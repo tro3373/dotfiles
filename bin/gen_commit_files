@@ -55,7 +55,8 @@ is_git_directory_for_win() {
 
 is_git_directory() {
   is_win && return "$(is_git_directory_for_win)"
-  local result=$(git rev-parse --is-inside-work-tree 2>/dev/null)
+  local result
+  result=$(git rev-parse --is-inside-work-tree 2>/dev/null)
   if [[ $result == "true" ]]; then
     return 0
   fi
@@ -100,7 +101,8 @@ get_realpath() {
       echo "error"
       exit 1
     fi
-    local b=$(basename "$target")
+    local b
+    b=$(basename "$target")
     [[ -n $backup ]] && backup="/$backup"
     backup="$b$backup"
     target=$(dirname "$target")
@@ -145,7 +147,7 @@ cp_file() {
 
 main() {
   initialize "$@"
-  cd "$git_root"
+  cd "$git_root" || exit 1
   # modified_files=$(git diff-tree --no-commit-id --name-only -r $commit_id)
   modified_files=$(git show --pretty="" --name-only "$commit_id")
   for f in $modified_files; do

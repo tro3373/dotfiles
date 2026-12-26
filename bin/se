@@ -22,7 +22,8 @@ initialize() {
 }
 
 get_pass() {
-  local result="$(cat <$secret | sed -e '/^$/d' | sed -e '/^#.*$/d')"
+  local result
+  result="$(cat <$secret | sed -e '/^$/d' | sed -e '/^#.*$/d')"
   local row=
   if has fzf; then
     row=$(echo -e "$result" | fzf)
@@ -52,7 +53,8 @@ clipboard() {
 
 main() {
   initialize "$@"
-  local pass=$(get_pass)
+  local pass
+  pass=$(get_pass)
   clipboard "$pass"
 }
 

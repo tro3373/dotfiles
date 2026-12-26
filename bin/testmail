@@ -10,13 +10,13 @@ is_exist() {
 input_from() {
   while [[ $from == "" ]]; do
     echo "Input from mail address..."
-    read from
+    read -r from
   done
 }
 input_to() {
   while [[ $to == "" ]]; do
     echo "Input to mail address..."
-    read to
+    read -r to
   done
 }
 main() {

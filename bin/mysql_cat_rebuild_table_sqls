@@ -8,7 +8,7 @@ tables() {
       [[ -z $n ]] && continue
       [[ $n =~ ^#.* ]] && continue
       echo $((n - 1))
-      printf "$table $n "
+      printf "%s %s " "$table" "$n"
     done |
     tail -n +2
   echo
@@ -32,8 +32,9 @@ divide() {
 }
 
 cols() {
+  local _cols
   # shellcheck disable=SC2016
-  local _cols=$(
+  _cols=$(
     grep -E '^ *`' "$tablef" |
       cut -d\` -f2 |
       tr '\n' '@' |
@@ -50,13 +51,15 @@ cat_rebuild_sqls() {
     while read -r tablef; do
       [[ -z $tablef ]] && continue
       [[ $tablef =~ ^#.* ]] && continue
-      local table=$(basename "${tablef%.sql}")
+      local table
+      table=$(basename "${tablef%.sql}")
       local table_bk=${table}_bk
       echo
       echo "drop table if exists $table_bk;"
       echo "create table $table_bk as select * from $table;"
       cat <"$tablef"
-      local cols=$(cols)
+      local cols
+      cols=$(cols)
       echo "insert into $table($cols) select $cols from $table_bk;"
     done
 }

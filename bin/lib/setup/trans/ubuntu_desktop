@@ -22,7 +22,7 @@ pre_setup() {
 
 load_update_arg_apps() {
   # shellcheck disable=SC2034
-  read -a args < <(
+  read -r -a args < <(
     echo "$(default_apps) hackgen fcitx5-mozc chrome_rdp wezterm"
   )
 }
@@ -52,7 +52,8 @@ _enable_smartctl_sda() {
 _setup_dconf() {
   local k="$1"
   local v="$2"
-  local tmp=$(dconf read "$k")
+  local tmp
+  tmp=$(dconf read "$k")
   if [[ $tmp == "$v" ]]; then
     log "==> Already dconf setuped. key=$k value=$v"
     return

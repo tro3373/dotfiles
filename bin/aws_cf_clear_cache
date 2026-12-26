@@ -13,7 +13,8 @@ initialize() {
 }
 
 clear_cache() {
-  local dist_id=$(
+  local dist_id
+  dist_id=$(
     aws --profile "$profile" \
       cloudfront list-distributions |
       jq -r '.DistributionList.Items[0].Id'

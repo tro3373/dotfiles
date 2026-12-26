@@ -18,7 +18,7 @@ main() {
     exit 1
   fi
   echo "==> Executing: git commit -m '$msg' (Continue to press Enter)"
-  read _wait
+  read -r _wait
   git commit -m "$msg"
 }
 main "$@"

@@ -53,7 +53,8 @@ initialize() {
 }
 
 check_connected() {
-  local count=$(adb devices | grep -v "List of devices attached" | grep -c device)
+  local count
+  count=$(adb devices | grep -v "List of devices attached" | grep -c device)
   if [[ $count -eq 0 ]]; then
     echo "No device connected." 1>&2
     exit 1

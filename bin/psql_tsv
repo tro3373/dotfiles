@@ -21,7 +21,7 @@ EOF
 }
 
 readonly pgpassf=$HOME/.pgpass
-readonly current_dir=$(pwd)
+current_dir=$(pwd) && readonly current_dir
 readonly outf=$current_dir/output.tsv
 dummy="echo"
 args=()

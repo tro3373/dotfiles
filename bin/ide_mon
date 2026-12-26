@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-readonly command_name=$(basename "$0")
+command_name=$(basename "$0") && readonly command_name
 
 split2() {
   tmux rename-window "$window_name"
@@ -35,7 +35,8 @@ get_window_name() {
 main() {
   local prj=${1}
   local command=${2}
-  local window_name="$(get_window_name)"
+  local window_name
+  window_name="$(get_window_name)"
   [[ -z $prj ]] && echo "Specify prj to ssh" 1>&2 && exit 1
   if [[ -n $command ]]; then
     if [[ $command -eq 1 ]]; then

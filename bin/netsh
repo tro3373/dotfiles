@@ -67,7 +67,8 @@ check_already_exist() {
 }
 add() {
   # netsh.exe interface portproxy add v4tov4 listenport=$from listenaddress=$host connectport=$to connectaddress=$host
-  local exist=$(check_already_exist)
+  local exist
+  exist=$(check_already_exist)
   if [[ -n $exist ]]; then
     echo "==> Already exist."
     list

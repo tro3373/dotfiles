@@ -24,7 +24,8 @@ size() {
 }
 
 main() {
-  local current_size=$(size "$target_file")
+  local current_size
+  current_size=$(size "$target_file")
   if [[ $current_size -lt $max ]]; then
     log "$current_size Less than $max. Do Nothing.."
     return
