@@ -17,11 +17,7 @@ real_gh() {
 }
 
 is_vendored_command() {
-  case "${1:-} ${2:-}" in
-    "skill install" | "skill add" | "skill update") return 0 ;;
-    "skills install" | "skills add" | "skills update") return 0 ;;
-  esac
-  return 1
+  [[ "${1:-} ${2:-}" =~ ^skills?\ (install|add|update)$ ]]
 }
 
 stays_out_of_user_skills() {
