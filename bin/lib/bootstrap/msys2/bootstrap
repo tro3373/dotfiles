@@ -34,7 +34,7 @@ update_pkgs() {
   echo "==> Terminal will be disapper. Next Do is Re-run bootstrap too!"
   echo "==> Press Enter to continue..(Cancel: Ctrl+C)"
   read _
-  touch $_state
+  touch "$_state"
   pacman -Syyu pacman --noconfirm # terminal will be disapper!
 }
 

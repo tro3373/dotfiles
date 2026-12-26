@@ -3,12 +3,12 @@
 bat=
 success=0
 
-has() { command -v ${1} >&/dev/null; }
+has() { command -v "${1}" >&/dev/null; }
 end() {
   if [[ ! -e $bat || $success -ne 1 ]]; then
     return
   fi
-  rm -rfv $bat
+  rm -rfv "$bat"
 }
 
 main() {
@@ -34,7 +34,7 @@ main() {
   # 9 プロセスを強制終了するためのキルシグナル。強制終了なので当然、trap はできない。
   #15 プロセスを終了させるための終了シグナル。kill コマンドはデフォルトでこのシグナルを使用する (つまり kill PID は kill -15 PID と同じ結果になる)。
   trap end 0 1 2 3 15
-  cmd //c start "" $bat
+  cmd //c start "" "$bat"
   success=1
 }
 main "$@"

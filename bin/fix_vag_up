@@ -32,7 +32,7 @@ fix_host_only_network_ns_error_failure() {
 kmutil_load() {
   local target=$1
   echo "==> kmutil loading $target .."
-  sudo kmutil load -b $target
+  sudo kmutil load -b "$target"
 }
 
 fix_host_only_network_range_error() {

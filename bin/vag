@@ -2,18 +2,18 @@
 
 DOTPATH=${DOTPATH:-~/.dot}
 
-has() { command -v ${1} >&/dev/null; }
+has() { command -v "${1}" >&/dev/null; }
 def() {
   if ! has vagrant; then
     echo "Not supported" 1>&2
     exit 1
   fi
-  cd $DOTPATH/misc/vagrant/arch
+  cd "$DOTPATH/misc/vagrant/arch"
   vagrant up
 }
 wsl() {
-  cd $HOME/win/.unxh/.dot/misc/vagrant/arch
-  $HOME/win/scoop/shims/vagrant.exe up
+  cd "$HOME/win/.unxh/.dot/misc/vagrant/arch"
+  "$HOME/win/scoop/shims/vagrant.exe" up
 }
 main() {
   set -e

@@ -41,7 +41,7 @@ initialize() {
 }
 
 output_cfn() {
-  $dummy aws --profile $profile cloudformation --region $region describe-stacks --stack-name $stack_name |
+  $dummy aws --profile "$profile" cloudformation --region "$region" describe-stacks --stack-name "$stack_name" |
     jq -r '.Stacks[].Outputs[] | .OutputKey+"	"+.OutputValue'
 }
 

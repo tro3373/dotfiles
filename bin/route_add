@@ -7,12 +7,12 @@ dev=${4:-eth0}
 not_supported() { echo "Not supported." 1>&2 && exit 1; }
 main() {
   if os mac; then
-    sudo route add -net $target/$mask $gw
+    sudo route add -net "$target/$mask" "$gw"
     netstat -nr
     return
   elif os arch; then
     # sudo route add -net 172.31.0.0 gw 10.13.0.145 netmask 255.255.0.0 eth0
-    sudo ip route add $target/$mask via $gw dev $dev
+    sudo ip route add "$target/$mask" via "$gw" dev "$dev"
     netstat -nr
     return
   fi

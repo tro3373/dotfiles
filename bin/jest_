@@ -5,9 +5,9 @@ _color() {
     while read -r line; do
       # [[ -z $line ]] && continue
       if [[ $line =~ ^#.* ]]; then
-        echo $line | ink red
+        echo "$line" | ink red
       else
-        echo $line | ink cyan
+        echo "$line" | ink cyan
       fi
     done
 }

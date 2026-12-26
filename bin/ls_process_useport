@@ -6,6 +6,6 @@ main() {
     echo "Input port for grep process..."
     read port
   done
-  lsof -i:$port
+  lsof "-i:$port"
 }
 main

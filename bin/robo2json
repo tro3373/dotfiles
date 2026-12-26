@@ -6,12 +6,12 @@ cat_data() {
   local f="$*"
   if [[ -n $f ]]; then
     if [[ -e $f ]]; then
-      cat <$f
+      cat <"$f"
     else
       echo -e "$f"
     fi
   elif [[ -e $dataf ]]; then
-    cat <$dataf
+    cat <"$dataf"
   elif [[ ! -t 0 ]]; then
     cat -
   else

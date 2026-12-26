@@ -2,11 +2,11 @@
 
 readonly cred=$HOME/.aws/config
 list_profile() {
-  cat <$cred |
+  cat <"$cred" |
     while read -r line; do
       [[ -z $line ]] && continue
       [[ $line =~ ^#.* ]] && continue
-      echo $line |
+      echo "$line" |
         grep "\[" |
         tr -d '[' |
         tr -d ']' |

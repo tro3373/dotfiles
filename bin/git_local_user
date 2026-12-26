@@ -11,7 +11,7 @@ main() {
     echo "Input git local usermail"
     read mail
   done
-  git config --local user.name $user
-  git config --local user.email $mail
+  git config --local user.name "$user"
+  git config --local user.email "$mail"
 }
 main "$*"

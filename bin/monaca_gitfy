@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-readonly command_name=$(basename $0)
+readonly command_name=$(basename "$0")
 readonly _repo=${1}
 readonly _user=${2:-user}
 readonly _mail=${3:-$_user@example.com}
@@ -52,7 +52,7 @@ EOF
 
 git_config_improved() {
   local c=$(grep -c -E '^(\[user\]|	name|	email)' $_project_root/.git/config)
-  test $c -eq 3
+  test "$c" -eq 3
 }
 
 log() {
@@ -65,7 +65,7 @@ log() {
 
 gitfy() {
   echo ">> Git remote adding $_repo"
-  git remote add origin $_repo
+  git remote add origin "$_repo"
   echo ">> Backupping working sources.."
   local bkupd=$_project_root/.git/___backup
   mkdir -p $bkupd
@@ -76,7 +76,7 @@ gitfy() {
   local branch_nm=$(git br -r | grep origin/main >&/dev/null && echo main)
   [[ -z $branch_nm ]] && branch_nm=master
   echo ">> Git checkouting $branch_nm.."
-  git checkout -b $branch_nm origin/$branch_nm
+  git checkout -b "$branch_nm" "origin/$branch_nm"
   echo ">> Removing cloned node_modules.."
   rm -rf node_modules
   mv $bkupd/node_modules .

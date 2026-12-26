@@ -7,7 +7,7 @@
 secret=~/.secret
 search=
 
-has() { command -v ${1} >&/dev/null; }
+has() { command -v "${1}" >&/dev/null; }
 check() {
   if [[ ! -e $secret ]]; then
     echo "No secret exists." 1>&2
@@ -29,12 +29,12 @@ get_pass() {
   elif has peco; then
     row=$(echo -e "$result" | peco)
   elif [[ -n $search ]]; then
-    row=$(echo -e "$result" | grep $search | head -1)
+    row=$(echo -e "$result" | grep "$search" | head -1)
   else
     row=$(echo -e "$result" | head -1)
   fi
   result=${row#*=}
-  echo $result | sed -e "s/^[\'\"]//g" | sed -e "s/[\'\"]$//g"
+  echo "$result" | sed -e "s/^[\'\"]//g" | sed -e "s/[\'\"]$//g"
 }
 
 clipboard() {
@@ -53,7 +53,7 @@ clipboard() {
 main() {
   initialize "$@"
   local pass=$(get_pass)
-  clipboard $pass
+  clipboard "$pass"
 }
 
 main "$@"

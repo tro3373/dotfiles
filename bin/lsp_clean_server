@@ -2,7 +2,7 @@
 
 sub() {
   echo "> removing $line.."
-  rm -rf $line
+  rm -rf "$line"
 }
 
 main() {

@@ -2,7 +2,7 @@
 
 readonly current_dir=$(pwd)
 
-has() { command -v ${1} >&/dev/null; }
+has() { command -v "${1}" >&/dev/null; }
 main() {
   if ! has mvn; then
     echo "No mvn command installed." 1>&2
@@ -18,7 +18,8 @@ main() {
   if [[ $profile == "nop" ]]; then
     _profile=
   fi
-  mvn -B -Dresume=false release:prepare release:perform $_profile -Darguments="-Dmaven.test.skip=true -Dmaven.javadoc.skip=true" -f $pom
+  # shellcheck disable=SC2086
+  mvn -B -Dresume=false release:prepare release:perform $_profile -Darguments="-Dmaven.test.skip=true -Dmaven.javadoc.skip=true" -f "$pom"
   # mvn -B -Dresume=false release:perform $_profile -Darguments="-Dmaven.test.skip=true"
 }
 main "$@"

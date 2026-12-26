@@ -13,7 +13,7 @@ initialize() {
 }
 
 delete_apigws() {
-  aws --profile $profile \
+  aws --profile "$profile" \
     apigateway get-rest-apis |
     jq -r '.items[] | .id+" "+.name' |
     # grep -v 'keyword' |
@@ -21,7 +21,7 @@ delete_apigws() {
       [[ -z $api_id ]] && continue
       [[ $api_id =~ ^#.* ]] && continue
       echo ">> Deleting $name"
-      $dummy aws --profile $profile \
+      $dummy aws --profile "$profile" \
         apigateway delete-rest-api --rest-api-id "$api_id"
       echo ">> Deleteted $name. sleep 60... (for aws restrict...)"
       [[ -z $dummy ]] && sleep 60

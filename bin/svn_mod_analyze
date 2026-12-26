@@ -6,7 +6,7 @@ OUTDIR=~/Desktop
 FIXDIR=fix
 ORGDIR=original
 ################################################################################
-shellFileName=$(basename $0)
+shellFileName=$(basename "$0")
 if [ ! "$1" = "" ]; then
   ROOTDIR=$1
 fi
@@ -22,46 +22,46 @@ log() {
 }
 
 createifnotexist() {
-  if [ ! -e $1 ]; then
+  if [ ! -e "$1" ]; then
     log "create directory... $1"
-    mkdir -p $1
+    mkdir -p "$1"
   fi
 }
 
 copyParents() {
   targetFile=$1
   log "  cp => $OUTDIR/$targetFile"
-  cp -p --parents $targetFile $OUTDIR
+  cp -p --parents "$targetFile" "$OUTDIR"
 }
 
 svnRevert() {
   targetFile=$1
   log "  revert => $targetFile"
-  svn revert $targetFile
+  svn revert "$targetFile"
 }
 
 compareable() {
   targetFile=$1
 
-  createifnotexist $OUTDIR/$FIXDIR
+  createifnotexist "$OUTDIR"/$FIXDIR
   log "  cp => $OUTDIR/$FIXDIR/$targetFile"
-  cp -p --parents $targetFile $OUTDIR/$FIXDIR
+  cp -p --parents "$targetFile" "$OUTDIR"/$FIXDIR
   log "  revert => $targetFile"
-  svn revert $targetFile
-  createifnotexist $OUTDIR/$ORGDIR
+  svn revert "$targetFile"
+  createifnotexist "$OUTDIR"/$ORGDIR
   log "  cp => $OUTDIR/$ORGDIR/$targetFile"
-  cp -p --parents $targetFile $OUTDIR/$ORGDIR
-  basename=$(basename $targetFile)
+  cp -p --parents "$targetFile" "$OUTDIR"/$ORGDIR
+  basename=$(basename "$targetFile")
   log "  cp too => $OUTDIR/$basename"
-  cp -pf $OUTDIR/$FIXDIR/$targetFile $OUTDIR/$basename
+  cp -pf "$OUTDIR"/$FIXDIR/"$targetFile" "$OUTDIR/$basename"
 }
 
 copyRevert() {
   targetFile=$1
   log "  cp => $OUTDIR/$targetFile"
-  cp -p --parents $targetFile $OUTDIR
+  cp -p --parents "$targetFile" "$OUTDIR"
   log "  revert => $targetFile"
-  svn revert $targetFile
+  svn revert "$targetFile"
 }
 
 handInput() {
@@ -72,13 +72,13 @@ handInput() {
 
     "); do
     if [ $mPrcType -eq 1 ]; then
-      copyParents $targetfile
+      copyParents "$targetfile"
     elif [ $mPrcType -eq 2 ]; then
-      svnRevert $targetfile
+      svnRevert "$targetfile"
     elif [ $mPrcType -eq 3 ]; then
-      compareable $targetfile
+      compareable "$targetfile"
     elif [ $mPrcType -eq 4 ]; then
-      copyRevert $targetfile
+      copyRevert "$targetfile"
     fi
   done
 }
@@ -89,7 +89,7 @@ log "--------------------------------------------------------------------"
 log "TARGET DIR [$ROOTDIR]"
 log "OUTPUT DIR [$OUTDIR]"
 
-cd $ROOTDIR
+cd "$ROOTDIR"
 log "Now checking fixed files..."
 FIXED_FILES="$(svn diff | awk '/^Index/ {print $NF}')"
 
@@ -98,7 +98,7 @@ echo ""
 exist=0
 for fff in $FIXED_FILES; do
   exist=1
-  echo $fff
+  echo "$fff"
 done
 echo ""
 
@@ -115,7 +115,7 @@ sleep 1
 log "1m"
 sleep 1
 
-createifnotexist $OUTDIR
+createifnotexist "$OUTDIR"
 mPrcType=1
 if [ "$prcType" = "2" ]; then
   mPrcType=2
@@ -127,13 +127,13 @@ fi
 
 for fff in $FIXED_FILES; do
   if [ $mPrcType -eq 1 ]; then
-    copyParents $fff
+    copyParents "$fff"
   elif [ $mPrcType -eq 2 ]; then
-    svnRevert $fff
+    svnRevert "$fff"
   elif [ $mPrcType -eq 3 ]; then
-    compareable $fff
+    compareable "$fff"
   elif [ $mPrcType -eq 4 ]; then
-    copyRevert $fff
+    copyRevert "$fff"
   fi
 done
 

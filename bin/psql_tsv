@@ -53,13 +53,13 @@ EOF
 }
 gen_pgpass_sample() {
   [[ -e $pgpassf ]] && echo "Already $pgpassf exists." 1>&2 && exit 1
-  cat_pgpass_sample >$pgpassf
-  chmod 600 $pgpassf
+  cat_pgpass_sample >"$pgpassf"
+  chmod 600 "$pgpassf"
   echo "generated sample to $pgpassf"
 }
 save_output() {
   if [[ -z $dummy ]]; then
-    cat - | tee -a $outf >&/dev/null
+    cat - | tee -a "$outf" >&/dev/null
     return
   fi
   cat -
@@ -80,7 +80,7 @@ main() {
   fi
   # echo "_args=$_args"
   # echo "_stdin=$_stdin"
-  cat <$pgpassf |
+  cat <"$pgpassf" |
     head -1 |
     tr : ' ' |
     while read -r _h _p _d _u _p; do

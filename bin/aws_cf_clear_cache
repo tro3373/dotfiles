@@ -14,7 +14,7 @@ initialize() {
 
 clear_cache() {
   local dist_id=$(
-    aws --profile $profile \
+    aws --profile "$profile" \
       cloudfront list-distributions |
       jq -r '.DistributionList.Items[0].Id'
   )
@@ -22,8 +22,8 @@ clear_cache() {
     echo "> No distribution exist." 1>&2
     exit 1
   fi
-  $dummy aws --profile $profile \
-    cloudfront create-invalidation --distribution-id $dist_id --paths '/*'
+  $dummy aws --profile "$profile" \
+    cloudfront create-invalidation --distribution-id "$dist_id" --paths '/*'
 }
 
 main() {

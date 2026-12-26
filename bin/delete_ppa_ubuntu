@@ -10,6 +10,6 @@ main() {
     echo "Permission denied" 1>&2
     exit 1
   fi
-  sudo add-apt-repository --remove $ppa
+  sudo add-apt-repository --remove "$ppa"
 }
 main

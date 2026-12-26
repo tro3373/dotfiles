@@ -31,7 +31,7 @@ pass_time() {
   local from=$1
   local to=$2
   local all_second=$(echo "scale=0; ($to-$from)" | bc)
-  echo $all_second
+  echo "$all_second"
 }
 human_pass_time() {
   local all_second=$1
@@ -39,13 +39,13 @@ human_pass_time() {
   local m=$(echo "scale=0; ($all_second/60)%60" | bc)
   local s=$(echo "scale=0; $all_second%60" | bc)
   # echo "$h $m" 1>&2
-  printf "%02dh%02dm%02ds" $h $m $s
+  printf "%02dh%02dm%02ds" "$h" "$m" "$s"
 }
 sub() {
   if [[ -n $pre_unixt ]]; then
     if [[ -n $pre_group ]]; then
-      local pass_time_s=$(pass_time $pre_unixt $unixt)
-      local human_pass_time=$(human_pass_time $pass_time_s)
+      local pass_time_s=$(pass_time "$pre_unixt" "$unixt")
+      local human_pass_time=$(human_pass_time "$pass_time_s")
       # echo "$pre_unixt $unixt $pass_time_s $human_pass_time" 1>&2
       printf "%s\t%s\t%s\t%s\t%s\t%s\\n" "$pre_ymd" "$pre_hms" "$pass_time_s" "$human_pass_time" "$pre_group" "$pre_task"
     fi
@@ -110,7 +110,7 @@ pick_memo() {
 main() {
   [[ $vtype =~ ^(-h|--help)$ ]] && usage 0
   local f=$(
-    find $HOME/works/00_memos/ -name "*月.md" |
+    find "$HOME/works/00_memos/" -name "*月.md" |
       sort -r |
       pick_memo
   )
@@ -118,7 +118,7 @@ main() {
   if [[ $vtype =~ ^last.* && -e $f ]]; then
     echo "> $f" 1>&2
   fi
-  (grep -E "^- 20" $f && date "+%Y%m%d_%H%M%S dummy") |
+  (grep -E "^- 20" "$f" && date "+%Y%m%d_%H%M%S dummy") |
     sed -e 's/^- //g' |
     while read -r ymdhms group task; do
       # echo "$ymdhms" "$group" "$task"

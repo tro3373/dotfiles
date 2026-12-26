@@ -14,7 +14,7 @@ _exe() {
 }
 _pull() {
   target=$1
-  cd $target
+  cd "$target"
   local modified=$(git status -s)
   local stash=0
   local stash_msg=""
@@ -42,11 +42,11 @@ _pull() {
   cd - >/dev/null 2>&1
 }
 main() {
-  find $root_dir -maxdepth 3 -name ".git" -type d |
+  find "$root_dir" -maxdepth 3 -name ".git" -type d |
     while read -r f; do
-      dir=$(basename "$(dirname $f)")
-      dir=$(cd $root_dir/$dir && pwd)
-      _pull $dir
+      dir=$(basename "$(dirname "$f")")
+      dir=$(cd "$root_dir/$dir" && pwd)
+      _pull "$dir"
     done
   echo "Done."
 }

@@ -26,7 +26,7 @@ main() {
   # git branch --unset-upstream
   git remote rename origin origin_bk
   echo "=> Adding new origin $_new_origin.."
-  git remote add origin $_new_origin
+  git remote add origin "$_new_origin"
   # echo "=> Fetching new origin.."
   # git fetch
   # echo "=> Setting upstream.."

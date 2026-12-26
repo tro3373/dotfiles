@@ -90,7 +90,7 @@ _install_apps() {
   while read -r line; do
     [[ -z $line ]] && continue
     [[ $line =~ ^#.* ]] && continue
-    dpkg -l $line >&/dev/null && continue
+    dpkg -l "$line" >&/dev/null && continue
     apps+=("$line")
   done < <(
     cat <<EOF

@@ -14,20 +14,20 @@ initialize() {
 }
 
 upload_lambda() {
-  local function_name=$(basename $current_dir)
+  local function_name=$(basename "$current_dir")
   echo "==> uploading $function_name. (press enter to continue)"
   read
   local tmp=/tmp/$function_name.zip
-  [[ -e $tmp ]] && $dummy rm $tmp
-  [[ -e $current_dir/$function_name.zip ]] && $dummy rm $current_dir/$function_name.zip
+  [[ -e $tmp ]] && $dummy rm "$tmp"
+  [[ -e $current_dir/$function_name.zip ]] && $dummy rm "$current_dir/$function_name.zip"
   # $dummy npm install
-  $dummy zip -r $tmp ./*
-  $dummy aws --profile $profile \
+  $dummy zip -r "$tmp" ./*
+  $dummy aws --profile "$profile" \
     lambda update-function-code \
-    --function-name $function_name \
-    --zip-file fileb://$tmp \
+    --function-name "$function_name" \
+    --zip-file "fileb://$tmp" \
     --publish
-  [[ -e $tmp ]] && $dummy rm $tmp
+  [[ -e $tmp ]] && $dummy rm "$tmp"
 }
 
 main() {

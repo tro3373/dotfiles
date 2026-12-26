@@ -34,7 +34,7 @@ EOF
   time=$(date +%s)
   header=$(printf '{ "alg": "ES256", "kid": "%s" }' "$key_id" | base64)
   claims=$(printf '{ "iss": "%s", "iat": %d }' "$team_id" "$time" | base64)
-  jwt="$header.$claims.$(sign $header.$claims)"
+  jwt="$header.$claims.$(sign "$header.$claims")"
 
   # curl -v \
   #   -d "$payload" \
@@ -50,6 +50,6 @@ EOF
     --header "authorization: bearer $jwt" \
     --header "apns-topic: $bundle_id" \
     --data "$payload" \
-    $endpoint/3/device/$token
+    $endpoint/3/device/"$token"
 }
 main "$@"

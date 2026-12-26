@@ -4,7 +4,7 @@ from=$1
 to=$2
 
 is_exist() {
-  type $1 >/dev/null 2>&1
+  type "$1" >/dev/null 2>&1
   return $?
 }
 input_from() {
@@ -27,7 +27,7 @@ main() {
   input_from
   input_to
 
-  /usr/sbin/sendmail -t From: $from <<EOF
+  /usr/sbin/sendmail -t From: "$from" <<EOF
 Subject: Test mail
 To: $to
 

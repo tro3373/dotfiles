@@ -3,7 +3,7 @@
 # current_dir=$(pwd)
 # script_dir=$(cd $(dirname $0); pwd)
 
-has() { command -v ${1} >&/dev/null; }
+has() { command -v "${1}" >&/dev/null; }
 
 check() {
   if ! has jad; then
@@ -20,15 +20,15 @@ _jadjar() {
   local target_jar="$*"
   if [[ $target_jar =~ ^.*\.class$ ]]; then
     local f=$target_jar
-    jad -d "$(dirname $f)" -s java -lnc $f
+    jad -d "$(dirname "$f")" -s java -lnc "$f"
     return
   fi
 
-  unzip -d $target_jar.tmp $target_jar
-  pushd $target_jar.tmp
+  unzip -d "$target_jar.tmp" "$target_jar"
+  pushd "$target_jar.tmp"
   find . -name '*.class' |
     while read -r f; do
-      jad -d "$(dirname $f)" -s java -lnc $f
+      jad -d "$(dirname "$f")" -s java -lnc "$f"
     done
   # for f in $(find . -name '*.class'); do
   #   jad -d $(dirname $f) -s java -lnc $f
@@ -40,7 +40,7 @@ main() {
   check "$@"
   for i in "$@"; do
     [[ ! -e $i ]] && echo "No such file.($i)." 1>&2 && continue
-    _jadjar $i
+    _jadjar "$i"
   done
 }
 

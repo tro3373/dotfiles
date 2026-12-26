@@ -14,13 +14,13 @@ check() {
     echo "openssl is not installed." 1>&2
     exit 1
   fi
-  if ! is_file_exists $target_file; then
+  if ! is_file_exists "$target_file"; then
     echo "$target_file file not exist. " 1>&2
     exit 1
   fi
 }
 _dump_certs() {
-  openssl x509 -in $target_file -noout -text
+  openssl x509 -in "$target_file" -noout -text
 }
 
 main() {

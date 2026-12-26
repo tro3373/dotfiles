@@ -16,7 +16,7 @@ main() {
     error "Already exists dst file. $dst"
     exit 1
   fi
-  cat - >$dst
+  cat - >"$dst"
   echo "Done. $dst generated."
 }
 main "$@"

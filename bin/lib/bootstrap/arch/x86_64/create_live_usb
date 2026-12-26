@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 
-readonly command_name=$(basename $0)
+readonly command_name=$(basename "$0")
 readonly current_dir=$(pwd)
 readonly script_dir=$(
-  cd "$(dirname ${BASH_SOURCE:-$0})"
+  cd "$(dirname "${BASH_SOURCE:-$0}")"
   pwd
 )
 export PATH=$script_dir/../../../../:$PATH
-source $script_dir/../../../setup/funcs
+source "$script_dir/../../../setup/funcs"
 
 readonly iso_url=https://mirrors.cat.net/archlinux/iso/latest
 
@@ -37,12 +37,12 @@ check() {
 
 get_iso_url() {
   local fnm=$(curl -fSsL $iso_url | grep 'href="' | sed -e 's,^.*href=",,g' | cut -d\" -f1 | grep -E 'iso$' | head -1)
-  test -z $fnm && echo "Failed to latest iso url" 1>&2 && exit 1
-  echo $iso_url/$fnm
+  test -z "$fnm" && echo "Failed to latest iso url" 1>&2 && exit 1
+  echo $iso_url/"$fnm"
 }
 
 find_current_dir() {
-  find $current_dir/$1 -type f -print 2>/dev/null | head -1
+  find "$current_dir/$1" -type f -print 2>/dev/null | head -1
 }
 
 dl_iso() {
@@ -56,10 +56,10 @@ dl_iso() {
     return
   fi
   if [[ ! -e $_iso ]]; then
-    exe curl -fSsLO $url
+    exe curl -fSsLO "$url"
   fi
   if [[ ! -e $_sig ]]; then
-    exe curl -fSsLO $url.sig
+    exe curl -fSsLO "$url.sig"
   fi
   if is_dry; then
     echo "$current_dir/$find_key_iso"

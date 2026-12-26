@@ -5,7 +5,7 @@ readonly current_dir=$(pwd)
 searchf() {
   local paths=("$@" $current_dir/mongo.log /var/log/mongodb/mongo.log)
   for path in "${paths[@]}"; do
-    [[ -e $path ]] && echo $path && break
+    [[ -e $path ]] && echo "$path" && break
   done
 }
 
@@ -18,7 +18,7 @@ fire() {
     echo "No such file exist. $f"
     exit 1
   fi
-  cat <$f
+  cat <"$f"
 }
 
 main() {

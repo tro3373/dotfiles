@@ -21,7 +21,7 @@ EOF
 pid=
 
 add_args() { args+=("$@"); }
-has() { command -v ${1} >&/dev/null; }
+has() { command -v "${1}" >&/dev/null; }
 initialize() {
   while true; do
     [[ -z $1 ]] && break
@@ -50,9 +50,9 @@ main() {
     exit 1
   fi
   echo "> Dumping heap.."
-  jmap -heap $pid
+  jmap -heap "$pid"
   echo "> Dumping current jstat.."
-  jstat -gcutil $pid
+  jstat -gcutil "$pid"
   echo "> For more jstat, execute bellow.."
   echo "  jstat -gcutil -h10 $pid 1000"
 }

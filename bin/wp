@@ -23,7 +23,7 @@ next_img() {
   r=$RANDOM
   idx=$((r % max))
   # warn "$r % $max + 1 = $idx"
-  echo ${images[$idx]}
+  echo "${images[$idx]}"
 }
 
 main() {

@@ -16,14 +16,14 @@ gen_arch_tgz() {
   fi
   log "> Generating $target"
   local tmp_d=$(mktemp -d)
-  cd $tmp_d
+  cd "$tmp_d"
   local url=$(get_arch_iso_url_latest)
   log "> Downloading to $tmp_d from $url.."
-  curl -LO $url
+  curl -LO "$url"
   sudo tar xzfp ./*.tar.gz
   cd root.x86_64
   sudo tar czfp $tgz .
-  sudo mv -f $tgz $current_dir/
+  sudo mv -f $tgz "$current_dir/"
 }
 
 get_arch_iso_url_latest() {
@@ -49,7 +49,7 @@ gen_import_bat() {
     return
   fi
   log "> Generating $target"
-  cat_import_bat >$current_dir/import_wsl_arch_image.bat
+  cat_import_bat >"$current_dir/import_wsl_arch_image.bat"
 }
 
 main() {
