@@ -800,6 +800,181 @@ test_event() {
   show_state
 }
 
+# target ("<session>:<window_index>") が属するセッションを安全に kill する。
+# 対象が現在 client のセッションなら、別セッションへ switch してから kill し、
+# 端末が detach されないようにする。
+kill_session() {
+  local target=${1:-}
+  [[ -z $target ]] && exit 0
+  local session=${target%:*}
+  local current
+  current=$(tmux display-message -p '#{session_name}')
+  if [[ $session == "$current" ]]; then
+    local other
+    other=$(tmux list-sessions -F '#{session_name}' |
+      grep -vFx "$session" | head -n1 || true)
+    if [[ -n $other ]]; then
+      tmux switch-client -t "$other"
+    fi
+  fi
+  tmux kill-session -t "$session"
+}
+
+# 新しいセッションを detached で作成し (名前は tmux 自動採番)、
+# 作成したセッションへ switch-client する。呼び出し元 fzf 側で accept して抜ける。
+new_session() {
+  local name
+  name=$(tmux new-session -dP -F '#{session_name}')
+  tmux switch-client -t "$name"
+}
+
+# 選択セッションへ switch する。waiting pane があればそこへ focus を移して
+# attach し、無ければ focus を動かさず last-active pane を維持する。
+# 複数 waiting があれば列挙順 (window->pane index) で最初を採用。
+switch_session() {
+  local target=${1:-} session mdir
+  [[ -z $target ]] && exit 0
+  session=${target%:*}
+  mdir=$(marker_dir)
+
+  local waitwidx='' waitpid='' widx pid
+  while IFS=$'\t' read -r widx pid; do
+    [[ -z $pid ]] && continue
+    [[ ! -f $mdir/$pid || $(<"$mdir/$pid") != waiting ]] && continue
+    waitwidx=$widx
+    waitpid=$pid
+    break
+  done < <(tmux list-panes -s -t "$session" \
+    -F $'#{window_index}\t#{pane_id}')
+
+  tmux switch-client -t "$session"
+  [[ -z $waitpid ]] && return 0
+  tmux select-window -t "$session:$waitwidx"
+  tmux select-pane -t "$waitpid"
+}
+
+# 選択行 ("<session_name>") が属するセッションの全 window×pane を縦に積んで表示する。
+# ヘッダは tmux のタブ選択色(青背景・黒太字)で横幅いっぱいに塗る (各 window の active pane に *)。
+# 末尾空行を除いた最新 cap 行に各 pane を絞る。1 画面に最大 3 pane を収めるが、
+# pane 数が 3 未満ならその数で割り、少ない pane のときに高さを余らせない。
+preview_session() {
+  local target=${1:-} session cols cap divisor mdir
+  [[ -z $target ]] && exit 0
+  session=${target%:*}
+  cols=${FZF_PREVIEW_COLUMNS:-80}
+  mdir=$(marker_dir)
+
+  local -a panes
+  mapfile -t panes < <(tmux list-panes -s -t "$session" \
+    -F $'#{pane_active}\t#{window_index}\t#{pane_index}\t#{window_name}\t#{pane_current_command}\t#{pane_id}\t#{pane_current_path}')
+
+  divisor=${#panes[@]}
+  ((divisor > 3)) && divisor=3
+  ((divisor < 1)) && divisor=1
+  local plines
+  num_or plines "${FZF_PREVIEW_LINES:-}" 0
+  cap=$preview_pane_lines
+  ((plines > 0)) && cap=$((plines / divisor - 2))
+  ((cap < 3)) && cap=3
+
+  local line active widx pidx wname cmd pid path dir mark st band
+  for line in "${panes[@]}"; do
+    IFS=$'\t' read -r active widx pidx wname cmd pid path <<<"$line"
+    mark=''
+    [[ $active == 1 ]] && mark=' *'
+    dir=${path##*/}
+    [[ -z $dir ]] && dir=/
+    st=''
+    [[ -f $mdir/$pid ]] && st=$(<"$mdir/$pid")
+    band_sgr band "$st"
+    printf '\033[%sm%-*s\033[0m\n' "$band" "$cols" \
+      "$session: win=$wname / $widx.$pidx $cmd [$dir]$mark"
+    tmux capture-pane -ep -t "$pid" 2>/dev/null |
+      awk -v n="$cap" '
+        { buf[NR] = $0; if ($0 ~ /[^[:space:]]/) last = NR }
+        END {
+          start = last - n + 1
+          if (start < 1) start = 1
+          for (i = start; i <= last; i++) print buf[i]
+        }'
+    printf '\n'
+  done
+}
+
+# 選択中セッションの名前を対話的に変更する。
+# fzf の execute() は端末を明け渡すので read でプロンプトを出せる。
+# fzf 実行中はカーソル非表示なので明示再表示し、前回プロンプトの残骸を
+# 消すため画面をクリアする。read -e で readline 行編集 (inputrc が vi なら
+# vi バインド)、-i で現在名をプリフィルする。
+rename_session() {
+  local target=${1:-}
+  [[ -z $target ]] && exit 0
+  local session=${target%:*}
+  local new
+  printf '\033[2J\033[3J\033[H\033[?25h'
+  read -er -p "Rename to: " -i "$session" new || true
+  [[ -n $new && $new != "$session" ]] && tmux rename-session -t "$session" "$new"
+}
+
+open_list() {
+  local self
+  self=$(realpath "$0")
+  update_indicator
+  # 整形に使う list 幅を子プロセスへ渡す。reload で __list を再実行するときも
+  # 同じ幅で揃える必要がある (FZF_COLUMNS は start 時点では 0 で当てにならない)。
+  # lint-ignore: uppercase tmuxs / tmux が読む env 名は呼ばれる側が決める
+  TMUXS_LIST_COLS=$(list_cols)
+  export TMUXS_LIST_COLS
+  # --with-nth=2 で表示は 2 列目 (インデント済みの見出し / セッション行) だけにし、
+  # {1} には素のセッション名が入る。見出し行は {1} が空。
+  # 移動キーは全て transform で包み、見出しに乗ったらもう一歩進めて
+  # カーソルをセッション行にしか置かない (先頭が見出しの場合は load で送る)。
+  # 1 行ずつの移動は --cycle で端から反対の端へ回る。先頭の見出しで up すると最終行へ回る。
+  # page-up は回さず、先頭行まで戻ったら ({n} が 0) 進む向きへ折り返す。
+  # 1 つでも掛け忘れると見出しに乗れてしまうので、判定は文字列に閉じ込め、
+  # 移動キーの一覧を回して bind を生成する。
+  local skip_fwd='transform:[ -n {1} ] || echo down'
+  local skip_back='transform:[ -n {1} ] || echo up'
+  local skip_page_back='transform:[ -n {1} ] || if [ {n} -eq 0 ]; then echo down; else echo up; fi'
+  # 一覧はすぐ出し、裏の fetch が終わったら ↑↓ を最新にした一覧へ差し替える。
+  # reload-sync は差し替えまで今の一覧を残し、カーソルは同じ行位置に留まる。
+  # --track は使わない。差し替えまでの間 (fetch 中) 移動キーを受け付けなくなる (実測)。
+  # start では最初の一覧がまだ読まれていないので、最初の load で 1 度だけ差し替える。
+  # 差し替え後にも load が来るので、1 度目かの印に入力欄の文字 (--no-input で見えない) を使い、
+  # 差し替えと同時に消す。見出しを飛ばす skip_fwd を先に置く (後ろだと最初の行に残る)。
+  local posfile
+  posfile=$(mktemp)
+  # shellcheck disable=SC2064 # local変数のためtrap定義時に展開が必要
+  trap "rm -f '${posfile}'" EXIT
+  local fetch_once="transform<if test \"\$FZF_PROMPT\" = '${fetch_prompt}'; then"
+  fetch_once+=" pos=\$(cat $(printf '%q' "$posfile"));"
+  fetch_once+=" if [ -n \"\$pos\" ]; then printf 'pos(%s)+' \"\$pos\"; fi;"
+  fetch_once+=" echo 'change-prompt()+reload-sync($self __fetch; $self __list)'; fi>"
+  local -a bind_args=(--bind "load:${skip_fwd/#transform:/transform<}>+${fetch_once}")
+  local key
+  for key in j down ctrl-n ctrl-j; do
+    bind_args+=(--bind "${key}:down+${skip_fwd}")
+  done
+  for key in k up ctrl-p ctrl-k; do
+    bind_args+=(--bind "${key}:up+${skip_back}")
+  done
+  bind_args+=(--bind "page-down:page-down+${skip_fwd}")
+  bind_args+=(--bind "page-up:page-up+${skip_page_back}")
+
+  list_sessions "$posfile" |
+    fzf --reverse --cycle --no-input --ansi --prompt "$fetch_prompt" \
+      --delimiter=$'\t' --with-nth=2 \
+      --preview "$self __preview {1}" \
+      --preview-window "right:${preview_ratio}%" \
+      "${bind_args[@]}" \
+      --bind 'q:abort' \
+      --bind 'J:preview-down,K:preview-up' \
+      --bind "n:execute($self __new)+accept" \
+      --bind "enter:$(guard_empty "execute($self __switch {1})+accept")" \
+      --bind "r:$(guard_empty "execute($self __rename {1})+reload($self __list)")" \
+      --bind "x:$(guard_empty "execute-silent($self __kill {1})+reload($self __list)")"
+}
+
 main() {
   case "${1:-}" in
     waiting | running | done | idle | remove)
@@ -817,182 +992,15 @@ main() {
   set -euo pipefail
 
   case "${1:-}" in
-    __kill)
-      shift
-      # target ("<session>:<window_index>") が属するセッションを安全に kill する。
-      # 対象が現在 client のセッションなら、別セッションへ switch してから kill し、
-      # 端末が detach されないようにする。
-      local target=${1:-}
-      [[ -z $target ]] && exit 0
-      local session=${target%:*}
-      local current
-      current=$(tmux display-message -p '#{session_name}')
-      if [[ $session == "$current" ]]; then
-        local other
-        other=$(tmux list-sessions -F '#{session_name}' |
-          grep -vFx "$session" | head -n1 || true)
-        if [[ -n $other ]]; then
-          tmux switch-client -t "$other"
-        fi
-      fi
-      tmux kill-session -t "$session"
-      ;;
+    __kill) kill_session "${2:-}" ;;
     __list) list_sessions "${2:-}" ;;
     __fetch) fetch_all ;;
     __cleanup) update_indicator ;;
-    __new)
-      # 新しいセッションを detached で作成し (名前は tmux 自動採番)、
-      # 作成したセッションへ switch-client する。呼び出し元 fzf 側で accept して抜ける。
-      local name
-      name=$(tmux new-session -dP -F '#{session_name}')
-      tmux switch-client -t "$name"
-      ;;
-    __switch)
-      shift
-      # 選択セッションへ switch する。waiting pane があればそこへ focus を移して
-      # attach し、無ければ focus を動かさず last-active pane を維持する。
-      # 複数 waiting があれば列挙順 (window->pane index) で最初を採用。
-      local target=${1:-} session mdir
-      [[ -z $target ]] && exit 0
-      session=${target%:*}
-      mdir=$(marker_dir)
-
-      local waitwidx='' waitpid='' widx pid
-      while IFS=$'\t' read -r widx pid; do
-        [[ -z $pid ]] && continue
-        [[ ! -f $mdir/$pid || $(<"$mdir/$pid") != waiting ]] && continue
-        waitwidx=$widx
-        waitpid=$pid
-        break
-      done < <(tmux list-panes -s -t "$session" \
-        -F $'#{window_index}\t#{pane_id}')
-
-      tmux switch-client -t "$session"
-      [[ -z $waitpid ]] && return 0
-      tmux select-window -t "$session:$waitwidx"
-      tmux select-pane -t "$waitpid"
-      ;;
-    __preview)
-      shift
-      # 選択行 ("<session_name>") が属するセッションの全 window×pane を縦に積んで表示する。
-      # ヘッダは tmux のタブ選択色(青背景・黒太字)で横幅いっぱいに塗る (各 window の active pane に *)。
-      # 末尾空行を除いた最新 cap 行に各 pane を絞る。1 画面に最大 3 pane を収めるが、
-      # pane 数が 3 未満ならその数で割り、少ない pane のときに高さを余らせない。
-      local target=${1:-} session cols cap divisor mdir
-      [[ -z $target ]] && exit 0
-      session=${target%:*}
-      cols=${FZF_PREVIEW_COLUMNS:-80}
-      mdir=$(marker_dir)
-
-      local -a panes
-      mapfile -t panes < <(tmux list-panes -s -t "$session" \
-        -F $'#{pane_active}\t#{window_index}\t#{pane_index}\t#{window_name}\t#{pane_current_command}\t#{pane_id}\t#{pane_current_path}')
-
-      divisor=${#panes[@]}
-      ((divisor > 3)) && divisor=3
-      ((divisor < 1)) && divisor=1
-      local plines
-      num_or plines "${FZF_PREVIEW_LINES:-}" 0
-      cap=$preview_pane_lines
-      ((plines > 0)) && cap=$((plines / divisor - 2))
-      ((cap < 3)) && cap=3
-
-      local line active widx pidx wname cmd pid path dir mark st band
-      for line in "${panes[@]}"; do
-        IFS=$'\t' read -r active widx pidx wname cmd pid path <<<"$line"
-        mark=''
-        [[ $active == 1 ]] && mark=' *'
-        dir=${path##*/}
-        [[ -z $dir ]] && dir=/
-        st=''
-        [[ -f $mdir/$pid ]] && st=$(<"$mdir/$pid")
-        band_sgr band "$st"
-        printf '\033[%sm%-*s\033[0m\n' "$band" "$cols" \
-          "$session: win=$wname / $widx.$pidx $cmd [$dir]$mark"
-        tmux capture-pane -ep -t "$pid" 2>/dev/null |
-          awk -v n="$cap" '
-            { buf[NR] = $0; if ($0 ~ /[^[:space:]]/) last = NR }
-            END {
-              start = last - n + 1
-              if (start < 1) start = 1
-              for (i = start; i <= last; i++) print buf[i]
-            }'
-        printf '\n'
-      done
-      ;;
-    __rename)
-      shift
-      # 選択中セッションの名前を対話的に変更する。
-      # fzf の execute() は端末を明け渡すので read でプロンプトを出せる。
-      # fzf 実行中はカーソル非表示なので明示再表示し、前回プロンプトの残骸を
-      # 消すため画面をクリアする。read -e で readline 行編集 (inputrc が vi なら
-      # vi バインド)、-i で現在名をプリフィルする。
-      local target=${1:-}
-      [[ -z $target ]] && exit 0
-      local session=${target%:*}
-      local new
-      printf '\033[2J\033[3J\033[H\033[?25h'
-      read -er -p "Rename to: " -i "$session" new || true
-      [[ -n $new && $new != "$session" ]] && tmux rename-session -t "$session" "$new"
-      ;;
-    *)
-      local self
-      self=$(realpath "$0")
-      update_indicator
-      # 整形に使う list 幅を子プロセスへ渡す。reload で __list を再実行するときも
-      # 同じ幅で揃える必要がある (FZF_COLUMNS は start 時点では 0 で当てにならない)。
-      # lint-ignore: uppercase tmuxs / tmux が読む env 名は呼ばれる側が決める
-      TMUXS_LIST_COLS=$(list_cols)
-      export TMUXS_LIST_COLS
-      # --with-nth=2 で表示は 2 列目 (インデント済みの見出し / セッション行) だけにし、
-      # {1} には素のセッション名が入る。見出し行は {1} が空。
-      # 移動キーは全て transform で包み、見出しに乗ったらもう一歩進めて
-      # カーソルをセッション行にしか置かない (先頭が見出しの場合は load で送る)。
-      # 1 行ずつの移動は --cycle で端から反対の端へ回る。先頭の見出しで up すると最終行へ回る。
-      # page-up は回さず、先頭行まで戻ったら ({n} が 0) 進む向きへ折り返す。
-      # 1 つでも掛け忘れると見出しに乗れてしまうので、判定は文字列に閉じ込め、
-      # 移動キーの一覧を回して bind を生成する。
-      local skip_fwd='transform:[ -n {1} ] || echo down'
-      local skip_back='transform:[ -n {1} ] || echo up'
-      local skip_page_back='transform:[ -n {1} ] || if [ {n} -eq 0 ]; then echo down; else echo up; fi'
-      # 一覧はすぐ出し、裏の fetch が終わったら ↑↓ を最新にした一覧へ差し替える。
-      # reload-sync は差し替えまで今の一覧を残し、カーソルは同じ行位置に留まる。
-      # --track は使わない。差し替えまでの間 (fetch 中) 移動キーを受け付けなくなる (実測)。
-      # start では最初の一覧がまだ読まれていないので、最初の load で 1 度だけ差し替える。
-      # 差し替え後にも load が来るので、1 度目かの印に入力欄の文字 (--no-input で見えない) を使い、
-      # 差し替えと同時に消す。見出しを飛ばす skip_fwd を先に置く (後ろだと最初の行に残る)。
-      local posfile
-      posfile=$(mktemp)
-      # shellcheck disable=SC2064 # local変数のためtrap定義時に展開が必要
-      trap "rm -f '${posfile}'" EXIT
-      local fetch_once="transform<if test \"\$FZF_PROMPT\" = '${fetch_prompt}'; then"
-      fetch_once+=" pos=\$(cat $(printf '%q' "$posfile"));"
-      fetch_once+=" if [ -n \"\$pos\" ]; then printf 'pos(%s)+' \"\$pos\"; fi;"
-      fetch_once+=" echo 'change-prompt()+reload-sync($self __fetch; $self __list)'; fi>"
-      local -a bind_args=(--bind "load:${skip_fwd/#transform:/transform<}>+${fetch_once}")
-      local key
-      for key in j down ctrl-n ctrl-j; do
-        bind_args+=(--bind "${key}:down+${skip_fwd}")
-      done
-      for key in k up ctrl-p ctrl-k; do
-        bind_args+=(--bind "${key}:up+${skip_back}")
-      done
-      bind_args+=(--bind "page-down:page-down+${skip_fwd}")
-      bind_args+=(--bind "page-up:page-up+${skip_page_back}")
-
-      list_sessions "$posfile" |
-        fzf --reverse --cycle --no-input --ansi --prompt "$fetch_prompt" \
-          --delimiter=$'\t' --with-nth=2 \
-          --preview "$self __preview {1}" \
-          --preview-window "right:${preview_ratio}%" \
-          "${bind_args[@]}" \
-          --bind 'q:abort' \
-          --bind 'J:preview-down,K:preview-up' \
-          --bind "n:execute($self __new)+accept" \
-          --bind "enter:$(guard_empty "execute($self __switch {1})+accept")" \
-          --bind "r:$(guard_empty "execute($self __rename {1})+reload($self __list)")" \
-          --bind "x:$(guard_empty "execute-silent($self __kill {1})+reload($self __list)")"
-      ;;
+    __new) new_session ;;
+    __switch) switch_session "${2:-}" ;;
+    __preview) preview_session "${2:-}" ;;
+    __rename) rename_session "${2:-}" ;;
+    *) open_list ;;
   esac
 }
 
