@@ -19,7 +19,6 @@ EOF
   exit "${rc}"
 }
 
-# shellcheck disable=SC1091
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/fzf_pick"
 
 readonly keep_days=14

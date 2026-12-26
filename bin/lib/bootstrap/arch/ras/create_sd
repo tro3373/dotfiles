@@ -42,7 +42,6 @@ initialize() {
   set -e
   initialize_args "$@" -d
 
-  # shellcheck disable=SC2154
   target_device_id="${args[0]}"
   target_device_id1=${target_device_id}1
   target_device_id2=${target_device_id}2

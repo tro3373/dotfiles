@@ -79,7 +79,6 @@ main() {
   fi
 
   convmv --r --notest -f utf8 -t cp932 "$targetd"
-  # shellcheck disable=SC2086
   (cd "$(dirname "$targetd")" && zip -r "$dst" $opt_e "$name")
   convmv --r --notest -f cp932 -t utf8 "$targetd"
 

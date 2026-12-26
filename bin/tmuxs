@@ -341,7 +341,6 @@ ab_text() {
     ((ahead > 0)) && _at_out+="${up}↑${ahead}${end}"
     ((behind > 0)) && _at_out+="${down}↓${behind}${end}"
   fi
-  # shellcheck disable=SC2154  # lib/git_merged が定義する
   ((merged)) && _at_out+="${tick}${git_merged_icon}${end}"
   return 0
 }
@@ -589,9 +588,7 @@ list_sessions() {
 
   # 自動命名のセッションかを見分ける命名規則。一覧でしか使わないので、頻繁に呼ばれる
   # hook 経路 (tmuxs waiting 等) で読まないよう、ここで読み込む
-  # shellcheck disable=SC1091
   source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/tmux_session_name"
-  # shellcheck disable=SC1091
   source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/git_merged"
   collect_session_stats
   load_tasks_info

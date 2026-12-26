@@ -20,19 +20,19 @@ divide() {
       [[ -z $table ]] && continue
       [[ $table =~ ^#.* ]] && continue
       # echo $table $sta $end
-      local rows=$((end - sta))
       echo -e "$stdin" |
         tail -n +"$sta" |
-        take_rows >"$work_dir/$table.sql"
+        take_rows "$sta" "$end" >"$work_dir/$table.sql"
     done
 }
 
 take_rows() {
+  local sta="$1" end="$2"
   if [[ -z $end ]]; then
     cat -
     return
   fi
-  head -$rows
+  head -$((end - sta))
 }
 
 cols() {

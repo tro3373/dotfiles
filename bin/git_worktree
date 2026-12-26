@@ -29,9 +29,7 @@ EOF
 
 repo_root_label="RepositoryRoot" && readonly repo_root_label
 readonly depends=(git fzf)
-# shellcheck disable=SC1091
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/git_merged"
-# shellcheck disable=SC1091
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/worktree_path"
 mode=list
 branch=
@@ -171,7 +169,6 @@ _merged_label() {
     return 0
   }
   if [[ $count -eq 0 ]]; then
-    # shellcheck disable=SC2154  # lib/git_merged が定義する
     echo "$git_merged_icon"
     return 0
   fi

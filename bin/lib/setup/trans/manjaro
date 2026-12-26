@@ -88,7 +88,6 @@ _setup_user_group() {
   if ! id | grep wheel >&/dev/null; then
     exe sudo gpasswd -a "$(whoami)" wheel
   fi
-  # shellcheck disable=SC2154
   # exe sudo mv /etc/sudoers.d/10-installer "$_backup_root"/
   local target=/etc/sudoers.d/20-$manjaro_user
   local line="$manjaro_user ALL=(ALL) NOPASSWD: ALL"

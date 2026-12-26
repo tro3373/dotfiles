@@ -18,8 +18,7 @@ main() {
   if [[ $profile == "nop" ]]; then
     _profile=
   fi
-  # shellcheck disable=SC2086
-  mvn -B -Dresume=false release:prepare release:perform $_profile -Darguments="-Dmaven.test.skip=true -Dmaven.javadoc.skip=true" -f "$pom"
-  # mvn -B -Dresume=false release:perform $_profile -Darguments="-Dmaven.test.skip=true"
+  mvn -B -Dresume=false release:prepare release:perform ${_profile:+"$_profile"} -Darguments="-Dmaven.test.skip=true -Dmaven.javadoc.skip=true" -f "$pom"
+  # mvn -B -Dresume=false release:perform ${_profile:+"$_profile"} -Darguments="-Dmaven.test.skip=true"
 }
 main "$@"

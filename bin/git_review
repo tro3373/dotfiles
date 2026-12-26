@@ -34,7 +34,6 @@ EOF
 }
 
 script_dir=$(dirname "$(realpath "${BASH_SOURCE[0]}")") && readonly script_dir
-# shellcheck disable=SC1091
 source "$script_dir/lib/worktree_path"
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 

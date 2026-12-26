@@ -19,7 +19,6 @@ main() {
     _profile=
   fi
   shift
-  # shellcheck disable=SC2086
-  mvn clean install $_profile -Dmaven.test.skip=true "$@"
+  mvn clean install ${_profile:+"$_profile"} -Dmaven.test.skip=true "$@"
 }
 main "$@"

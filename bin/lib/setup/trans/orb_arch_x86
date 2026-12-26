@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 
 _script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd) && readonly _script_dir
-# shellcheck disable=SC1091
 source "$_script_dir/../funcs_arch"
 
 pre_setup() {

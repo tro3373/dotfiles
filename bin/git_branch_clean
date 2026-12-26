@@ -10,7 +10,6 @@
 
 readonly protected_branches=(develop main master)
 readonly log_format='%Cred%h %Cgreen(%cd)%Creset -%C(yellow)%d%Creset %s %C(bold blue)<%an>%Creset'
-# shellcheck disable=SC1091
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/fzf_pick"
 
 initialize() {

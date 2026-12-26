@@ -28,7 +28,6 @@ readonly icon_worktree=$'\U0001F332'
 readonly icon_ci_failed=$'❌'
 readonly icon_ci_pending=$'⏳'
 readonly icon_ci_passed=$'✅'
-# shellcheck disable=SC1091
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/worktree_path"
 
 readonly fzf_header='/: 絞り込み (Esc でやめる) | Enter: merge'
@@ -102,7 +101,6 @@ doing_task_branches() {
 }
 
 list_local_rows() {
-  # shellcheck disable=SC2154  # lib/worktree_path が定義する
   git for-each-ref refs/heads --no-merged HEAD --format '%(refname:lstrip=2)' |
     awk -v OFS='\t' -v icon="${icon_local}" -v removed="${removed_branch_prefix}" \
       -v pr_branches="$(cut -f2 <<<"${pr_rows}")" -v doing_branches="$(doing_task_branches)" '

@@ -113,7 +113,6 @@ setup_dot() {
   pacman -Sy --noconfirm git
   waiting_for Clone dot
   curl -fSsL git.io/tr3s | bash
-  # shellcheck disable=SC2154
   mv /root/.dot /mnt/root/
 }
 
@@ -204,7 +203,6 @@ Address=$ip_static/$ip_static_masc
 EOF
 }
 cat_setup_wired_static() {
-  # shellcheck disable=SC2154
   cat <<EOF
 cp /root/nd$_conf $_conf
 systemctl daemon-reload
@@ -271,14 +269,12 @@ setup_for_bootstrap() {
 
   local _conf=/etc/systemd/network/${wired_if}-static.network
   waiting_for Save systemd-networkd sample to /root.
-  # shellcheck disable=SC2154
   cat_wired_static | bkup_to_root nd "$_conf"
   cat_setup_wired_static | bkup_to_root nd /setup_if_use_networkd
 
   _conf=/etc/iwd/main.conf
   waiting_for Save iwd sample to /root.
   cat_iwd_main | bkup_to_root iwd $_conf
-  # shellcheck disable=SC2154
   cat_iwd_static_ip | bkup_to_root iwd "$iwd_ssid_settings_path"
   cat_setup_iwd_static | bkup_to_root iwd /setup_if_use_iwd
 }

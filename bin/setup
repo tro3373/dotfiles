@@ -60,7 +60,6 @@ usage_format() {
 }
 
 initialize() {
-  # shellcheck disable=SC1091
   source "$script_dir/lib/setup/funcs" "" "$USER"
   initialize_args "$@"
 
@@ -91,7 +90,6 @@ initialize() {
 }
 
 handle_view_if_needed() {
-  # shellcheck disable=SC2154
   if [[ $view -ne 1 ]]; then
     return
   fi
@@ -152,9 +150,7 @@ debug_options() {
   dlog "===================================================="
   dlog " Execute with below args."
   dlog "   ===> Apps: $all_args"
-  # shellcheck disable=SC2154
   dlog "   ===> force: $force"
-  # shellcheck disable=SC2154
   dlog "   ===> dry_run: $dry_run"
   dlog "   ===> view: $view"
   dlog "===================================================="
@@ -209,7 +205,6 @@ setup_for_app() {
   ilog "=> $app"
 
   not_supported=0
-  # shellcheck disable=SC2154
   before_dependency_args_count=${#dependency_args[@]}
   if [[ $force -eq 1 ]] || ! is_installed; then
     for_setting=0
@@ -234,7 +229,6 @@ setup_for_app() {
 main_setup() {
   make_setup_dirs
   setup_args "${args[@]}"
-  # shellcheck disable=SC2154
   if [[ ${#dependency_args} -eq 0 ]]; then
     return
   fi
@@ -250,7 +244,6 @@ setup_args() {
       log "=> No such app $app"
       continue
     fi
-    # shellcheck disable=SC1091
     source "$script_dir"/lib/setup/default
     local script_path=$app_dir/config
     if [[ -e $script_path ]]; then
