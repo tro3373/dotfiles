@@ -1,8 +1,11 @@
 #!/bin/bash
 
-echo "bef________"
-pgrep -af ssh-agent
-echo "killing...."
-pkill -9 -f ssh-agent
-echo "aft________"
-pgrep -af ssh-agent
+main() {
+  echo "bef________"
+  pgrep -af ssh-agent
+  echo "killing...."
+  pkill -9 -f ssh-agent
+  echo "aft________"
+  pgrep -af ssh-agent
+}
+main "$@"
