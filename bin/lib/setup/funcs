@@ -165,7 +165,6 @@ _usage() {
     usage 0
     return
   fi
-  # shellcheck disable=SC2154
   if [[ -n $command_name ]]; then
     echo "$command_name command"
     return
@@ -291,7 +290,6 @@ make_link_to_bin() {
     log "==> $target already exists"
     return
   fi
-  # shellcheck disable=SC2154
   make_lnk_with_bkup "$app_dir/$name" "$target"
 }
 
@@ -446,7 +444,6 @@ def_install() {
     _pkgs+=("$p")
   done
   [[ ${#_pkgs[@]} -eq 0 ]] && return
-  # shellcheck disable=SC2154
   exe "$def_install_cmd" "${_opts[*]}" "${_pkgs[*]}"
 }
 set_brew_installed_pkgs_if_needed() {

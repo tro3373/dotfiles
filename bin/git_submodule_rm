@@ -44,9 +44,9 @@ initialize() {
 }
 main() {
   initialize "$@"
-  $dummy git submodule deinit -f $ref_path
-  $dummy git rm -f $ref_path
-  $dummy rm -rf .git/modules/$ref_path
+  $dummy git submodule deinit -f "$ref_path"
+  $dummy git rm -f "$ref_path"
+  $dummy rm -rf ".git/modules/$ref_path"
   if [[ -n $dummy ]]; then
     echo -e "\n>>> This is dummy mode. specify -e option." | ink yellow
   fi

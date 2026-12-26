@@ -38,15 +38,8 @@ pids=()
 add_pid() { pids+=("$@"); }
 add_ports() { ports+=("$@"); }
 is_reverse() { [[ $reverse -eq 1 ]]; }
-_log() {
-  # shellcheck disable=SC2145
-  echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | ink "$1"
-}
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 log() { _log yellow "$*"; }
-error() {
-  _log red "$*"
-  exit 1
-}
 
 initialize() {
   while true; do
@@ -67,7 +60,7 @@ initialize() {
   fi
   if is_reverse; then
     if [[ ${#ports[*]} -ne 1 ]]; then
-      error ">> Reverse tunneling can specify only one port mapping."
+      die ">> Reverse tunneling can specify only one port mapping."
     fi
     if [[ ! ${ports[0]} =~ : ]]; then
       ports=("${ports[0]}:22")

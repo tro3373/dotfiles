@@ -4,19 +4,23 @@ readonly dataf=$0.data
 
 cat_data() {
   local f="$*"
-  if [[ -n $f ]]; then
-    if [[ -e $f ]]; then
-      cat <$f
-    else
-      echo -e "$f"
-    fi
-  elif [[ -e $dataf ]]; then
-    cat <$dataf
-  elif [[ ! -t 0 ]]; then
-    cat -
-  else
-    xsel -bo
+  if [[ -e $f ]]; then
+    cat <"$f"
+    return
   fi
+  if [[ -n $f ]]; then
+    echo -e "$f"
+    return
+  fi
+  if [[ -e $dataf ]]; then
+    cat <"$dataf"
+    return
+  fi
+  if [[ ! -t 0 ]]; then
+    cat -
+    return
+  fi
+  xsel -bo
 }
 
 main() {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-readonly command_name=$(basename $0)
+command_name=$(basename "$0") && readonly command_name
 readonly _repo=${1}
 readonly _user=${2:-user}
 readonly _mail=${3:-$_user@example.com}
@@ -51,8 +51,9 @@ EOF
 }
 
 git_config_improved() {
-  local c=$(grep -c -E '^(\[user\]|	name|	email)' $_project_root/.git/config)
-  test $c -eq 3
+  local c
+  c=$(grep -c -E '^(\[user\]|	name|	email)' $_project_root/.git/config)
+  test "$c" -eq 3
 }
 
 log() {
@@ -65,7 +66,7 @@ log() {
 
 gitfy() {
   echo ">> Git remote adding $_repo"
-  git remote add origin $_repo
+  git remote add origin "$_repo"
   echo ">> Backupping working sources.."
   local bkupd=$_project_root/.git/___backup
   mkdir -p $bkupd
@@ -73,10 +74,11 @@ gitfy() {
     xargs -0 mv -vt $bkupd/
   echo ">> Git fetching.."
   git fetch
-  local branch_nm=$(git br -r | grep origin/main >&/dev/null && echo main)
+  local branch_nm
+  branch_nm=$(git br -r | grep origin/main >&/dev/null && echo main) || true
   [[ -z $branch_nm ]] && branch_nm=master
   echo ">> Git checkouting $branch_nm.."
-  git checkout -b $branch_nm origin/$branch_nm
+  git checkout -b "$branch_nm" "origin/$branch_nm"
   echo ">> Removing cloned node_modules.."
   rm -rf node_modules
   mv $bkupd/node_modules .
@@ -110,7 +112,8 @@ EOF
     echo "Not improved config. already gitfy?" 1>&2
     exit 1
   fi
-  local remote=$(git config --get remote.origin.url)
+  local remote
+  remote=$(git config --get remote.origin.url) || true
   if [[ -n $remote ]]; then
     echo "Already setupped." 1>&2
     exit 0

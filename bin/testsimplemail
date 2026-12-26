@@ -1,14 +1,14 @@
 #!/bin/bash
 
 to=$1
-from='-F"Sample Test" -f sample@example.com'
+from=(-F "Sample Test" -f sample@example.com)
 input_to() {
   while [[ $to == "" ]]; do
     echo "Input to mail address..."
-    read to
+    read -r to
   done
 }
 main() {
-  echo "test" | sendmail -v $to $from
+  echo "test" | sendmail -v "$to" "${from[@]}"
 }
 main

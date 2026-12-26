@@ -5,7 +5,7 @@ readonly cred_path=$HOME/.aws/credentials
 _check() {
   local env=$1
   local _key="\[$env\]"
-  if ! grep "$_key" $cred_path >&/dev/null; then
+  if ! grep "$_key" "$cred_path" >&/dev/null; then
     echo "No such env $env exist" 1>&2
     exit 1
   fi
@@ -13,11 +13,11 @@ _check() {
 _env() {
   local env=$1
   local _key="\[$env\]"
-  grep "$_key" $cred_path -A2 |
+  grep "$_key" "$cred_path" -A2 |
     tail -n +2 |
     head -2 |
     tr -d ' ' |
-    grep $2 |
+    grep "$2" |
     sed -e 's,^.*=,,g'
 }
 
@@ -31,9 +31,11 @@ main() {
     env=$1
   fi
   echo "> env:$env"
-  _check $env
-  local aws_access_key=$(_env $env aws_access_key_id)
-  local aws_secret_access_key=$(_env $env aws_secret_access_key)
+  _check "$env"
+  local aws_access_key
+  aws_access_key=$(_env "$env" aws_access_key_id)
+  local aws_secret_access_key
+  aws_secret_access_key=$(_env "$env" aws_secret_access_key)
 
   export AWS_ACCESS_KEY_ID=$aws_access_key
   export AWS_SECRET_ACCESS_KEY=$aws_secret_access_key

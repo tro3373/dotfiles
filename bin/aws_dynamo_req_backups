@@ -21,9 +21,9 @@ EOF
   exit "${rc}"
 }
 
-readonly command_name=$(basename $0)
-readonly timestamp=$(date +%Y%m%d.%H%M%S)
-readonly current_dir=$(pwd)
+command_name=$(basename "$0") && readonly command_name
+timestamp=$(date +%Y%m%d.%H%M%S) && readonly timestamp
+current_dir=$(pwd) && readonly current_dir
 readonly log=$current_dir/$command_name.$timestamp.log
 
 dummy="echo"
@@ -70,8 +70,8 @@ list_tables() {
 
 bkup() {
   $dummy aws dynamodb create-backup \
-    --table-name $table \
-    --backup-name ${timestamp}_$tag |& tee -a $log
+    --table-name "$table" \
+    --backup-name "${timestamp}_$tag" |& tee -a "$log"
 }
 
 main() {

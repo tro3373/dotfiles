@@ -10,7 +10,7 @@ main() {
       [[ -z $line ]] && continue
       [[ $line =~ ^#.* ]] && continue
       [[ ! -e $line ]] && continue
-      echo "$line: $(date +%Y%m%d_%H%M%S -r $line)"
+      echo "$line: $(date +%Y%m%d_%H%M%S -r "$line")"
     done
 }
 main "$@"

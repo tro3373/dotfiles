@@ -19,7 +19,6 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   exit 1
 fi
 
-# shellcheck disable=SC1091
 source "$(dirname "${BASH_SOURCE[0]}")/worktree_path"
 
 tmux_session_name() {

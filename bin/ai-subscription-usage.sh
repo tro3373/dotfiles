@@ -50,7 +50,7 @@ capture() { t capture-pane -p -J -t "${session}" 2>/dev/null; }
 wait_screen() {
   local pattern=$1 limit=$2 i
   for ((i = 0; i < limit * 2; i++)); do
-    capture | grep -Eq "${pattern}" && return 0
+    grep -Eq "${pattern}" < <(capture) && return 0
     sleep 0.5
   done
   return 1
@@ -78,9 +78,9 @@ run_codex() {
   t new-session -d -s "${session}" -x "${pane_width}" -y "${pane_height}" \
     -c "${work_dir}" /usr/bin/env "${codex_bin}" -c check_for_update_on_startup=false \; \
     set-option -t "${session}" remain-on-exit on || {
-    err "tmux セッションを起動できない"
-    return 1
-  }
+      err "tmux セッションを起動できない"
+      return 1
+    }
 
   wait_screen "${codex_prompt_pattern}" "${ready_timeout_sec}" || {
     err "codex の入力欄が ${ready_timeout_sec} 秒以内に出ない。最後の画面:"

@@ -4,8 +4,8 @@ port=$1
 main() {
   while [[ $port == "" ]]; do
     echo "Input port for grep process..."
-    read port
+    read -r port
   done
-  lsof -i:$port
+  lsof "-i:$port"
 }
 main

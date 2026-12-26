@@ -51,15 +51,7 @@ initialize() {
 }
 check() { hass "${depends[@]}"; }
 add_args() { args+=("$@"); }
-has() { command -v "${1}" >&/dev/null; }
-hass() { for arg in "$@"; do has "$arg" || error "==> No $arg command exist."; done; }
-_ink() { cat - | if has ink; then ink "$@"; else cat -; fi; }
-# shellcheck disable=SC2145
-_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
-log() { _log white "$*"; }
-info() { _log cyan "$*"; }
-warn() { _log yellow "$*"; }
-error() { _log red "$*" && exit 1; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 load_config() {
   if [[ ! -e $conf_file ]]; then
@@ -71,10 +63,10 @@ load_config() {
   source "$conf_file"
 
   if [[ -z $CLIENT_ID ]]; then
-    error "===> Please set CLIENT_ID in $conf_file"
+    die "===> Please set CLIENT_ID in $conf_file"
   fi
   if [[ -z $CLIENT_SECRET ]]; then
-    error "===> Please set CLIENT_SECRET in $conf_file"
+    die "===> Please set CLIENT_SECRET in $conf_file"
   fi
 }
 
@@ -222,7 +214,7 @@ move_tasks() {
   local list_count=${#list_names[@]}
   # 最低2つのリスト名が必要（移動元と移動先）
   if [[ $list_count -lt 2 ]]; then
-    error "===> Usage: $command_name -m <source_listname_1> [source_listname_2 ...] <destination_listname>"
+    die "===> Usage: $command_name -m <source_listname_1> [source_listname_2 ...] <destination_listname>"
   fi
 
   # 最後の引数が移動先リスト
@@ -238,7 +230,7 @@ move_tasks() {
   local dest_list_id
   dest_list_id=$(get_task_list_id "$dest_list_name")
   if [[ -z $dest_list_id ]]; then
-    error "===> Destination list not found: $dest_list_name"
+    die "===> Destination list not found: $dest_list_name"
   fi
   info "===> Destination list ID: $dest_list_id"
 
@@ -309,7 +301,7 @@ tsv_tasks() {
   local list_count=${#list_names[@]}
   # 最低1つのリスト名が必要
   if [[ $list_count -eq 0 ]]; then
-    error "===> Usage: $command_name <source_listname_1> [source_listname_2 ...]"
+    die "===> Usage: $command_name <source_listname_1> [source_listname_2 ...]"
   fi
   # リスト名からリストIDを取得
   local lists_json

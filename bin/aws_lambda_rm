@@ -13,7 +13,7 @@ initialize() {
 }
 
 delete_lambdas() {
-  aws --profile $profile \
+  aws --profile "$profile" \
     lambda list-functions |
     jq -r '.Functions[].FunctionName' |
     # grep -v 'keyword' |
@@ -21,7 +21,7 @@ delete_lambdas() {
       [[ -z $lambda_name ]] && continue
       [[ $lambda_name =~ ^#.* ]] && continue
       echo ">> Deleting $lambda_name"
-      $dummy aws --profile $profile \
+      $dummy aws --profile "$profile" \
         lambda delete-function --function-name "$lambda_name"
     done
 }

@@ -28,16 +28,7 @@ readonly vid=8087
 readonly pid=0032
 readonly rule=/etc/udev/rules.d/81-bluetooth-internal-disable.rules
 
-has() { command -v "${1}" >&/dev/null; }
-hass() { for _arg in "$@"; do has "$_arg" || die "==> No $_arg command exist."; done; }
-_ink() { if has ink; then ink "$@"; else cat - 1>&2; fi; }
-#_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") $(test ! -t 0 && cat -) ${@:2}" | _ink "$1"; }
-# shellcheck disable=SC2145
-_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
-log() { _log white "$*"; }
-info() { _log cyan "$*"; }
-warn() { _log yellow "$*"; }
-die() { _log red "$*" && exit 1; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 check() {
   hass udevadm

@@ -67,7 +67,7 @@ ls_change_files() {
       [[ $line =~ ^#.* ]] && continue
       # commit hash 7character
       [[ $line =~ ^.......\ .* ]] && continue
-      echo $line
+      echo "$line"
     done | sort -u
 }
 

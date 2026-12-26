@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-readonly current_dir=$(pwd)
+current_dir=$(pwd) && readonly current_dir
 profile=default
 dummy="echo"
 
@@ -14,20 +14,23 @@ initialize() {
 }
 
 upload_lambda() {
-  local function_name=$(basename $current_dir)
+  local function_name
+  function_name=$(basename "$current_dir")
   echo "==> uploading $function_name. (press enter to continue)"
-  read
+  read -r
   local tmp=/tmp/$function_name.zip
-  [[ -e $tmp ]] && $dummy rm $tmp
-  [[ -e $current_dir/$function_name.zip ]] && $dummy rm $current_dir/$function_name.zip
+  [[ -e $tmp ]] && $dummy rm "$tmp"
+  [[ -e $current_dir/$function_name.zip ]] && $dummy rm "$current_dir/$function_name.zip"
   # $dummy npm install
-  $dummy zip -r $tmp ./*
-  $dummy aws --profile $profile \
+  $dummy zip -r "$tmp" ./*
+  $dummy aws --profile "$profile" \
     lambda update-function-code \
-    --function-name $function_name \
-    --zip-file fileb://$tmp \
+    --function-name "$function_name" \
+    --zip-file "fileb://$tmp" \
     --publish
-  [[ -e $tmp ]] && $dummy rm $tmp
+  if [[ -e $tmp ]]; then
+    $dummy rm "$tmp"
+  fi
 }
 
 main() {

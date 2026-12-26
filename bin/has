@@ -1,3 +1,6 @@
 #!/usr/bin/env bash
 
-command -v ${1} >&/dev/null
+main() {
+  command -v "${1}" >&/dev/null
+}
+main "$@"

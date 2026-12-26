@@ -1,4 +1,4 @@
 #!/bin/bash
 
-cd ~/bin/eclipse/
+cd ~/bin/eclipse/ || exit 1
 nohup ./eclipse >/dev/null 2>&1 &

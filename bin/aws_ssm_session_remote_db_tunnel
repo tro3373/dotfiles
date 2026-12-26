@@ -75,7 +75,6 @@ check() {
   if [[ -z $db_host ]]; then
     usage 1 "Specify db_host"
   fi
-  # shellcheck disable=SC2154
   if is_port_useing $local_ssh_port; then
     log "Aready $local_ssh_port used."
     exit 1
@@ -113,11 +112,9 @@ wait_and_tunnel_db() {
 tunnel_db() {
   local r_port=$1
   local l_port=$2
-  # shellcheck disable=SC2154
   log
   log "==> PortForwarding $db_host:$r_port to localhost:$l_port via $remote.. Press Ctrl+C to exit"
   log
-  # shellcheck disable=SC2154
   ssh -g -N -L "$l_port":"$db_host":"$r_port" ssm-user@"$remote" -p 2222 -i "$key" -oUserKnownHostsFile=/dev/null -oStrictHostKeyChecking=no -oServerAliveInterval=30
 }
 

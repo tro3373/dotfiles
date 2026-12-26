@@ -258,7 +258,7 @@ test_dot_path() {
   me=$(id -un)
 
   check "一般ユーザーの DOT_PATH はホームの .dot" "${home_base}/alice/.dot" "$(dot_path_of alice)"
-  check "root の DOT_PATH は root のホームの .dot" "$(echo ~root)/.dot" "$(dot_path_of root)"
+  check "root の DOT_PATH は root のホームの .dot" ~root/.dot "$(dot_path_of root)"
   check "USER が空なら実行ユーザーの DOT_PATH になる" "$(dot_path_of "${me}")" "$(dot_path_of "")"
 }
 

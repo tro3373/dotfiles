@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 
-readonly command_name=$(basename $0)
-readonly current_dir=$(pwd)
-readonly script_dir=$(
-  cd "$(dirname ${BASH_SOURCE:-$0})"
+command_name=$(basename "$0") && readonly command_name
+current_dir=$(pwd) && readonly current_dir
+script_dir=$(
+  cd "$(dirname "${BASH_SOURCE:-$0}")" || exit 1
   pwd
-)
+) && readonly script_dir
+# lint-ignore: uppercase read by the shell
 export PATH=$script_dir/../../../../:$PATH
-source $script_dir/../../../setup/funcs
+source "$script_dir/../../../setup/funcs"
 
 readonly iso_url=https://mirrors.cat.net/archlinux/iso/latest
 
@@ -36,30 +37,34 @@ check() {
 }
 
 get_iso_url() {
-  local fnm=$(curl -fSsL $iso_url | grep 'href="' | sed -e 's,^.*href=",,g' | cut -d\" -f1 | grep -E 'iso$' | head -1)
-  test -z $fnm && echo "Failed to latest iso url" 1>&2 && exit 1
-  echo $iso_url/$fnm
+  local fnm
+  fnm=$(curl -fSsL $iso_url | grep 'href="' | sed -e 's,^.*href=",,g' | cut -d\" -f1 | grep -E 'iso$' | head -1)
+  test -z "$fnm" && echo "Failed to latest iso url" 1>&2 && exit 1
+  echo $iso_url/"$fnm"
 }
 
 find_current_dir() {
-  find $current_dir/$1 -type f -print 2>/dev/null | head -1
+  find "$current_dir" -maxdepth 1 -name "$1" -type f 2>/dev/null | sort | head -1
 }
 
 dl_iso() {
   local find_key_iso='archlinux*.iso'
   local find_key_sig='archlinux*.sig'
-  local url=$(get_iso_url)
-  local _iso=$(find_current_dir "$find_key_iso")
-  local _sig=$(find_current_dir "$find_key_sig")
+  local url
+  url=$(get_iso_url)
+  local _iso
+  _iso=$(find_current_dir "$find_key_iso")
+  local _sig
+  _sig=$(find_current_dir "$find_key_sig")
   if [[ -e $_iso && -e $_sig ]]; then
     echo "$_iso"
     return
   fi
   if [[ ! -e $_iso ]]; then
-    exe curl -fSsLO $url
+    exe curl -fSsLO "$url"
   fi
   if [[ ! -e $_sig ]]; then
-    exe curl -fSsLO $url.sig
+    exe curl -fSsLO "$url.sig"
   fi
   if is_dry; then
     echo "$current_dir/$find_key_iso"
@@ -82,7 +87,8 @@ main() {
   set -e
   initialize_args "$@" -d
   check_has gpg
-  local iso=$(dl_iso)
+  local iso
+  iso=$(dl_iso)
   write_to_usb "$@"
 
   show_dummy_warn_if_needed

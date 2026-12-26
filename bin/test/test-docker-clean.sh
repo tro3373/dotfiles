@@ -237,7 +237,7 @@ wait_until() {
 }
 
 screen_has() {
-  screen | grep -qF -- "$1"
+  grep -qF -- "$1" <<<"$(screen)"
 }
 
 screen_lacks() {

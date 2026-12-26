@@ -8,7 +8,7 @@ interactive() {
   # local yesno=x
   while [[ -z $input_word ]]; do
     echo "$msg"
-    read input_word
+    read -r input_word
     [[ $require -ne 1 && -z $input_word ]] && return
   done
   eval "$variable=$input_word"

@@ -11,7 +11,7 @@ main() {
     return
   fi
   # shellcheck disable=SC2016
-  sudo sed -i -e '/picture-uri/s,$,\n\tcp $path '$HOME'/Wallpapers/$(date "+%Y%m%d_%H%M%S")_$(basename $path),g' $target
+  sudo sed -i -e '/picture-uri/s,$,\n\tcp $path '"$HOME"'/Wallpapers/$(date "+%Y%m%d_%H%M%S")_$(basename $path),g' $target
   echo "Done"
 }
 main "$@"

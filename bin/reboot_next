@@ -6,11 +6,12 @@ list() {
 }
 
 main() {
-  local number=$(list |
+  local number
+  number=$(list |
     fzf |
     cut -d' ' -f1)
   [[ -z $number ]] && return
-  sudo grub-reboot $number
+  sudo grub-reboot "$number"
   sudo reboot
 }
 main "$@"

@@ -24,9 +24,10 @@ _kill_tree() {
   local _ppid=$1
   local _only_child=${2:-0}
   local _deep=${3:-0}
-  local children=$(ps --ppid $_ppid --no-heading | awk '{ print $1 }')
+  local children
+  children=$(ps --ppid "$_ppid" --no-heading | awk '{ print $1 }')
   for child in $children; do
-    _kill_tree $child 0 $((_deep + 1))
+    _kill_tree "$child" 0 $((_deep + 1))
   done
 
   if [[ $_only_child -eq 1 ]]; then
@@ -34,12 +35,12 @@ _kill_tree() {
     return
   fi
   log "==> Killing (deep:$_deep) $_ppid"
-  $dummy kill $_ppid
+  $dummy kill "$_ppid"
 }
 
 main() {
   initialize "$@"
-  _kill_tree $ppid $only_child
+  _kill_tree "$ppid" $only_child
   [[ -n $dummy ]] && echo -e "\n>>> This is dummy mode. specify -e option."
 }
 main "$@"

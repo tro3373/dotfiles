@@ -28,8 +28,10 @@ main() {
       count=$((count + 1))
       local prefix=$count
       [[ $pad -eq 1 ]] && prefix=$(printf "%03d" $count)
-      local d=$(dirname $line)
-      local f=$(basename $line)
+      local d
+      d=$(dirname "$line")
+      local f
+      f=$(basename "$line")
       local dst=$d/${prefix}_${f}
       if [[ $add -ne 1 ]]; then
         local ext=${f##*.}

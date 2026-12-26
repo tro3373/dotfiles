@@ -47,14 +47,7 @@ readonly waydroid_bin="${WAD_WAYDROID_BIN:-/usr/bin/waydroid}"
 wd() { /usr/bin/python3 "$waydroid_bin" "$@"; }
 sudo_wd() { sudo /usr/bin/python3 "$waydroid_bin" "$@"; }
 
-has() { command -v "${1}" >&/dev/null; }
-_ink() { if has ink; then ink "$@"; else cat - 1>&2; fi; }
-# shellcheck disable=SC2145
-_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
-log() { _log white "$*"; }
-info() { _log cyan "$*"; }
-warn() { _log yellow "$*"; }
-die() { _log red "$*" && exit 1; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 # Docker は filter FORWARD を policy DROP にする。waydroid の nft (inet lxc) 側が
 # accept しても、同じ hook の後段に居る Docker の chain で落ちて転送が死ぬ。
@@ -95,7 +88,7 @@ show_cert() {
 # 解像度の表示/変更。prop get/set は session 停止中でもエラーを表示するだけで
 # exit 0 を返す為、黙って失敗しないよう先に session を確認する
 size() {
-  wd status | grep -q '^Session:[[:space:]]*RUNNING$' ||
+  grep -q '^Session:[[:space:]]*RUNNING$' < <(wd status) ||
     die "==> session is stopped. start it first: wad"
 
   local spec w h

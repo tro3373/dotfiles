@@ -43,7 +43,7 @@ check() {
     echo "No git config exist. $config_path" 1>&2
     exit 1
   fi
-  if grep $target_dir $config_path >&/dev/null; then
+  if grep "$target_dir" "$config_path" >&/dev/null; then
     echo "Already $target_dir settings exist." 1>&2
     exit 1
   fi
@@ -79,8 +79,8 @@ EOF
 touch_additional_gitconfig() {
   local _dir
   _dir=$(dirname "${additional_config_path}")
-  [[ ! -e $_dir ]] && exe mkdir -p $_dir
-  exe touch $additional_config_path
+  [[ ! -e $_dir ]] && exe mkdir -p "$_dir"
+  exe touch "$additional_config_path"
 }
 
 cat_additional_gitconfig() {

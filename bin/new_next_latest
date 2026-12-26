@@ -5,7 +5,7 @@ current_dir=$(pwd) && readonly current_dir
 main() {
   set -eo pipefail
 
-  git status -s | grep -q . && {
+  grep -q . < <(git status -s) && {
     elog "Please run this script from a clean working tree"
   }
 

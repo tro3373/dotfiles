@@ -6,28 +6,30 @@
 # usage: ls -l | tovim | cut -d: -f1
 #
 
-set -e
-has() { command -v ${1} >&/dev/null; }
+has() { command -v "${1}" >&/dev/null; }
 
-trap 'rm -f $TOVIMTMP' ERR
+main() {
+  set -e
+  if [[ -t 0 ]]; then
+    vim "$@"
+    return
+  fi
 
-if [ ! -t 0 ]; then
+  local in editor=vim tmp
   in="$(cat <&0)"
-  if [ -z "$in" ]; then
-    exit
+  [[ -z $in ]] && return
+  if has nvim; then
+    editor=nvim
   fi
-
-  _vim=vim
-  has nvim && _vim=nvim
-  if [ -e "$in" ]; then
-    $_vim "$in" </dev/tty >/dev/tty
-  else
-    TOVIMTMP=~/.tovim_tmp_"$(date +%Y-%m-%d_%H-%M-%S.txt)"
-    echo "$in" >"$TOVIMTMP"
-    $_vim "$TOVIMTMP" </dev/tty >/dev/tty
-    cat "$TOVIMTMP"
-    rm "$TOVIMTMP"
+  if [[ -e $in ]]; then
+    "$editor" "$in" </dev/tty >/dev/tty
+    return
   fi
-else
-  vim "$@"
-fi
+  tmp=~/.tovim_tmp_"$(date +%Y-%m-%d_%H-%M-%S.txt)"
+  # shellcheck disable=SC2064 # local 変数なので定義時に展開する
+  trap "rm -f '$tmp'" EXIT
+  echo "$in" >"$tmp"
+  "$editor" "$tmp" </dev/tty >/dev/tty
+  cat "$tmp"
+}
+main "$@"

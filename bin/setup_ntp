@@ -2,7 +2,8 @@
 
 not_supported() { echo "Not supported." 1>&2 && exit 1; }
 main() {
-  local _os=$(os)
+  local _os
+  _os=$(os)
   [[ $_os != arch ]] && not_supported
   sudo timedatectl set-ntp true
   timedatectl status

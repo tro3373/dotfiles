@@ -8,7 +8,7 @@ tables() {
       [[ -z $n ]] && continue
       [[ $n =~ ^#.* ]] && continue
       echo $((n - 1))
-      printf "$table $n "
+      printf "%s %s " "$table" "$n"
     done |
     tail -n +2
   echo
@@ -20,43 +20,50 @@ divide() {
       [[ -z $table ]] && continue
       [[ $table =~ ^#.* ]] && continue
       # echo $table $sta $end
-      local rows=$((end - sta))
       echo -e "$stdin" |
-        tail -n +$sta |
-        if [[ -z $end ]]; then
-          cat -
-        else
-          cat - | head -$rows
-        fi >$work_dir/$table.sql
+        tail -n +"$sta" |
+        take_rows "$sta" "$end" >"$work_dir/$table.sql"
     done
 }
 
+take_rows() {
+  local sta="$1" end="$2"
+  if [[ -z $end ]]; then
+    cat -
+    return
+  fi
+  head -$((end - sta))
+}
+
 cols() {
+  local _cols
   # shellcheck disable=SC2016
-  local _cols=$(
-    grep -E '^ *`' $tablef |
+  _cols=$(
+    grep -E '^ *`' "$tablef" |
       cut -d\` -f2 |
       tr '\n' '@' |
       sed -e 's/@/`,`/g'
   )
   _cols=\`$_cols
   _cols=${_cols%,\`}
-  echo $_cols
+  echo "$_cols"
 }
 
 cat_rebuild_sqls() {
-  find $work_dir/*sql -type f |
+  find "$work_dir"/*sql -type f |
     # head -1 |
     while read -r tablef; do
       [[ -z $tablef ]] && continue
       [[ $tablef =~ ^#.* ]] && continue
-      local table=$(basename ${tablef%.sql})
+      local table
+      table=$(basename "${tablef%.sql}")
       local table_bk=${table}_bk
       echo
       echo "drop table if exists $table_bk;"
       echo "create table $table_bk as select * from $table;"
-      cat <$tablef
-      local cols=$(cols)
+      cat <"$tablef"
+      local cols
+      cols=$(cols)
       echo "insert into $table($cols) select $cols from $table_bk;"
     done
 }

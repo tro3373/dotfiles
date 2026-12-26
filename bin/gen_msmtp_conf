@@ -29,7 +29,7 @@ gmail_passwd=
 add_args() { args+=("$@"); }
 
 check() {
-  exit_if_exist $msmtprc
+  exit_if_exist "$msmtprc"
 }
 
 exit_if_exist() {
@@ -90,13 +90,13 @@ output_conf() {
     return
   fi
   cat - |
-    tee -a $msmtprc
+    tee -a "$msmtprc"
 }
 
 main() {
   initialize "$@"
   cat_conf | output_conf
-  $dummy chmod 600 $msmtprc
+  $dummy chmod 600 "$msmtprc"
   echo "Done. $msmtprc generated"
 }
 main "$@"

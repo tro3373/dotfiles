@@ -45,7 +45,7 @@ initialize() {
 }
 
 ls_rest_apis() {
-  aws --profile $profile \
+  aws --profile "$profile" \
     apigateway get-rest-apis |
     # jq '.items[] | { id:.id, name: .name }'
     jq -r '.items[] | .id+" "+.name' |
@@ -55,8 +55,8 @@ ls_rest_apis() {
 get_stage_name() {
   while read -r api_id api_name; do
     [[ -z $api_id ]] && continue
-    aws --profile $profile \
-      apigateway get-stages --rest-api-id $api_id |
+    aws --profile "$profile" \
+      apigateway get-stages --rest-api-id "$api_id" |
       jq -r '.item[].stageName' |
       handle_stages
   done
@@ -72,20 +72,20 @@ get_swagger_json() {
   while read -r stage; do
     [[ -z $stage ]] && continue
     echo "==> Getting $api_name($api_id) stage:$stage" 1>&2
-    aws --profile $profile \
+    aws --profile "$profile" \
       apigateway get-export \
       --parameters extensions='apigateway' \
-      --rest-api-id $api_id \
-      --stage-name $stage \
-      --export-type swagger $swaggerd/$stage.json
+      --rest-api-id "$api_id" \
+      --stage-name "$stage" \
+      --export-type swagger $swaggerd/"$stage".json
   done
 }
 get_url_path() {
   while read -r stage; do
     [[ -z $stage ]] && continue
     echo "==> Getting $api_name($api_id) stage:$stage" 1>&2
-    aws --profile $profile \
-      apigateway get-resources --rest-api-id $api_id |
+    aws --profile "$profile" \
+      apigateway get-resources --rest-api-id "$api_id" |
       # jq '.items[] | select(has("resourceMethods"))'
       # jq '.items[] | select(has("resourceMethods")) | { id:.id, path:.path }'
       # jq -r '.items[] | select(has("resourceMethods")) | .id+" "+.path'
@@ -105,11 +105,11 @@ get_reqmap() {
   while read -r stage; do
     [[ -z $stage ]] && continue
     echo "==> Getting $api_name($api_id) stage:$stage" 1>&2
-    aws --profile $profile \
+    aws --profile "$profile" \
       apigateway get-integration \
-      --rest-api-id $api_id \
-      --resource-id $res_id \
-      --http-method $method |
+      --rest-api-id "$api_id" \
+      --resource-id "$res_id" \
+      --http-method "$method" |
       jq -r '.requestTemplates["application/json"]' |
       grep ":" |
       cut -d":" -f1 |
@@ -119,11 +119,11 @@ get_reqmap() {
 get_lambda_urls() {
   while read -r res_id path method; do
     [[ -z $res_id ]] && continue
-    aws --profile $profile \
+    aws --profile "$profile" \
       apigateway get-integration \
-      --rest-api-id $api_id \
-      --resource-id $res_id \
-      --http-method $method |
+      --rest-api-id "$api_id" \
+      --resource-id "$res_id" \
+      --http-method "$method" |
       jq -r '.uri' |
       sed -e 's,^.*function:\(.*\)/.*$,\1,g' |
       while read -r lambda; do

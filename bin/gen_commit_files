@@ -27,7 +27,7 @@ out_root_name=GeneratedSources
 commit_id=
 out_dir=
 
-has() { command -v ${1} >&/dev/null; }
+has() { command -v "${1}" >&/dev/null; }
 
 is_win() {
   local ostype="$OSTYPE"
@@ -55,7 +55,8 @@ is_git_directory_for_win() {
 
 is_git_directory() {
   is_win && return "$(is_git_directory_for_win)"
-  local result=$(git rev-parse --is-inside-work-tree 2>/dev/null)
+  local result
+  result=$(git rev-parse --is-inside-work-tree 2>/dev/null)
   if [[ $result == "true" ]]; then
     return 0
   fi
@@ -92,35 +93,36 @@ get_realpath() {
   local backup=
   while true; do
     local cmd='cd '$target
-    if eval $cmd >/dev/null 2>&1; then
-      target=$(eval $cmd && pwd)
+    if eval "$cmd" >/dev/null 2>&1; then
+      target=$(eval "$cmd" && pwd)
       break
     fi
     if [[ -z $target ]]; then
       echo "error"
       exit 1
     fi
-    local b=$(basename $target)
+    local b
+    b=$(basename "$target")
     [[ -n $backup ]] && backup="/$backup"
     backup="$b$backup"
-    target=$(dirname $target)
+    target=$(dirname "$target")
   done
   local res=$target/$backup
   if [[ $target == "/" ]]; then
     res=/$backup
   fi
-  echo $res
+  echo "$res"
 }
 
 make_remove_output_dir() {
   if [[ -z $out_dir ]]; then
     out_dir=.
   fi
-  out_dir="$(get_realpath $out_dir)"
+  out_dir="$(get_realpath "$out_dir")"
   out_dir=$out_dir/$out_root_name
   if [[ -e $out_dir ]]; then
     echo "===> Deleting $out_dir"
-    rm -rf $out_dir
+    rm -rf "$out_dir"
   fi
 }
 
@@ -133,21 +135,21 @@ initialize() {
 
 cp_file() {
   if [[ ! -e $out_dir ]]; then
-    mkdir -p $out_dir
+    mkdir -p "$out_dir"
   fi
   if [[ ! -e $1 ]]; then
     echo "==> [ NG ] $1"
     return
   fi
   echo "==> [ OK ] $1"
-  cp --parent "$1" $out_dir
+  cp --parent "$1" "$out_dir"
 }
 
 main() {
   initialize "$@"
-  cd $git_root
+  cd "$git_root" || exit 1
   # modified_files=$(git diff-tree --no-commit-id --name-only -r $commit_id)
-  modified_files=$(git show --pretty="" --name-only $commit_id)
+  modified_files=$(git show --pretty="" --name-only "$commit_id")
   for f in $modified_files; do
     cp_file "$f"
   done

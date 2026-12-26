@@ -10,7 +10,6 @@
 
 readonly protected_branches=(develop main master)
 readonly log_format='%Cred%h %Cgreen(%cd)%Creset -%C(yellow)%d%Creset %s %C(bold blue)<%an>%Creset'
-# shellcheck disable=SC1091
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/fzf_pick"
 
 initialize() {
@@ -52,7 +51,7 @@ resolve_base_ref() {
 }
 
 has_origin() {
-  git remote | grep -qx origin
+  grep -qx origin < <(git remote)
 }
 
 # 候補は 1 行 1 件の `<state>\t<kind>\t<name>\t<reason>`。

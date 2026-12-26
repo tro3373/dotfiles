@@ -4,7 +4,8 @@
 # readonly command_name=$(basename $0)
 
 cat_example() {
-  local _unix=$(date +%s)
+  local _unix
+  _unix=$(date +%s)
   cat <<EOF
 date +%Y-%m-%d_%H-%M-%S
 date +%Y-%m-%d_%H-%M-%S -r $0
@@ -21,7 +22,7 @@ main() {
     while read -r line; do
       [[ -z $line ]] && continue
       [[ $line =~ ^#.* ]] && continue
-      echo "$line => $(eval $line)"
+      echo "$line => $(eval "$line")"
     done
 }
 main "$@"

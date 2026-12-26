@@ -36,15 +36,8 @@
 #
 # む際に特に便利です。
 
-_log() {
-  # shellcheck disable=SC2145
-  echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | ink "$1"
-}
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 log() { _log cyan "$*"; }
-error() {
-  _log red "$*"
-  exit 1
-}
 by_read_tree() {
   git remote add -f "$repo" "$_path"
   git merge -s ours --allow-unrelated-histories --no-commit "$repo/$br"
@@ -67,10 +60,10 @@ by_mv() {
 }
 main() {
   if ! git rev-parse --is-inside-work-tree >&/dev/null; then
-    error "Not in git repository"
+    die "Not in git repository"
   fi
   if [[ ! -p /dev/stdin ]]; then
-    error "Specify exisiting repo path as stdin"
+    die "Specify exisiting repo path as stdin"
   fi
   cat - |
     while read -r _path; do

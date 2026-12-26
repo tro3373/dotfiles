@@ -24,7 +24,7 @@ package_name=
 pull_file=
 device_connected=0
 
-has() { command -v ${1} >&/dev/null; }
+has() { command -v "${1}" >&/dev/null; }
 
 add_args() {
   args=("${args[@]}" "$@")
@@ -53,7 +53,8 @@ initialize() {
 }
 
 check_connected() {
-  local count=$(adb devices | grep -v "List of devices attached" | grep -c device)
+  local count
+  count=$(adb devices | grep -v "List of devices attached" | grep -c device)
   if [[ $count -eq 0 ]]; then
     echo "No device connected." 1>&2
     exit 1
@@ -92,6 +93,6 @@ check() {
 main() {
   initialize "$@"
   check
-  adb exec-out run-as $package_name cat $pull_file >file
+  adb exec-out run-as "$package_name" cat "$pull_file" >file
 }
 main "$@"

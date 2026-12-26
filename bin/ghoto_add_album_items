@@ -73,21 +73,8 @@ tee_if_dstf() {
   cat - | tee -a "$dstf"
 }
 add_args() { args+=("$@"); }
-hass() {
-  for arg in "$@"; do
-    has "$arg" && continue
-    error "No $arg command exist."
-  done
-}
-_log() {
-  # shellcheck disable=SC2145
-  echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | ink "$1"
-}
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 log() { _log yellow "$*"; }
-error() {
-  _log red "$*"
-  exit 1
-}
 
 read_json_value() {
   cat <"$json" | jq -r ".web.$1"
@@ -96,7 +83,7 @@ read_json_value() {
 set_json_path() {
   json=$(find "$script_dir"/secret/webclient/ -maxdepth 1 -mindepth 1 -type f -name "client_secret_*json" | head -1)
   if [[ -z $json ]]; then
-    error "No cred json exist"
+    die "No cred json exist"
   fi
 }
 
@@ -143,7 +130,7 @@ update_cnf() {
   echo -e "$_stdin"
   log "<<<<<"
   if echo -e "$_stdin" | grep error >&/dev/null; then
-    error "Failed to update_cnf"
+    die "Failed to update_cnf"
   fi
   echo -e "$_stdin" | jq "$_query" |
     while read -r val; do
@@ -295,11 +282,11 @@ add_album() {
   album_id="$1"
   album_nm="$2"
   if ! grep "$album_nm" "$script_dir"/albums.existItems >&/dev/null; then
-    error "==> No item album name:$album_nm"
+    die "==> No item album name:$album_nm"
   fi
   item_id_csv=$(to_item_id_csv)
   if [[ -z $item_id_csv ]]; then
-    error "==> No item csv album name:$album_nm"
+    die "==> No item csv album name:$album_nm"
   fi
   log "==> Adding items to Album name:$album_nm"
   log "======> Album id:$album_id"

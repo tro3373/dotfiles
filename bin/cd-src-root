@@ -21,7 +21,6 @@
 script_dir=$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")" && pwd) && readonly script_dir
 # セッション名をここで組み立てない。別々だと同じ worktree に
 # 名前違いのセッションが 2 つできる。
-# shellcheck disable=SC1091
 source "${script_dir}/lib/tmux_session_name"
 
 session_exists() {

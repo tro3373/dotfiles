@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 
-readonly current_dir=$(pwd)
+current_dir=$(pwd) && readonly current_dir
 
 searchf() {
-  local paths=("$@" $current_dir/mongo.log /var/log/mongodb/mongo.log)
+  local paths=("$@" "$current_dir/mongo.log" /var/log/mongodb/mongo.log)
   for path in "${paths[@]}"; do
-    [[ -e $path ]] && echo $path && break
+    [[ ! -e $path ]] && continue
+    echo "$path"
+    break
   done
 }
 
@@ -18,7 +20,7 @@ fire() {
     echo "No such file exist. $f"
     exit 1
   fi
-  cat <$f
+  cat <"$f"
 }
 
 main() {

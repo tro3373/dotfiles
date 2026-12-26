@@ -51,15 +51,7 @@ EOF
 
 readonly depends=(curl jq)
 
-has() { command -v "${1}" >&/dev/null; }
-hass() { for arg in "$@"; do has "${arg}" || error "==> No ${arg} command exist."; done; }
-_ink() { if has ink; then ink "$@"; else cat - 1>&2; fi; }
-# shellcheck disable=SC2145
-_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
-log() { _log white "$*"; }
-info() { _log cyan "$*"; }
-warn() { _log yellow "$*"; }
-error() { _log red "$*" && exit 1; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 # curl を発行コマンドのログ付きで実行する。info は stderr 出力 (ink/_ink とも
 # 1>&2) なのでコマンド置換に混ざらない。トークンは頭 3 文字だけ残してマスクする。
@@ -99,12 +91,12 @@ to_api_node_id() {
     [[ -z ${id} ]] && continue
     id="${id//-/:}"
     if [[ ! ${id} =~ ^[0-9]+:[0-9]+$ ]]; then
-      error "==> Error: node-id の形式が不正です: ${id} (期待: 1234:5678 または 1234-5678)"
+      die "==> Error: node-id の形式が不正です: ${id} (期待: 1234:5678 または 1234-5678)"
     fi
     out+="${id},"
   done
   if [[ -z ${out} ]]; then
-    error "==> Error: 有効な node-id がありません"
+    die "==> Error: 有効な node-id がありません"
   fi
   echo "${out%,}"
 }
@@ -116,10 +108,10 @@ resolve_target() {
     local raw_node
     raw_node=$(extract_node_id "${positional[0]}")
     if [[ -z ${file_key} ]]; then
-      error "==> Error: URL から FILE_KEY を抽出できません: ${positional[0]}"
+      die "==> Error: URL から FILE_KEY を抽出できません: ${positional[0]}"
     fi
     if [[ -z ${raw_node} ]]; then
-      error "==> Error: URL に node-id がありません。フレームを右クリック → Copy link した URL を渡してください"
+      die "==> Error: URL に node-id がありません。フレームを右クリック → Copy link した URL を渡してください"
     fi
     node_id=$(to_api_node_id "${raw_node}")
     out_dir="${positional[1]:-figma_out}"
@@ -157,10 +149,10 @@ fetch_json() {
   if ! run_curl -fsS "${hdr[@]}" \
     "https://api.figma.com/v1/files/${file_key}/nodes?ids=${node_id}" \
     -o "${out_dir}/raw.json"; then
-    error "==> Error: Figma files API リクエストに失敗しました (FILE_KEY / FIGMA_TOKEN を確認してください)"
+    die "==> Error: Figma files API リクエストに失敗しました (FILE_KEY / FIGMA_TOKEN を確認してください)"
   fi
   if ! jq -e . "${out_dir}/raw.json" >/dev/null 2>&1; then
-    error "==> Error: raw.json が不正な JSON です (API レスポンスを確認してください)"
+    die "==> Error: raw.json が不正な JSON です (API レスポンスを確認してください)"
   fi
 }
 
@@ -170,7 +162,7 @@ filter_json() {
   local node_count
   node_count=$(jq '(.nodes | length) // 0' "${out_dir}/raw.json")
   if [[ ${node_count} -eq 0 ]]; then
-    error "==> Error: ノードが空です。node-id を確認してください (API 形式: ${node_id})"
+    die "==> Error: ノードが空です。node-id を確認してください (API 形式: ${node_id})"
   fi
   jq '[ .nodes[].document
         | recurse(.children[]?; .visible != false)
@@ -206,13 +198,13 @@ fetch_images() {
   local images_json
   if ! images_json=$(run_curl -fsS "${hdr[@]}" \
     "https://api.figma.com/v1/images/${file_key}?ids=${node_id}&format=png&scale=2"); then
-    error "==> Error: Figma images API リクエストに失敗しました"
+    die "==> Error: Figma images API リクエストに失敗しました"
   fi
 
   local api_err
   api_err=$(jq -r '.err // empty' <<<"${images_json}")
   if [[ -n ${api_err} ]]; then
-    error "==> Error: Figma images API エラー: ${api_err}"
+    die "==> Error: Figma images API エラー: ${api_err}"
   fi
 
   local -a ids
@@ -279,7 +271,7 @@ main() {
   hass "${depends[@]}"
 
   if [[ -z ${FIGMA_TOKEN:-} ]]; then
-    error "==> Error: FIGMA_TOKEN が未設定です。'export FIGMA_TOKEN=figd_xxx' を設定してください"
+    die "==> Error: FIGMA_TOKEN が未設定です。'export FIGMA_TOKEN=figd_xxx' を設定してください"
   fi
 
   local -a hdr=(-H "X-Figma-Token: ${FIGMA_TOKEN}")

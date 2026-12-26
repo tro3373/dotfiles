@@ -19,13 +19,13 @@ EOF
   exit "${rc}"
 }
 
-readonly current_dir=$(pwd)
+current_dir=$(pwd) && readonly current_dir
 readonly ignore_exts=(png csv jpg jpeg exe mp3 mp4)
 
 ignore_reg_exts=
 args=()
 
-has() { command -v ${1} >&/dev/null; }
+has() { command -v "${1}" >&/dev/null; }
 
 add_args() { args+=("$@"); }
 
@@ -59,7 +59,7 @@ set_ignore_reg_exts() {
 }
 
 show_encode() {
-  nkf --guess $line
+  nkf --guess "$line"
 }
 
 is_ignored() { [[ $line =~ $ignore_reg_exts ]]; }
@@ -69,22 +69,24 @@ is_convert_target() { ! is_ignored && [[ $unix -eq 1 || $dos -eq 1 ]]; }
 convert_file() {
   if [[ $unix -eq 1 ]]; then
     # convert to utf8,lf
-    nkf -Lu -w --overwrite $line
+    nkf -Lu -w --overwrite "$line"
     return
   fi
   # convert to shiftjis,crlf
-  nkf -Lw -s --overwrite $line
+  nkf -Lw -s --overwrite "$line"
 }
 
 handle_line() {
-  local src_enc=$(show_encode $line)
+  local src_enc
+  src_enc=$(show_encode "$line")
   if ! is_convert_target; then
     # show file encoding/line ending
     printf "% 18s: %s\n" "$src_enc" "$line"
     return
   fi
   convert_file
-  local dst_enc=$(show_encode $line)
+  local dst_enc
+  dst_enc=$(show_encode "$line")
   printf "% 40s: %s\n" "$src_enc => $dst_enc" "$line"
 }
 
@@ -96,11 +98,11 @@ handle_file() {
 
 handle_target() {
   if [[ -d $line ]]; then
-    handle_dir $line
+    handle_dir "$line"
     return
   fi
   if [[ -f $line ]]; then
-    echo $line | handle_file
+    echo "$line" | handle_file
   fi
 }
 

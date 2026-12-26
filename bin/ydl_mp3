@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-readonly current_dir=$(pwd)
+current_dir=$(pwd) && readonly current_dir
 
 main() {
   youtube-dl \

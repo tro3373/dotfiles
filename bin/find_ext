@@ -1,20 +1,23 @@
 #!/bin/bash
 
-target_dir=${PWD}
-if [ ! "$*" == "" ]; then
-  target_dir="$*"
-fi
+main() {
+  local target_dirs=("$@")
+  if [[ $# -eq 0 ]]; then
+    target_dirs=("$PWD")
+  fi
 
-list=$(find ${target_dir} -name ".git" -prune -o -type f -print)
-# -perm 755 => 755 パーミッションを探す
-# st=`find ${target_dir} -type f -perm 755`
-# not = !
-# list=`find ${target_dir} -type f ! -perm 755`
+  local list file filename ext_list=()
+  list=$(find "${target_dirs[@]}" -name ".git" -prune -o -type f -print)
+  # -perm 755 => 755 パーミッションを探す
+  # st=`find ${target_dir} -type f -perm 755`
+  # not = !
+  # list=`find ${target_dir} -type f ! -perm 755`
 
-for file in $list; do
-  filename=$(basename $file)
-  ext=${filename##*.}
-  ext_list=("${ext_list[@]}" "${ext}") # bash array
-done
+  for file in $list; do
+    filename=$(basename "$file")
+    ext_list+=("${filename##*.}")
+  done
 
-echo "${ext_list[@]}" | tr ' ' '\n' | sort | uniq -c | sort -n
+  echo "${ext_list[@]}" | tr ' ' '\n' | sort | uniq -c | sort -n
+}
+main "$@"

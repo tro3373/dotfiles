@@ -1,13 +1,6 @@
 #!/usr/bin/env -S bash -e
 
-has() { command -v "${1}" >&/dev/null; }
-_ink() { cat - | if has ink; then ink "$@"; else cat -; fi; }
-# shellcheck disable=SC2145
-_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
-log() { _log white "$*"; }
-info() { _log cyan "$*"; }
-warn() { _log yellow "$*"; }
-error() { _log red "$*" && exit 1; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 fire() {
   cat <"$src_file" |
@@ -29,10 +22,10 @@ gen_models() {
       info "==> Generating $dst"
       sed -n "$s,$e p" "$src_file" |
         gen_model >"$dst"
-    else
-      s=$_line_no
-      table_name=$_table_name
+      continue
     fi
+    s=$_line_no
+    table_name=$_table_name
   done < <(fire)
 }
 
@@ -97,17 +90,12 @@ get_nullable() {
 }
 
 get_type() {
-  if [[ $1 =~ varchar ]]; then
-    echo "str"
-  elif [[ $1 =~ int ]]; then
-    echo "int"
-  elif [[ $1 =~ double ]]; then
-    echo "float"
-  elif [[ $1 =~ bigint ]]; then
-    echo "int"
-  else
-    echo "str"
-  fi
+  case "$1" in
+    *varchar*) echo "str" ;;
+    *int*) echo "int" ;;
+    *double*) echo "float" ;;
+    *) echo "str" ;;
+  esac
 }
 
 gen_model() {
@@ -125,10 +113,10 @@ gen_model() {
 
 check() {
   if [[ -z $src_file || ! -e $src_file ]]; then
-    error "==> Specify exist dbml file"
+    die "==> Specify exist dbml file"
   fi
   if [[ -z $dst_dir || ! -e $dst_dir ]]; then
-    error "valid dst_dir is required"
+    die "valid dst_dir is required"
   fi
 }
 

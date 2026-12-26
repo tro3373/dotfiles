@@ -24,7 +24,8 @@ args=()
 mtp=0
 add_args() { args+=("$@"); }
 check() {
-  local _os=$(os)
+  local _os
+  _os=$(os)
   if [[ $_os != ubuntu ]]; then
     echo "Not supported." 1>&2
     exit 1

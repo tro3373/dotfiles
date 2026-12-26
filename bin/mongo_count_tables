@@ -4,34 +4,35 @@ host=localhost
 port=27017
 collection_group=${1:-example}
 table=${2:-tableName}
-readonly command_name=$(basename $0)
-readonly script_dir=$(
-  cd "$(dirname ${BASH_SOURCE:-$0})"
+command_name=$(basename "$0") && readonly command_name
+script_dir=$(
+  cd "$(dirname "${BASH_SOURCE:-$0}")"
   pwd
-)
-readonly timestamp=$(date +%Y%m%d_%H%M%S)
+) && readonly script_dir
+timestamp=$(date +%Y%m%d_%H%M%S) && readonly timestamp
 readonly logf=$script_dir/logs/$command_name.$timestamp.log
 
 q() {
   local _optdb=
   [[ -n $db ]] && _optdb=/$db
-  cat - | mongo --quiet $host:$port$_optdb
+  cat - | mongo --quiet $host:$port"$_optdb"
 }
 
 fire() {
   echo 'show dbs' |
     q |
-    grep $collection_group
+    grep "$collection_group"
 }
 
 main() {
   fire |
-    while read -r db size; do
+    while read -r db _; do
       [[ -z $db ]] && continue
       [[ $db =~ ^#.* ]] && continue
-      local cnt=$(echo "db.$table.count()" | q)
+      local cnt
+      cnt=$(echo "db.$table.count()" | q)
       echo -e "$db\t$table\t$cnt"
     done
 }
 
-main "$@" | tee -a $logf
+main "$@" | tee -a "$logf"

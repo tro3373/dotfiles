@@ -18,7 +18,6 @@ EOF
   exit "${rc}"
 }
 
-# shellcheck disable=SC1091
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/fzf_pick"
 
 initialize() {
@@ -80,7 +79,7 @@ render() {
 }
 
 prune_cache() {
-  if cut -f2 <<<"${selected}" | grep -qx cache; then
+  if grep -qx cache < <(cut -f2 <<<"${selected}"); then
     docker builder prune -f
   fi
 }
