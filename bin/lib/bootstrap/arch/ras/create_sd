@@ -4,6 +4,7 @@ command_name=$(basename "$0") && readonly command_name
 readonly url_ras=http://os.archlinuxarm.org/os/ArchLinuxARM-rpi-aarch64-latest.tar.gz
 readonly url_ras_boot=http://nj.us.mirror.archlinuxarm.org/aarch64/core/linux-rpi-6.12.11-3-aarch64.pkg.tar.xz
 script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd) && readonly script_dir
+# lint-ignore: uppercase read by the shell
 export PATH=$script_dir/../../../../:$PATH
 source "$script_dir"/../../../setup/funcs
 

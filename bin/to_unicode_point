@@ -12,14 +12,14 @@ to_unicode() {
   cat - |
     while read -r -N1 c; do
       d=$(echo -n "$c" | iconv -t UCS-2BE | xxd -p)
-      if [[ $d == "fffd" ]]; then
-        echo -n "$c" |
-          iconv -t UCS-4BE |
-          xxd -p |
-          xargs printf '\\U%s'
-      else
+      if [[ $d != "fffd" ]]; then
         printf '\\u%s' "$d"
+        continue
       fi
+      echo -n "$c" |
+        iconv -t UCS-4BE |
+        xxd -p |
+        xargs printf '\\U%s'
     done
 }
 from_unicode() {

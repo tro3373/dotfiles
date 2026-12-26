@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # see: Arch on WSLを構築する https://zenn.dev/kyoh86/articles/4bf6513aabe517
 
+if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
+  echo "==> Error: source して使う: ${BASH_SOURCE[0]}" >&2
+  exit 2
+fi
+
 _script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd) && readonly _script_dir
 source "$_script_dir/../funcs_arch"
 

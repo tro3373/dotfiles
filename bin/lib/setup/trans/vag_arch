@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 
+if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
+  echo "==> Error: source して使う: ${BASH_SOURCE[0]}" >&2
+  exit 2
+fi
+
 _script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd) && readonly _script_dir
 source "$_script_dir/../funcs_arch"
 
