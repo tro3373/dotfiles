@@ -556,13 +556,26 @@ test_open_cursor_on_waiting_row() {
   tmux new-session -d -s s2 -c "${work}/s2"
   tmux new-session -d -s s3 -c "${work}/s3" "${work}/claude 600"
   printf 'waiting' >"${TMUXS_MARKER_DIR}/$(tmux list-panes -t s3 -F '#{pane_id}')"
-  tmux new-session -d -s ui -x 160 -y 30 \
+  tmux new-session -d -s ui -c "${work}" -x 160 -y 30 \
     "TMUXS_MARKER_DIR='${TMUXS_MARKER_DIR}' FZF_DEFAULT_OPTS=\"--pointer='>' --gutter=' '\" '${tmuxs_bin}'; sleep 600"
 
   check 'open: 開いた直後のカーソルは waiting の s3' s3 "$(pointer_row s3)"
 
   tmux send-keys -t ui k k
   check 'open: 上へ動かせる' s1 "$(pointer_row s1)"
+  # 先頭の見出し行に乗らずに飛ばすので、端の行から反対の端の行へ回る。最後の行は、この一覧を開いた ui
+  local key
+  for key in Up:Down C-p:C-n C-k:C-j k:j; do
+    tmux send-keys -t ui "${key%:*}"
+    check "open: ${key%:*} は見出し行を飛ばす" ui "$(pointer_row ui)"
+    tmux send-keys -t ui "${key#*:}"
+    check "open: ${key#*:} は見出し行を飛ばす" s1 "$(pointer_row s1)"
+  done
+  tmux send-keys -t ui NPage
+  check 'open: PageDown で最後の行へ動く' ui "$(pointer_row ui)"
+  tmux send-keys -t ui PPage
+  check 'open: PageUp は見出し行に止まらない' s1 "$(pointer_row s1)"
+
   # s1 を kill した reload で、カーソルは同じ行位置 (詰まった後の s2) に残り、s3 へ戻らない
   tmux send-keys -t ui x
   check 'open: kill の reload でカーソルが waiting 行へ戻らない' s2 "$(pointer_row s2)"
