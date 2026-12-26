@@ -158,7 +158,7 @@ list_plain() {
 
 # マーカーを全消しする。list 系テストの前処理 (reset は hook 系専用)。
 clear_markers() {
-  rm -f "${TMUXS_MARKER_DIR}"/* 2>/dev/null || true
+  rm -f "${TMUXS_MARKER_DIR:?}"/* 2>/dev/null || true
 }
 
 # list 用 FAKE_PANES を組む。引数は (session pane_id path) の 3 つ組の繰り返し。
@@ -225,7 +225,7 @@ run_hook() {
 # 各 hook テスト前の共通リセット。マーカー・偽 tmux 状態・ログ・pane env を初期化する。
 reset() {
   clear_markers
-  rm -f "${FAKE_STATE_DIR}"/* 2>/dev/null || true
+  rm -f "${FAKE_STATE_DIR:?}"/* 2>/dev/null || true
   # tmux.conf 相当: 通常 status-style を seed (band_on がこれを退避し band_off で復元)。
   printf 'bg=colour234,fg=blue,default' >"${FAKE_STATE_DIR}/status-style"
   : >"${FAKE_TMUX_LOG}"
@@ -400,13 +400,13 @@ test_list_state_color_and_sort() {
   check 'list: waiting(B) でも列挙順のまま + 状態集約 (C=running)' \
     $'\talpha\nA\t    A  1w1p\nB\t    B  1w1p\nC\t    C  1w2p\nD\t    D  1w1p\nE\t    E  1w2p' "${stripped}"
   check 'list: B 行に waiting 背景色 (#E5AF1E)' yes \
-    "$(printf '%s' "${raw}" | grep -q '48;2;229;175;30' && echo yes || echo no)"
+    "$(grep -q '48;2;229;175;30' <<<"${raw}" && echo yes || echo no)"
   check 'list: C 行に running 背景色 (#799478)' yes \
-    "$(printf '%s' "${raw}" | grep -q '48;2;121;148;120' && echo yes || echo no)"
+    "$(grep -q '48;2;121;148;120' <<<"${raw}" && echo yes || echo no)"
   check 'list: D 行に idle 背景色 (#4E4E4E)' yes \
-    "$(printf '%s' "${raw}" | grep -q '48;2;78;78;78' && echo yes || echo no)"
+    "$(grep -q '48;2;78;78;78' <<<"${raw}" && echo yes || echo no)"
   check 'list: E 行に done 背景色 (#3E7A8C)' yes \
-    "$(printf '%s' "${raw}" | grep -q '48;2;62;122;140' && echo yes || echo no)"
+    "$(grep -q '48;2;62;122;140' <<<"${raw}" && echo yes || echo no)"
 }
 
 # 8. __preview はマーカー保持 pane のヘッダ帯を状態色に塗る。
@@ -422,9 +422,9 @@ test_preview_state_band() {
   raw=$(PATH="${fakebin}:${PATH}" "${tmuxs_bin}" __preview '4')
 
   check '__preview: waiting pane(%0) のヘッダ帯に waiting 色' yes \
-    "$(printf '%s' "${raw}" | grep -q '48;2;229;175;30' && echo yes || echo no)"
+    "$(grep -q '48;2;229;175;30' <<<"${raw}" && echo yes || echo no)"
   check '__preview: マーカー無し pane(%15) は従来の青背景帯 (44)' yes \
-    "$(printf '%s' "${raw}" | grep -q '1;30;44' && echo yes || echo no)"
+    "$(grep -q '1;30;44' <<<"${raw}" && echo yes || echo no)"
 }
 
 # 9. __switch は選択セッションへ switch 後、waiting pane があればそこへ focus を移す。
@@ -817,7 +817,7 @@ test_done_not_counted_as_waiting() {
   printf 'done' >"${TMUXS_MARKER_DIR}/%6"
   run_hook waiting
   check 'done は数えない: 自分の waiting だけで ⏳1' yes \
-    "$(opt @tmuxs_waiting | grep -q '⏳1' && echo yes || echo no)"
+    "$(grep -q '⏳1' <<<"$(opt @tmuxs_waiting)" && echo yes || echo no)"
   run_hook 'done'
   check 'waiting => done: @tmuxs_waiting を消灯' '__NONE__' "$(opt @tmuxs_waiting)"
   check 'waiting => done: @tmuxs_band を消灯' '__NONE__' "$(opt @tmuxs_band)"
@@ -837,7 +837,7 @@ test_indicator_set_then_cleared() {
 
   run_hook waiting
   check 'waiting: @tmuxs_waiting に ⏳1 を点灯' yes \
-    "$(opt @tmuxs_waiting | grep -q '⏳1' && echo yes || echo no)"
+    "$(grep -q '⏳1' <<<"$(opt @tmuxs_waiting)" && echo yes || echo no)"
 
   run_hook running
   check 'running(waiting 解消): @tmuxs_waiting を消灯 (unset)' \
@@ -862,7 +862,7 @@ test_indicator_counts_multiple() {
   printf 'waiting' >"${TMUXS_MARKER_DIR}/%6" # 別 pane が既に waiting
   run_hook waiting                           # 自分 %5 も waiting => 計 2
   check '複数 waiting: @tmuxs_waiting に ⏳2' yes \
-    "$(opt @tmuxs_waiting | grep -q '⏳2' && echo yes || echo no)"
+    "$(grep -q '⏳2' <<<"$(opt @tmuxs_waiting)" && echo yes || echo no)"
 }
 
 # 21. 黄色帯モード ON (band_enabled=1): waiting で @tmuxs_band=1 + status-style を黄色帯へ

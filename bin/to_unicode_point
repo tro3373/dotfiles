@@ -10,7 +10,7 @@ hass() {
 }
 to_unicode() {
   cat - |
-    while read -N1 c; do
+    while read -r -N1 c; do
       d=$(echo -n "$c" | iconv -t UCS-2BE | xxd -p)
       if [[ $d == "fffd" ]]; then
         echo -n "$c" |
@@ -23,7 +23,8 @@ to_unicode() {
     done
 }
 from_unicode() {
-  local stdin="$(cat <&0)"
+  local stdin
+  stdin="$(cat <&0)"
   echo -n -e "$stdin"
 }
 main() {

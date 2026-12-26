@@ -12,7 +12,7 @@ for_mac() {
   if [[ ! -e $iso ]]; then
     die "==> No iso file exist."
   fi
-  iso_base_name=$(basename $iso)
+  iso_base_name=$(basename "$iso")
   iso_base_name=${iso_base_name/.iso/}
   iso_base_name=${iso_base_name/.dmg/}
   dmg="$base_dir/$iso_base_name.dmg"
