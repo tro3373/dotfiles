@@ -26,7 +26,7 @@ main() {
   fi
   [[ -z $args ]] && echo "No remote specified." 1>&2 && exit 1
   for r in $args; do
-    ssh -tt "$r" < <(do_remote) #2>/dev/null
+    ssh -tt "$r" < <(do_remote)
   done
 }
 main "$@"

@@ -44,7 +44,7 @@ get_zips() {
     local dstd=$dst_root/$fname
     [[ ! -e $dstd ]] && mkdir -p "$dstd"
     printf '%s' "==> Downloading $fname .. " 1>&2
-    $dummy curl -fSsL -o "$dstd/$fname.zip" "$url" #|| echo "==> Failed to download $fname." 1>&2 && continue
+    $dummy curl -fSsL -o "$dstd/$fname.zip" "$url"
     printf "✔\n" 1>&2
     printf '%s' "==> Unzipping $fname .. " 1>&2
     $dummy unzip -q -d "$dstd" "$dstd/$fname.zip"

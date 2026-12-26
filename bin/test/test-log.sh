@@ -1,12 +1,5 @@
 #!/usr/bin/env bash
 
-# bin/lib/log のユニットテスト。
-#
-# 担保したいのは:
-#   * log・info・warn・die は、日時を付けた 1 行を色付きで stderr へ出す。stdout には出さない。
-#   * die と、command が足りない hass は、終了コード 1 で抜ける。
-#   * ink が無くても、メッセージは stderr に出る。
-
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir
 bin_dir=$(cd "${script_dir}/.." && pwd) && readonly bin_dir
 readonly esc=$'\033'
@@ -22,8 +15,6 @@ check() {
   printf 'ok   - %s\n' "${desc}"
 }
 
-# usage: run <PATH> <lib を source した後に打つ command>
-# stdout・stderr・終了コードを out・err・rc に入れる。日時は D に固定する。
 run() {
   local err_file="${tmp}/err"
   out=$(PATH="$1" "${BASH}" -c "date() { echo D; }; source '${bin_dir}/lib/log'; $2" 2>"${err_file}" </dev/null)

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# 日時と色付きのメッセージを標準エラーに出す関数と、command の有無を調べる関数。source して使う。
 
 if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
   echo "==> Error: source して使う: ${BASH_SOURCE[0]}" >&2
@@ -14,7 +13,6 @@ hass() {
   for arg in "$@"; do has "${arg}" || die "==> No ${arg} command exist."; done
 }
 
-# usage: _log <ink の色> <メッセージ>...
 _log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${*:2}" | _ink "$1"; }
 _ink() { if has ink; then ink "$@"; else cat - 1>&2; fi; }
 log() { _log white "$*"; }
