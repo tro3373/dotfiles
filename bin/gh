@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+
+real_gh() {
+  local candidate found=""
+  while IFS= read -r candidate; do
+    if [[ ${candidate} -ef ${BASH_SOURCE[0]} ]]; then
+      found=""
+      continue
+    fi
+    found="${found:-${candidate}}"
+  done < <(type -aP gh)
+  if [[ -z ${found} ]]; then
+    echo "==> Error: gh is not installed" >&2
+    return 127
+  fi
+  printf '%s\n' "${found}"
+}
+
+is_vendored_command() {
+  case "${1:-} ${2:-}" in
+    "skill install" | "skill add" | "skill update") return 0 ;;
+    "skills install" | "skills add" | "skills update") return 0 ;;
+  esac
+  return 1
+}
+
+stays_out_of_user_skills() {
+  local command="$1"
+  shift
+  while (($#)); do
+    case "$1" in
+      -h | --help | --help=true) return 0 ;;
+      --dir=?* | --scope=project) return 0 ;;
+      --dir) [[ -n ${2:-} ]] && return 0 ;;
+      --scope) [[ ${2:-} == project ]] && return 0 ;;
+      --dry-run | --dry-run=true) [[ ${command} == update ]] && return 0 ;;
+    esac
+    shift
+  done
+  return 1
+}
+
+vendor_skill() {
+  local command="$1" arg args=()
+  shift
+  if [[ ${command} != update ]]; then
+    exec "${vendor}" install "$@"
+  fi
+  for arg in "$@"; do
+    [[ ${arg} == --all || ${arg} == --all=true ]] && continue
+    args+=("${arg}")
+  done
+  exec "${vendor}" update "${args[@]}"
+}
+
+main() {
+  set -euo pipefail
+  local vendor="${HOME}/.agent-config/bin/vendor_skill.py" gh
+  if is_vendored_command "$@" && [[ -x ${vendor} ]] && ! stays_out_of_user_skills "${@:2}"; then
+    vendor_skill "${@:2}"
+  fi
+  gh=$(real_gh)
+  exec "${gh}" "$@"
+}
+main "$@"
