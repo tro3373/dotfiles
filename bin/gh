@@ -48,7 +48,7 @@ parse_arguments() {
 }
 
 needs_inspection() {
-  [[ ${words[*]:0:2} =~ ^skills?\ (install|add|update)$ ]] || return 1
+  [[ ! ${words[*]:0:2} =~ ^skills?\ (install|add|update)$ ]] && return 1
   [[ ! -x ${vendor} || ${options["--help"]:-} == true || -n ${options["--dir"]:-} ]] && return 1
   if [[ ${words[1]} == update ]]; then
     [[ ${options["--dry-run"]:-} != true ]]
