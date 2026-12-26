@@ -30,25 +30,20 @@ EOF
 head_wip=0
 base=""
 
-has() { command -v "${1}" >&/dev/null; }
-_ink() { if has ink; then ink "$@"; else cat - 1>&2; fi; }
-# shellcheck disable=SC2145
-_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
-info() { _log cyan "$*"; }
-error() { _log red "$*" && exit 1; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 initialize() {
   case "${1:-}" in
     '') ;;
     -h | --help) usage 0 ;;
-    *) error "==> Error: unexpected argument: $1. This command takes no arguments and creates no commit." ;;
+    *) die "==> Error: unexpected argument: $1. This command takes no arguments and creates no commit." ;;
   esac
   set -euo pipefail
 }
 
 verify_repo() {
   if ! git rev-parse --git-dir >/dev/null 2>&1; then
-    error "==> Error: not a git repository."
+    die "==> Error: not a git repository."
   fi
 }
 
@@ -74,32 +69,32 @@ verify_wip_run() {
     info "==> No wip: commits found. Nothing to squash."
     exit 0
   fi
-  error "==> Error: ${local_wip} unpushed wip: commit(s) exist but a non-wip commit sits on top of the run. Move it off the tip first."
+  die "==> Error: ${local_wip} unpushed wip: commit(s) exist but a non-wip commit sits on top of the run. Move it off the tip first."
 }
 
 # Inspect the exact range reset --soft is about to discard. Counting the head
 # run alone would miss commits reachable only through a merge's second parent.
 verify_squash_range() {
   if ! git rev-parse --verify --quiet "${base}^{commit}" >/dev/null; then
-    error "==> Error: every commit in this repository is a wip: commit. Cannot squash without a base commit."
+    die "==> Error: every commit in this repository is a wip: commit. Cannot squash without a base commit."
   fi
 
   local total unpushed non_wip
   total=$(git rev-list --count "${base}..HEAD")
   unpushed=$(git rev-list --count "${base}..HEAD" --not --remotes)
   if [[ ${total} -ne ${unpushed} ]]; then
-    error "==> Error: ${base}..HEAD contains published commits. Refusing to rewrite them."
+    die "==> Error: ${base}..HEAD contains published commits. Refusing to rewrite them."
   fi
 
   non_wip=$(git log --format=%s "${base}..HEAD" | grep -cv '^wip:' || true)
   if [[ ${non_wip} -gt 0 ]]; then
-    error "==> Error: ${base}..HEAD contains ${non_wip} non-wip commit(s), reachable through a merge. Squash them manually."
+    die "==> Error: ${base}..HEAD contains ${non_wip} non-wip commit(s), reachable through a merge. Squash them manually."
   fi
 
   # Nothing would end up staged, and the caller's commit step would then look
   # at unrelated changes instead.
   if git diff --quiet "${base}" HEAD; then
-    error "==> Error: the wip: commits cancel out to no net change. Drop them with: git reset --hard ${base}"
+    die "==> Error: the wip: commits cancel out to no net change. Drop them with: git reset --hard ${base}"
   fi
 }
 
@@ -107,7 +102,7 @@ verify_squash_range() {
 # staged would be recorded together with the wip: changes.
 verify_clean_index() {
   if ! git diff --cached --quiet; then
-    error "==> Error: staged changes would be swept into the squash. Commit or unstage them first."
+    die "==> Error: staged changes would be swept into the squash. Commit or unstage them first."
   fi
 }
 

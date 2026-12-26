@@ -56,16 +56,7 @@ base_only=0
 assume_yes=0
 request=PR
 
-has() { command -v "${1}" >&/dev/null; }
-hass() { for _arg in "$@"; do has "$_arg" || die "==> No $_arg command exist."; done; }
-_ink() { if has ink; then ink "$@"; else cat - 1>&2; fi; }
-#_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") $(test ! -t 0 && cat -) ${@:2}" | _ink "$1"; }
-# shellcheck disable=SC2145
-_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
-log() { _log white "$*"; }
-info() { _log cyan "$*"; }
-warn() { _log yellow "$*"; }
-die() { _log red "$*" && exit 1; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 initialize() {
   local positionals=()
   while true; do

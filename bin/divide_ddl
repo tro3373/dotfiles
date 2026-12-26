@@ -53,13 +53,7 @@ check() {
   fi
 }
 
-has() { command -v "${1}" >&/dev/null; }
-_ink() { cat - | if has ink; then ink "$@"; else cat -; fi; }
-# shellcheck disable=SC2145
-_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
-log() { _log white "$*"; }
-info() { _log cyan "$*"; }
-warn() { _log yellow "$*"; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 cat_ddl_start_end_no() {
   local p

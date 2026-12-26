@@ -2,14 +2,7 @@
 
 current_dir=$(pwd) && readonly current_dir
 
-has() { command -v "${1}" >&/dev/null; }
-_ink() { cat - | if has ink; then ink "$@"; else cat -; fi; }
-# shellcheck disable=SC2145
-_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
-log() { _log white "$*"; }
-info() { _log cyan "$*"; }
-warn() { _log yellow "$*"; }
-error() { _log red "$*" && exit 1; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 get_class_names() {
   # ex) class Sample(BaseModel, table=True):  # type: ignore
@@ -56,7 +49,7 @@ EOF
 
 check() {
   if [[ -z $src_dir || ! -e $src_dir ]]; then
-    error "==> Specify exist directory"
+    die "==> Specify exist directory"
   fi
 }
 

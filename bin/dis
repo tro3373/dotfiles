@@ -61,17 +61,7 @@ title=""
 description=""
 
 # ヘルパー関数
-has() { command -v "${1}" >&/dev/null; }
-_ink() { cat - | if has ink; then ink "$@"; else cat -; fi; }
-# shellcheck disable=SC2145
-_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
-log() { _log white "$*"; }
-info() { _log cyan "$*"; }
-warn() { _log yellow "$*"; }
-error() {
-  _log red "$*"
-  exit 1
-}
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 # jqを使用した安全なJSON生成
 create_simple_json() {
@@ -113,7 +103,7 @@ create_message_json() {
 # Discord Webhookで投稿
 post_via_webhook() {
   local webhook_url="${DISCORD_WEBHOOK_URL}"
-  [[ -z $webhook_url ]] && error "DISCORD_WEBHOOK_URLが設定されていません"
+  [[ -z $webhook_url ]] && die "DISCORD_WEBHOOK_URLが設定されていません"
 
   local json_data
   json_data=$(create_message_json)
@@ -126,7 +116,7 @@ post_via_webhook() {
     -d "$json_data")
 
   if [[ -n $response ]]; then
-    error "❌ 投稿失敗: $response"
+    die "❌ 投稿失敗: $response"
   fi
   info "✅ 投稿成功！"
 }
@@ -136,8 +126,8 @@ post_via_bot() {
   local bot_token="${DISCORD_BOT_TOKEN}"
   local channel_id="${DISCORD_CHANNEL_ID}"
 
-  [[ -z $bot_token ]] && error "DISCORD_BOT_TOKENが設定されていません"
-  [[ -z $channel_id ]] && error "DISCORD_CHANNEL_IDが設定されていません"
+  [[ -z $bot_token ]] && die "DISCORD_BOT_TOKENが設定されていません"
+  [[ -z $channel_id ]] && die "DISCORD_CHANNEL_IDが設定されていません"
 
   local json_data
   json_data=$(create_message_json)
@@ -151,7 +141,7 @@ post_via_bot() {
     -d "$json_data")
 
   if ! echo "$response" | grep -q '"id"'; then
-    error "❌ 投稿失敗: $response"
+    die "❌ 投稿失敗: $response"
   fi
   info "✅ 投稿成功！"
 }
@@ -201,7 +191,7 @@ initialize() {
       -e | --embed) mode="embed" && use_embed=1 ;;
       -t | --title) shift && title="$1" ;;
       -d | --description) shift && description="$1" ;;
-      -*) error "不明なオプション: $1" ;;
+      -*) die "不明なオプション: $1" ;;
       *) message="$message $1" ;;
     esac
     shift
@@ -215,7 +205,7 @@ initialize() {
 
   # 必須チェック
   if [[ -z $message && -z $description ]]; then
-    error "メッセージまたは説明文を指定してください"
+    die "メッセージまたは説明文を指定してください"
   fi
 
   # Bot modeの設定
@@ -249,7 +239,7 @@ main() {
       post_via_bot
       ;;
     *)
-      error "不明なモード: $mode"
+      die "不明なモード: $mode"
       ;;
   esac
 }

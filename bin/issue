@@ -33,13 +33,7 @@ mode=open
 file=
 title=
 md_indent_bin=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/md_indent && readonly md_indent_bin
-has() { command -v "${1}" >&/dev/null; }
-hass() { for _arg in "$@"; do has "$_arg" || die "==> No $_arg command exist."; done; }
-_ink() { if has ink; then ink "$@"; else cat - 1>&2; fi; }
-# shellcheck disable=SC2145
-_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
-info() { _log cyan "$*"; }
-die() { _log red "$*" && exit 1; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 parse_args() {
   # 綴り違いを黙って読み飛ばすと、意図しないモードや repo で動くので知らない引数は落とす。

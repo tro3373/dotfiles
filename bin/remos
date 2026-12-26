@@ -47,17 +47,8 @@ readonly depends=(git rsync)
 args=()
 cmds=()
 
-# shellcheck disable=SC2145
-_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | ink "$1"; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 log() { _log cyan "$*"; }
-error() { _log red "$*" && exit 1; }
-has() { command -v "${1}" >&/dev/null; }
-hass() {
-  for arg in "$@"; do
-    has "$arg" && continue
-    error "==> No $arg command exist."
-  done
-}
 add_args() { args+=("$@"); }
 add_cmds() { cmds+=("$@"); }
 add_excludes() { excludes+=("$@"); }
@@ -87,14 +78,14 @@ initialize() {
 
   src=$(get_src_root)
   if [[ -z $src || ! -e $src ]]; then
-    error "==> You Not in git repository. $(pwd)"
+    die "==> You Not in git repository. $(pwd)"
   fi
   if [[ -z $mode ]]; then
-    error "==> Specify push or pull."
+    die "==> Specify push or pull."
   fi
 
   read -r _ dst _excludes < <(cat <"$cnf" | grep -E "^${src}[ 	]" | head -1)
-  [[ -z $dst ]] && error "No dst path defined for $src in $cnf"
+  [[ -z $dst ]] && die "No dst path defined for $src in $cnf"
   [[ -n $_excludes ]] &&
     for _exclude in $_excludes; do
       add_excludes "$_exclude"

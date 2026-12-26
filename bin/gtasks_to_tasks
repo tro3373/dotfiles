@@ -32,18 +32,7 @@ readonly depends=(gog jq git base64)
 gog_complete_enabled=0
 gog_use_client_id="${GOG_USE_CLIENT_ID:-private}"
 
-has() { command -v "${1}" >&/dev/null; }
-hass() {
-  local arg
-  for arg in "$@"; do has "$arg" || error "==> No $arg command exist."; done
-}
-_ink() { if has ink; then ink "$@"; else cat - 1>&2; fi; }
-# shellcheck disable=SC2145
-_log() { echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | _ink "$1"; }
-log() { _log white "$*"; }
-info() { _log cyan "$*"; }
-warn() { _log yellow "$*"; }
-error() { _log red "$*" && exit 1; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 # RFC3339 (UTC) タイムスタンプを JST の "[YYYY-MM-DD HH:MM:SS] " 形式に変換する。
 # 空文字/null/変換失敗時は空文字を返し、呼び出し側でそのまま prefix に使えるようにする。
@@ -62,7 +51,7 @@ emit_task_block() {
   local notes_indent="${3:-}"
 
   if [[ -z ${task_json} ]]; then
-    error "==> Error: emit_task_block: task_json required"
+    die "==> Error: emit_task_block: task_json required"
   fi
 
   local title notes links_json updated
@@ -114,7 +103,7 @@ format_task() {
   local subtasks_json="${2:-"[]"}"
 
   if [[ -z ${task_json} ]]; then
-    error "==> Error: format_task: task_json required"
+    die "==> Error: format_task: task_json required"
   fi
 
   emit_task_block "${task_json}" "" "  " || return 1
@@ -216,7 +205,7 @@ stream_target_bundles() {
 emit_from_bundle() {
   local bundle_b64="${1:-}"
   if [[ -z ${bundle_b64} ]]; then
-    error "==> Error: emit_from_bundle: bundle_b64 required"
+    die "==> Error: emit_from_bundle: bundle_b64 required"
   fi
   local bundle_json
   bundle_json=$(printf '%s' "${bundle_b64}" | base64 -d) || return 1
@@ -230,7 +219,7 @@ complete_tasks() {
   local list_id="${1:-}"
   shift || true
   if [[ -z ${list_id} || $# -eq 0 ]]; then
-    error "==> Error: complete_tasks: list_id and task_ids required"
+    die "==> Error: complete_tasks: list_id and task_ids required"
   fi
   local task_id
   for task_id in "$@"; do
@@ -250,7 +239,7 @@ run() {
   local list_id
   list_id=$(resolve_list_id "${arg_list_id}")
   if [[ -z ${list_id} ]]; then
-    error "==> No list selected. Aborted."
+    die "==> No list selected. Aborted."
   fi
 
   info "==> 📋 Fetching tasks from list: ${list_id}"
@@ -266,7 +255,7 @@ run() {
   done < <(stream_target_bundles "${list_id}" "${arg_task_id}")
 
   if ((count == 0)); then
-    error "==> No task selected. Aborted."
+    die "==> No task selected. Aborted."
   fi
 
   info "==> ✅ Output ${count} task(s)"
@@ -308,7 +297,7 @@ main() {
   done
 
   hass "${depends[@]}"
-  is_gog_valid || error "==> Error: you need to re-auth gog for client '$gog_use_client_id'"
+  is_gog_valid || die "==> Error: you need to re-auth gog for client '$gog_use_client_id'"
   run "${positional[@]+"${positional[@]}"}"
 }
 

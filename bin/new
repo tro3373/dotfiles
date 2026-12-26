@@ -43,15 +43,10 @@ dst_files=()
 
 # is_dummy() { [[ -n $dummy ]]; }
 is_mode_bash() { [[ $mode == "bash" ]]; }
-has() { command -v "${1}" >&/dev/null; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 add_args() { args+=("$@"); }
 add_dst_files() { dst_files+=("$@"); }
-_log() {
-  # shellcheck disable=SC2145
-  echo "$(date +"%Y-%m-%d %H:%M:%S") ${@:2}" | ink "$1"
-}
 log() { _log cyan "$*"; }
-warn() { _log yellow "$*"; }
 
 mkdir_if_needed() {
   [[ -e $1 ]] && return
