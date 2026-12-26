@@ -131,7 +131,9 @@ newest_config() {
   local dir=$1 newest="" f
   for f in "${dir}"/.config*.yml; do
     [[ ! -f ${f} ]] && continue
-    [[ -z ${newest} || ${f} -nt ${newest} ]] && newest=${f}
+    if [[ -z ${newest} || ${f} -nt ${newest} ]]; then
+      newest=${f}
+    fi
   done
   printf '%s\n' "${newest}"
 }

@@ -6,11 +6,15 @@ source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 wallpapers() {
   find "$src_dir"/ -maxdepth 1 -mindepth 1 -type f |
-    if [[ -n $next_img_path ]]; then
-      cat - | grep -v "$next_img_path"
-    else
-      cat -
-    fi
+    except_current
+}
+
+except_current() {
+  if [[ -z $next_img_path ]]; then
+    cat -
+    return
+  fi
+  grep -v "$next_img_path"
 }
 
 next_img() {

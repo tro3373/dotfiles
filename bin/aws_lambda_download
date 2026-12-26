@@ -61,15 +61,19 @@ get_zips() {
   done
 }
 
+select_functions() {
+  if [[ ! -e $func ]]; then
+    cat -
+    return
+  fi
+  fzf -q "$1" -m
+}
+
 download_lambdas() {
   local d
   d="$(basename "$current_dir")"
   ls_functions |
-    if [[ -e $func ]]; then
-      cat - | fzf -q "$d" -m
-    else
-      cat -
-    fi |
+    select_functions "$d" |
     get_urls |
     get_zips
 }

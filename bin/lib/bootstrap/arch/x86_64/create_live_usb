@@ -6,6 +6,7 @@ script_dir=$(
   cd "$(dirname "${BASH_SOURCE:-$0}")" || exit 1
   pwd
 ) && readonly script_dir
+# lint-ignore: uppercase read by the shell
 export PATH=$script_dir/../../../../:$PATH
 source "$script_dir/../../../setup/funcs"
 

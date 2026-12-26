@@ -23,12 +23,16 @@ divide() {
       local rows=$((end - sta))
       echo -e "$stdin" |
         tail -n +"$sta" |
-        if [[ -z $end ]]; then
-          cat -
-        else
-          cat - | head -$rows
-        fi >"$work_dir/$table.sql"
+        take_rows >"$work_dir/$table.sql"
     done
+}
+
+take_rows() {
+  if [[ -z $end ]]; then
+    cat -
+    return
+  fi
+  head -$rows
 }
 
 cols() {

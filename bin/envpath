@@ -1,36 +1,14 @@
 #!/bin/bash
 
-#split_dump() {
-#    target="$@"
-#    for tmp in `echo $target |sed -e 's/:/ /g'`; do
-#        echo $tmp
-#    done
-#}
-#split_dump $PATH
-if [ -n "$PATH" ]; then
-  old_PATH="$PATH:"
-  # shellcheck disable=SC2123
-  PATH=
-  while [ -n "$old_PATH" ]; do
-    x="${old_PATH%%:*}" # the first remaining entry
-    # the case of non-exsiting path direcotry
-    if [ ! -d "$x" ]; then
-      x=""
-    fi
-
-    case "$PATH": in
-      *:"$x":*) ;;
-        # already there
-      *)
-        PATH="$PATH:$x"
-        ;; # not there yet
-    esac
-    old_PATH="${old_PATH#*:}"
+# PATH のうち、実在するディレクトリを、重複を除いて 1 行 1 つで出す。
+main() {
+  local rest="$PATH:" seen='' dir
+  while [[ -n $rest ]]; do
+    dir=${rest%%:*}
+    rest=${rest#*:}
+    [[ ! -d $dir || "$seen:" == *":$dir:"* ]] && continue
+    seen+=":$dir"
+    echo "$dir"
   done
-
-  # Reset the PATH
-  PATH="${PATH#:}"
-fi
-
-# Puts the PATH that is replaced a colon with a newline
-echo "$PATH" | tr ":" "\n" | sed -e "/^$/d"
+}
+main "$@"

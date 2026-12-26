@@ -96,7 +96,9 @@ initialize() {
 
 find_first_cnf() {
   for conf in "${confs[@]}"; do
-    [[ -e $conf ]] && echo "$conf" && break
+    [[ ! -e $conf ]] && continue
+    echo "$conf"
+    break
   done
 }
 

@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 
+if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
+  echo "==> Error: source して使う: ${BASH_SOURCE[0]}" >&2
+  exit 2
+fi
+
 readonly _smartctl_device=/dev/sda
 # readonly _script_dir=$(
 #   cd "$(dirname ${BASH_SOURCE:-$0})"
@@ -122,6 +127,14 @@ EOF
   def_install "${apps[@]}"
 }
 
+_add_apt_key() {
+  if is_dry; then
+    cat -
+    return
+  fi
+  sudo apt-key add -
+}
+
 _apt_update_if_needed() {
   # Chrome install
   local _update=0
@@ -129,11 +142,7 @@ _apt_update_if_needed() {
   if [[ ! -e $target ]]; then
     log "=> Adding apt-key For Google Chrome .."
     wget -q -O - https://dl-ssl.google.com/linux/linux_signing_key.pub |
-      if is_dry; then
-        cat -
-      else
-        cat - | sudo apt-key add -
-      fi
+      _add_apt_key
     log "=> Adding sources.list.d/google-chrome.list For Google Chrome .."
     echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" |
       sudo_tee -a $target

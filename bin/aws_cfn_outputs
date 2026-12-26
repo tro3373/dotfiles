@@ -37,7 +37,10 @@ initialize() {
       *) stack_name="$arg" ;;
     esac
   done
-  [[ -z $stack_name ]] && echo "Specify stack name." 1>&2 && exit 1
+  if [[ -z $stack_name ]]; then
+    echo "Specify stack name." 1>&2
+    exit 1
+  fi
 }
 
 output_cfn() {

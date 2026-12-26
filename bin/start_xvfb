@@ -17,4 +17,4 @@ main() {
     nohup VBoxClient --clipboard >&/dev/null &
   fi
 }
-main
+main "$@"

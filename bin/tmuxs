@@ -898,7 +898,9 @@ rename_session() {
   local new
   printf '\033[2J\033[3J\033[H\033[?25h'
   read -er -p "Rename to: " -i "$session" new || true
-  [[ -n $new && $new != "$session" ]] && tmux rename-session -t "$session" "$new"
+  if [[ -n $new && $new != "$session" ]]; then
+    tmux rename-session -t "$session" "$new"
+  fi
 }
 
 open_list() {

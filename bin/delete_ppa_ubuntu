@@ -12,4 +12,4 @@ main() {
   fi
   sudo add-apt-repository --remove "$ppa"
 }
-main
+main "$@"

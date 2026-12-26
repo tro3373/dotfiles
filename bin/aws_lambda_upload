@@ -28,7 +28,9 @@ upload_lambda() {
     --function-name "$function_name" \
     --zip-file "fileb://$tmp" \
     --publish
-  [[ -e $tmp ]] && $dummy rm "$tmp"
+  if [[ -e $tmp ]]; then
+    $dummy rm "$tmp"
+  fi
 }
 
 main() {

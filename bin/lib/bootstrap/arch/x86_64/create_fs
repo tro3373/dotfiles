@@ -334,6 +334,36 @@ setup_live() {
   : exit
 }
 
+setup_from_live() {
+  ###################################
+  # Setup from live
+  setup_partitions
+  setup_pacstrap
+  setup_dot
+  # shellcheck disable=SC2154
+  echo "$archuser_pass" >/mnt/root/.dot/bin/lib/bootstrap/arch/pass
+  # shellcheck disable=SC2154
+  echo "$authorized_key" >/mnt/root/.dot/bin/lib/bootstrap/arch/pub
+  mkdir /mnt/root/.ssh && chmod 700 /mnt/root/.ssh
+  echo "$authorized_key" >/mnt/root/.ssh/authorized_keys
+  cp -fv "$0" /mnt/root/
+  cp -fv "$0.conf" /mnt/root/
+  waiting_for arch-chroot /mnt. Execute after arch-chroot '/root/create_fs 3'
+  arch-chroot /mnt
+  waiting_for Done. Execute 'reboot'
+}
+
+setup_in_chroot() {
+  ###################################
+  # Setup via arch-chroot
+  setup_bootctl
+  setup_passwd
+  setup_for_bootstrap
+  ###################################
+  # Exit arch-chroot
+  waiting_for End arch-chroot. Execute 'exit'
+}
+
 main() {
   if [[ $1 -eq 1 ]]; then
     : setup_live
@@ -343,33 +373,10 @@ main() {
   set -e
   check_conf
 
-  if [[ $1 -eq 2 ]]; then
-    ###################################
-    # Setup from live
-    setup_partitions
-    setup_pacstrap
-    setup_dot
-    # shellcheck disable=SC2154
-    echo "$archuser_pass" >/mnt/root/.dot/bin/lib/bootstrap/arch/pass
-    # shellcheck disable=SC2154
-    echo "$authorized_key" >/mnt/root/.dot/bin/lib/bootstrap/arch/pub
-    mkdir /mnt/root/.ssh && chmod 700 /mnt/root/.ssh
-    echo "$authorized_key" >/mnt/root/.ssh/authorized_keys
-    cp -fv "$0" /mnt/root/
-    cp -fv "$0.conf" /mnt/root/
-    waiting_for arch-chroot /mnt. Execute after arch-chroot '/root/create_fs 3'
-    arch-chroot /mnt
-    waiting_for Done. Execute 'reboot'
-  elif [[ $1 -eq 3 ]]; then
-    ###################################
-    # Setup via arch-chroot
-    setup_bootctl
-    setup_passwd
-    setup_for_bootstrap
-    ###################################
-    # Exit arch-chroot
-    waiting_for End arch-chroot. Execute 'exit'
-  fi
+  case "$1" in
+    2) setup_from_live ;;
+    3) setup_in_chroot ;;
+  esac
 }
 
 main "$@"

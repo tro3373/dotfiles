@@ -25,4 +25,4 @@ main() {
   chmod 644 $target_file
   echo "==> Successfly created $target_file"
 }
-main
+main "$@"

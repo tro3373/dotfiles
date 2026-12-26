@@ -15,18 +15,17 @@ main() {
   if [[ -z $(find /var/crash/ -mindepth 1 -maxdepth 1 ! -name '.*') ]]; then
     echo "No crash file detect."
     exit 0
-  else
-    echo "Bellow file exist."
-    ls_crash_logs
-    echo "Delete crash logs? (y/N)"
-    read -r crashdelete
-    if [[ $crashdelete == "y" ]]; then
-      echo "Dellete crash files!!"
-      delete_crash_log
-      ls_crash_logs
-    else
-      echo "No delete..."
-    fi
   fi
+  echo "Bellow file exist."
+  ls_crash_logs
+  echo "Delete crash logs? (y/N)"
+  read -r crashdelete
+  if [[ $crashdelete != "y" ]]; then
+    echo "No delete..."
+    return
+  fi
+  echo "Dellete crash files!!"
+  delete_crash_log
+  ls_crash_logs
 }
-main
+main "$@"

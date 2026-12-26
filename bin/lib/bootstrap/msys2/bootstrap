@@ -77,6 +77,7 @@ bootstrap2() {
 }
 
 main() {
+  # lint-ignore: uppercase read by msys
   export MSYS=winsymlinks:nativestrict # enable symbolic link in admined msys
   if [[ ! -e $_state ]]; then
     bootstrap1

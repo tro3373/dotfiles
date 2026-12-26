@@ -22,10 +22,10 @@ gen_models() {
       info "==> Generating $dst"
       sed -n "$s,$e p" "$src_file" |
         gen_model >"$dst"
-    else
-      s=$_line_no
-      table_name=$_table_name
+      continue
     fi
+    s=$_line_no
+    table_name=$_table_name
   done < <(fire)
 }
 
@@ -90,17 +90,12 @@ get_nullable() {
 }
 
 get_type() {
-  if [[ $1 =~ varchar ]]; then
-    echo "str"
-  elif [[ $1 =~ int ]]; then
-    echo "int"
-  elif [[ $1 =~ double ]]; then
-    echo "float"
-  elif [[ $1 =~ bigint ]]; then
-    echo "int"
-  else
-    echo "str"
-  fi
+  case "$1" in
+    *varchar*) echo "str" ;;
+    *int*) echo "int" ;;
+    *double*) echo "float" ;;
+    *) echo "str" ;;
+  esac
 }
 
 gen_model() {

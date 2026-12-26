@@ -21,19 +21,27 @@ initialize() {
   fi
 }
 
+pick_row() {
+  if has fzf; then
+    fzf
+    return
+  fi
+  if has peco; then
+    peco
+    return
+  fi
+  if [[ -n $search ]]; then
+    grep "$search" | head -1
+    return
+  fi
+  head -1
+}
+
 get_pass() {
   local result
   result="$(cat <$secret | sed -e '/^$/d' | sed -e '/^#.*$/d')"
-  local row=
-  if has fzf; then
-    row=$(echo -e "$result" | fzf)
-  elif has peco; then
-    row=$(echo -e "$result" | peco)
-  elif [[ -n $search ]]; then
-    row=$(echo -e "$result" | grep "$search" | head -1)
-  else
-    row=$(echo -e "$result" | head -1)
-  fi
+  local row
+  row=$(echo -e "$result" | pick_row)
   result=${row#*=}
   echo "$result" | sed -e "s/^[\'\"]//g" | sed -e "s/[\'\"]$//g"
 }
@@ -42,13 +50,17 @@ clipboard() {
   if [[ $(uname) == "Darwin" ]]; then
     # mac
     echo -n "$*" | pbcopy
-  elif [[ $OSTYPE == "cygwin" ]] || [[ $OSTYPE == "msys" ]]; then
-    echo -n "$*" >/dev/clipboard
-  elif has xsel; then
-    echo -n "$*" | xsel --clipboard --input
-  else
-    echo -e "$*"
+    return
   fi
+  if [[ $OSTYPE == "cygwin" || $OSTYPE == "msys" ]]; then
+    echo -n "$*" >/dev/clipboard
+    return
+  fi
+  if has xsel; then
+    echo -n "$*" | xsel --clipboard --input
+    return
+  fi
+  echo -e "$*"
 }
 
 main() {

@@ -106,7 +106,8 @@ cat_req_opts() {
   local svc_dir
   svc_dir=$(get_svc_dir req)
   for f in "$svc_dir/$name.opt" "$svc_dir/opt"; do
-    [[ -e $f ]] && cat "$f" && return
+    [[ ! -e $f ]] && continue
+    cat "$f" && return
   done
 }
 
