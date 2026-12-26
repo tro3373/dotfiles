@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+
+fail() {
+  echo "==> Error: $1" >&2
+  exit 2
+}
+
+real_gh() {
+  local candidate
+  while IFS= read -r candidate; do
+    grep -qa '^real_gh()' <(head -c 1024 "${candidate}") && continue
+    printf '%s\n' "${candidate}"
+    return 0
+  done < <(type -aP gh)
+  echo "==> Error: gh is not installed" >&2
+  return 127
+}
+
+add_word() {
+  words+=("$1")
+  if ((${#words[@]} > 2)); then
+    skill_args+=("$1")
+  fi
+}
+
+parse_arguments() {
+  while (($#)); do
+    case "$1" in
+      --scope | --dir | --agent | --pin)
+        options["$1"]="${2:-}"
+        skill_args+=("${@:1:2}")
+        [[ $# -eq 1 ]] && return 0
+        shift
+        ;;
+      --*=*)
+        options["${1%%=*}"]="${1#*=}"
+        skill_args+=("$1")
+        ;;
+      -h) options["--help"]=true ;;
+      -*)
+        options["$1"]=true
+        skill_args+=("$1")
+        ;;
+      *) add_word "$1" ;;
+    esac
+    shift
+  done
+}
+
+needs_inspection() {
+  [[ ! ${words[*]:0:2} =~ ^skills?\ (install|add|update)$ ]] && return 1
+  [[ ! -x ${vendor} || ${options["--help"]:-} == true || -n ${options["--dir"]:-} ]] && return 1
+  if [[ ${words[1]} == update ]]; then
+    [[ ${options["--dry-run"]:-} != true ]]
+    return
+  fi
+  [[ ${options["--scope"]:-} != project ]]
+}
+
+vendor_install() {
+  if [[ ${options["--agent"]:-claude-code} != claude-code ]]; then
+    fail "--agent ${options["--agent"]} には入れられません。検査つきの取り込み先は claude-code だけです"
+  fi
+  if [[ ${#words[@]} -lt 4 && ${options["--all"]:-} != true ]]; then
+    fail "リポジトリと skill 名 (または --all) を指定してください。skill 名は gh skill preview <owner>/<repo> で調べられます"
+  fi
+  exec "${vendor}" install "${skill_args[@]}"
+}
+
+vendor_update() {
+  local option
+  for option in "${!options[@]}"; do
+    [[ ${option} == --all ]] && continue
+    fail "gh skill update の ${option} は、検査つきの更新では使えません"
+  done
+  echo "==> ${vendor} で取り込んだ skill だけを更新します。ほかの skill は gh skill update --dir <置き場> で更新できます" >&2
+  exec "${vendor}" update "${words[@]:2}"
+}
+
+main() {
+  set -euo pipefail
+  local vendor="${HOME}/.agent-config/bin/vendor_skill.py" gh words=() skill_args=()
+  local -A options=()
+  parse_arguments "$@"
+  if needs_inspection; then
+    [[ ${words[1]} == update ]] && vendor_update
+    vendor_install
+  fi
+  gh=$(real_gh)
+  exec "${gh}" "$@"
+}
+main "$@"

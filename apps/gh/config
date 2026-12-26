@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 
+is_installed() { has_exclude_dot gh; }
 install_common() {
   platform=$(get_platform)
   arch=$(get_arch)

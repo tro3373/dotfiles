@@ -2,6 +2,7 @@
 
 # herdr: ターミナル常駐の AI コーディングエージェント multiplexer
 # https://herdr.dev/ja/docs/install/ / https://github.com/ogulcancelik/herdr
+is_installed() { has_exclude_dot herdr; }
 install_common() { not_supported; }
 install_wsl() { not_supported; }
 install_arch() {
