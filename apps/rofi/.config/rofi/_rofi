@@ -3,26 +3,26 @@
 # http://malkalech.com/rofi_window_switcher
 # https://qiita.com/aaaat/items/3f44673c1493ae352fc0
 
-alpha="cc"   # opacity (00〜FF)
+alpha="cc" # opacity (00〜FF)
 
 options=(
   # -modi            "combi,system:rofi_system_menu.sh,calc:qalc,run,ssh"
-  -modi            "combi,drun,run,window"
-  -combi-modi      "window,run,drun"
-  -show            "combi"
-  -font            "Osaka\\-Mono 14"
-  -width           "100"
-  -padding         "80"
-  -lines           "8"
+  -modi "combi,drun,run,window"
+  -combi-modi "window,run,drun"
+  -show "combi"
+  -font 'Osaka\-Mono 14'
+  -width "100"
+  -padding "80"
+  -lines "8"
   -fixed-num-lines
   -hide-scrollbar
   -sidebar-mode
 
   ##  key bindings  ##
-  -kb-cancel        "Escape,Control+g,Control+bracketleft,Control+c"
+  -kb-cancel "Escape,Control+g,Control+bracketleft,Control+c"
   # -kb-mode-next     "Shift+Right,Control+i,Control+Tab"
   # -kb-mode-previous "Shift+Left,Control+Shift+i"
-  -kb-mode-next     "Alt+j,Alt+n"
+  -kb-mode-next "Alt+j,Alt+n"
   -kb-mode-previous "Alt+k,Alt+p"
 
   # #### color scheme
@@ -41,4 +41,3 @@ options=(
 )
 
 rofi "$@" "${options[@]}"
-
