@@ -25,11 +25,8 @@ main() {
     exit 1
   fi
   if [[ -z $to ]]; then
-    if [[ $OSTYPE == "msys" ]]; then
-      to="/c/Users/$(whoami)/.unxh/.dot"
-    else
-      to=$HOME/.dot
-    fi
+    to=$HOME/.dot
+    [[ $OSTYPE == "msys" ]] && to="/c/Users/$(whoami)/.unxh/.dot"
   fi
   if [[ -e $to ]]; then
     echo "==> Already $to exists" 1>&2

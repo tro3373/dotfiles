@@ -41,11 +41,10 @@ main() {
     log "=> Specify keyword"
     exit 1
   fi
-  if [[ $debug -eq 1 ]]; then
-    start_wait &
-  else
-    start_wait 2>/dev/null &
+  if [[ $debug -ne 1 ]]; then
+    exec 2>/dev/null
   fi
+  start_wait &
   wait
 }
 main "$@"

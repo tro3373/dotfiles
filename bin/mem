@@ -6,17 +6,24 @@ has_buffers_cache() {
   free | grep "buffers/cache" >&/dev/null
 }
 
+used_percent() {
+  if ! has_buffers_cache; then
+    free | head -2 | tail -1 | awk '{print "scale=3; "$3"/"$2"*100"}' | bc
+    return
+  fi
+  local _all _use
+  _all=$(free | head -2 | tail -1 | awk '{print $2}')
+  _use=$(free | head -3 | tail -1 | awk '{print $3}')
+  echo "scale=3; $_use/$_all*100" | bc
+}
+
 main() {
   has bc || (echo "No bc command exists." 1>&2 && exit 1)
-  local per mode _all _use
-  if ! has_buffers_cache; then
-    per=$(free | head -2 | tail -1 | awk '{print "scale=3; "$3"/"$2"*100"}' | bc)
-  else
+  local per mode
+  if has_buffers_cache; then
     mode="(old)"
-    _all=$(free | head -2 | tail -1 | awk '{print $2}')
-    _use=$(free | head -3 | tail -1 | awk '{print $3}')
-    per=$(echo "scale=3; $_use/$_all*100" | bc)
   fi
+  per=$(used_percent)
   echo "Memory usage $mode is $per % "
 }
 main "$@"

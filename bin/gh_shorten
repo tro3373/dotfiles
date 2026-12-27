@@ -31,11 +31,11 @@ EOF
   echo
   echo "Are you Ready?(Cancel: Ctrl+c)"
   read -r
-  if [ -z "$code" ]; then
-    curl -i $GITIO_URL -F "url=$url"
-  else
-    curl -i $GITIO_URL -F "url=$url" -F "code=$code"
+  local form=(-F "url=$url")
+  if [[ -n $code ]]; then
+    form+=(-F "code=$code")
   fi
+  curl -i $GITIO_URL "${form[@]}"
   echo
 }
 main

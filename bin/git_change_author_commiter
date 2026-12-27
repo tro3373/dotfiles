@@ -12,18 +12,23 @@ show_commit_graph() {
   fi
   git $nopager log $opt --graph --pretty=format:'%Cred%h%Creset %C(bold blue)%an%Creset -%C(yellow)%d%Creset %s %Cgreen(%cr)%Creset' --abbrev-commit --date=relative
 }
+select_commit() {
+  if has fzf; then
+    show_commit_graph | fzf --prompt "$msg: " | awk '{print $2}'
+    return
+  fi
+  show_commit_graph 1 >&2
+  echo >&2
+  echo "$msg" >&2
+  local commit
+  read -r commit
+  echo "$commit"
+}
 get_commit_id() {
   local ret=
   while true; do
     msg="==> specify commit id to change from to HEAD"
-    if has fzf; then
-      ret=$(show_commit_graph | fzf --prompt "$msg: " | awk '{print $2}')
-    else
-      show_commit_graph 1 >&2
-      echo >&2
-      echo "$msg" >&2
-      read -r ret
-    fi
+    ret=$(select_commit)
     [[ -n $ret ]] && echo "$ret" && break
   done
 }

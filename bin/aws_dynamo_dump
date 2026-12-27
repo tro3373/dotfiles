@@ -12,16 +12,19 @@ scan() {
   #   --output json |
 }
 
+save() {
+  if [[ -n $to_csv ]]; then
+    jq -r '.[] | @csv' >"./${table}.csv"
+    return
+  fi
+  cat - >"$table.json"
+}
+
 main() {
   local table=$1
   [[ -z $table ]] && echo "specify table name" 1>&2 && exit 1
   local to_csv=$2
   [[ -n $to_csv ]] && ! has jq && echo "No jq command exist." 1>&2 && exit 1
-  scan |
-    if [[ -n $to_csv ]]; then
-      cat - | jq -r '.[] | @csv' >"./${table}.csv"
-    else
-      cat - >"$table.json"
-    fi
+  scan | save
 }
 main "$@"

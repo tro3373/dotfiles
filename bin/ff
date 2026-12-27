@@ -27,13 +27,16 @@ findf() {
   eval "${cmd[@]}"
 }
 
+filter_names() {
+  if [[ $# -eq 0 ]]; then
+    cat -
+    return
+  fi
+  rg -S "$@"
+}
+
 rgf() {
-  rg --files -u . |
-    if [[ $# -eq 0 ]]; then
-      cat -
-    else
-      cat - | rg -S "$@"
-    fi
+  rg --files -u . | filter_names "$@"
 }
 
 _ff() {
@@ -45,6 +48,14 @@ _ff() {
   has pt && pt -g "$@" --nocolor && return
   has ag && ag -g "$@" --nocolor && return
   findf "$@"
+}
+
+prefix_path() {
+  if [[ -z $rel_path ]]; then
+    cat -
+    return
+  fi
+  sed -e "s,^,$rel_path/,g"
 }
 
 main() {
@@ -60,10 +71,6 @@ main() {
   fi
   _ff "${args[@]}" |
     sed -e 's,^./,,g' |
-    if [[ -z $rel_path ]]; then
-      cat -
-    else
-      cat - | sed -e "s,^,$rel_path/,g"
-    fi
+    prefix_path
 }
 main "$@"
