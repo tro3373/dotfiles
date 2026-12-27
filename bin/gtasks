@@ -236,7 +236,7 @@ move_tasks() {
 
   # タスクを格納する一時ファイル
   timestamp=$(date +%Y-%m-%d.%H%M%S)
-  local target_tsv_file="/tmp/.gtasks.$timestamp.tsv"
+  local target_tsv_file="${TMPDIR:-/tmp}/.gtasks.$timestamp.tsv"
   : >"$target_tsv_file" # ファイルを初期化
 
   # 各移動元リストからタスクを取得
@@ -309,7 +309,7 @@ tsv_tasks() {
 
   # タスクを格納する一時ファイル
   timestamp=$(date +%Y-%m-%d.%H%M%S)
-  local target_tsv_file="/tmp/.gtasks.$timestamp.tsv"
+  local target_tsv_file="${TMPDIR:-/tmp}/.gtasks.$timestamp.tsv"
   : >"$target_tsv_file" # ファイルを初期化
 
   for list_name in "${list_names[@]}"; do
@@ -336,13 +336,13 @@ cat_all_no_completed_tasks_as_tsv() {
 
 converter_for_move() {
   jq -r --arg list_name "$list_name" --arg list_id "$list_id" \
-    '.items[] | select(.parent == null) | "\(.updated)\t\($list_name)\t\($list_id)\t\(.id)\t\(.title)"'
+    '(.items // [])[] | select(.parent == null) | "\(.updated)\t\($list_name)\t\($list_id)\t\(.id)\t\((.title // "") | gsub("[\t\r\n]"; " "))"'
 }
 
 converter_for_tsv() {
   # .title と .notes の改行やタブをgsubでスペースに置換
   jq -r --arg list_name "$list_name" --arg list_id "$list_id" \
-    '.items[] | "\(.updated)\t\($list_name)\t\($list_id)\t\(.id)\t\(.links[0].link // "")\t\((.title // "") | gsub("[\t\r\n]"; " "))\t\((.notes // "") | gsub("[\t\r\n]"; " "))"'
+    '(.items // [])[] | "\(.updated)\t\($list_name)\t\($list_id)\t\(.id)\t\(.links[0].link // "")\t\((.title // "") | gsub("[\t\r\n]"; " "))\t\((.notes // "") | gsub("[\t\r\n]"; " "))"'
 }
 
 _cat_all_no_completed_tasks_as_tsv() {
