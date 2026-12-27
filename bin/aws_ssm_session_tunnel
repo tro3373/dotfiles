@@ -162,8 +162,8 @@ check() {
   fi
 }
 
-has() { command -v "${1}" >&/dev/null; }
-log() { echo "$(date +"%Y-%m-%d %H:%M:%S") $*" | ink yellow; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
+log() { _log yellow "$*"; }
 is_port_useing() { netstat -ano | grep LISTEN | grep -E ":$1[[:space:]]" >&/dev/null; }
 
 wait_for_session() {

@@ -23,7 +23,8 @@ EOF
   exit "${rc}"
 }
 
-log() { echo "$(date +"%Y-%m-%d %H:%M:%S") $*" | ink yellow 1>&2; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
+log() { _log yellow "$*"; }
 
 die() {
   log "$*"

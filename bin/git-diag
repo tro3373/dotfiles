@@ -5,8 +5,8 @@
 # - The Git Commands I Run Before Reading Any Code
 #   https://piechowski.io/post/git-commands-before-reading-code/
 
-# shellcheck disable=SC2059
-log() { printf "\033[1;36m$(date +"%Y-%m-%d %H:%M:%S") $*\033[0m\n" 1>&2; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
+log() { _log cyan "$*"; }
 main() {
   set -eo pipefail
   log "What Changes the Most"

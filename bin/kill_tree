@@ -4,7 +4,7 @@ ppid=
 dummy="echo"
 only_child=0
 
-log() { echo "$(date +"%Y-%m-%d %H:%M:%S") $*" 1>&2; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 initialize() {
   for arg in "$@"; do

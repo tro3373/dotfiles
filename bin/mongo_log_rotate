@@ -3,7 +3,7 @@
 max=$((1024 * 1024 * 1024)) # 1G
 target_file=/var/log/mongodb/mongod.log
 
-log() { echo "$(date +"%Y-%m-%d %H:%M:%S"): $*" 1>&2; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 cat_rotate() {
   cat <<EOF
