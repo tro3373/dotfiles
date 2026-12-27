@@ -5,6 +5,8 @@
 # - nix の installer と home-manager の bootstrap が何回走るか
 # - ghq の下に ~/.dot への symlink が張られるか
 # - OS 別の導入の失敗で止まるか
+# - どの app の config も構文エラーなしで読めるか
+# - 7z が対応していない ubuntu で何も実行しないか
 # - DOT_PATH が実行ユーザーのホームの .dot を指すか
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir
@@ -26,7 +28,7 @@ install_fakes() {
   echo "export PATH=\"${FAKE_NIX_BIN}:\$PATH\"" >"${FAKE_NIX_SH}"
   cat >"${fake_bin}/os" <<'EOF'
 #!/usr/bin/env bash
-echo arch
+echo "${FAKE_OS:-arch}"
 EOF
   cat >"${fake_bin}/curl" <<'EOF'
 #!/usr/bin/env bash
@@ -246,6 +248,28 @@ test_os_install_failure() {
   check "OS 別の導入が成功したら、共通の導入を走らせない" "0 yay" "${status} $(ran)"
 }
 
+broken_configs() {
+  local config
+  for config in "${bin_dir}"/../apps/*/config; do
+    bash -n "${config}" 2>/dev/null || basename "$(dirname "${config}")"
+  done
+}
+
+test_configs_parse() {
+  check "どの app の config も構文エラーなしで読める" "" "$(broken_configs | paste -sd,)"
+}
+
+test_7z_unsupported_ubuntu() {
+  install_fake_installer sudo 0
+  install_fake_installer wget 0
+  printf '#!/usr/bin/env bash\necho 22.04\n' >"${fake_bin}/lsb_release"
+  chmod +x "${fake_bin}/lsb_release"
+
+  reset_home
+  FAKE_OS=ubuntu run_setup -f 7z
+  check "7z: 16.04 でない ubuntu では何も実行しない" "0 " "${status} $(ran)"
+}
+
 # $1 を USER にして funcs を読み込み、決まった DOT_PATH を出す
 dot_path_of() {
   # shellcheck disable=SC2016
@@ -286,6 +310,8 @@ main() {
   test_nvim_links_lua
   test_fastfetch_profile
   test_os_install_failure
+  test_configs_parse
+  test_7z_unsupported_ubuntu
   test_dot_path
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
