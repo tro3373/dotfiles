@@ -30,7 +30,7 @@ install_fakes() {
   write_fake sleep <<<$'#!/usr/bin/env bash\nreal-sleep 0.05'
   write_fake ink <<<$'#!/usr/bin/env bash\ncat >&2'
   write_fake session-manager-plugin <<<$'#!/usr/bin/env bash'
-  write_fake ssh <<<$'#!/usr/bin/env bash\nprintf "<%s>" "$@" >>"${CALLS}/ssh"\necho >>"${CALLS}/ssh"'
+  write_fake ssh <<<$'#!/usr/bin/env bash\nprintf -v line "<%s>" "$@"\necho "${line}" >>"${CALLS}/ssh"'
   write_fake aws <<<$'#!/usr/bin/env bash\nprintf "<%s>" "$@" >"${CALLS}/aws"\ntouch "${CALLS}/session"'
   write_fake netstat <<'FAKE'
 #!/usr/bin/env bash
