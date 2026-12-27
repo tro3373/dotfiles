@@ -41,14 +41,15 @@ setting_common() {
     log "Already config generated in $_config"
     return
   fi
-  local _configd=$(dirname $_config)
+  local _configd
+  _configd=$(dirname $_config)
   if [[ ! -e $_configd ]]; then
     meme mkdir -p $_configd
   fi
   # exe gphotos-uploader-cli init
   if is_dry; then
     cat_config
-  else
-    cat_config | tee $_config &>/dev/null
+    return
   fi
+  cat_config | tee $_config &>/dev/null
 }

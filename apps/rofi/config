@@ -1,3 +1,5 @@
+#!/usr/bin/env bash
+
 install_common() { not_supported; }
 install_arch() { not_supported; }
 install_msys() { not_supported; }
@@ -7,6 +9,7 @@ install_ubuntu() { not_supported; }
 install_redhat() { not_supported; }
 setting_common() { no_settings; }
 setting_arch() {
+  # shellcheck disable=SC2154
   make_lnk_with_bkup "$app_dir/.config/rofi" "$HOME/.config/rofi"
 }
 setting_msys() { no_settings; }

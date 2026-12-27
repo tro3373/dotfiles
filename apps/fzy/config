@@ -10,16 +10,13 @@ install_arch() {
   install_via_os_default
 }
 
-install_msys() {
-  not_supported
-  return
-  msys_build
-}
+install_msys() { not_supported; }
 
 msys_build_ng() {
   cd_work
   def_install mingw-w64-i686-toolchain
-  local v=$(get_latest_version)
+  local v
+  v=$(get_latest_version)
   if [[ -z $v ]]; then
     echo "Failed to get latest version for fzy" 1>&2
     exit 1

@@ -6,7 +6,8 @@ is_installed() { test -e $workdir; }
 gh_dl_url() {
   local user_repo=$1
   local gh_prefix=https://github.com
-  local _url=$(curl -fSsL $gh_prefix/$user_repo/releases |
+  local _url
+  _url=$(curl -fSsL $gh_prefix/$user_repo/releases |
     grep 'a href' | grep 'releases/download' | grep -v Nerd |
     head -1 |
     sed -e 's,^.*href=",,g' |
@@ -19,14 +20,16 @@ find_font() {
 }
 
 _dl_fonts() {
-  local url=$(gh_dl_url $_user_repo)
+  local url
+  url=$(gh_dl_url $_user_repo)
   dl_unzip $url
 }
 
 install_common() { not_supported; }
 _install_common() {
   _dl_fonts
-  local _path=$(find_font)
+  local _path
+  _path=$(find_font)
   local _installd=$1
   exe sudo cp $_path $_installd
 }
@@ -35,7 +38,8 @@ install_arch() {
 }
 install_msys() {
   _dl_fonts
-  local _path=$(find_font)
+  local _path
+  _path=$(find_font)
   exe open $_path
 }
 install_cygwin() { not_supported; }

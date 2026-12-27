@@ -44,7 +44,7 @@ rmpath() {
 # daemon(multi-user) 構成の痕跡があるか判定する。
 # nixbld ユーザー / /etc/nix / nix-daemon の systemd unit のいずれかがあれば真。
 is_daemon_install() {
-  getent passwd | grep -q '^nixbld' && return 0
+  grep -q '^nixbld' < <(getent passwd) && return 0
   [[ -d /etc/nix ]] && return 0
   compgen -G '/etc/systemd/system/*nix-daemon*' >/dev/null && return 0
   return 1

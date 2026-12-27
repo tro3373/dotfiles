@@ -36,6 +36,7 @@ get_dl_url_win() {
 }
 
 setting_common() {
+  # shellcheck disable=SC2154
   make_lnk_with_bkup "$app_dir/.atom" "$HOME/.atom"
 }
 setting_msys() {

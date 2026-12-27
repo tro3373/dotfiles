@@ -1,16 +1,13 @@
 #!/bin/bash
 
 url=https://github.com/rprichard/wslbridge.git
-script_dir=$(
-  cd $(dirname $0)
-  pwd
-)
+script_dir=$(cd "$(dirname "$0")" && pwd)
 work_dir=$script_dir/tmp
 clone_if_needed() {
   if [[ ! -e $work_dir ]]; then
     mkdir -p $work_dir
   fi
-  cd $work_dir
+  cd $work_dir || exit
   if [[ ! -e ./wslbridge ]]; then
     git clone $url
   fi
@@ -23,12 +20,12 @@ update_build_package() {
 }
 
 front() {
-  cd ./wslbridge/frontend
+  cd ./wslbridge/frontend || exit
   # update_build_package
   make
 
   # mintty_winpath=$(cygpath -aw $(which mintty))
-  mintty_winpath=$(cygpath -aw $(dirname $(which mintty)))
+  mintty_winpath=$(cygpath -aw "$(dirname "$(which mintty)")")
   winbin=$(cygpath -aw $WINHOME/bin)
   cp ../out/wslbridge.exe $winbin
   cat <<EOL >$winbin/wsl.bat
@@ -44,7 +41,7 @@ EOL
 }
 
 back() {
-  cd ./wslbridge/backend
+  cd ./wslbridge/backend || exit
   make
   winbin=/mnt/c/Users/$(whoami)/bin
   cp ../out/wslbridge-backend $winbin
@@ -52,13 +49,13 @@ back() {
 
 main() {
   clone_if_needed
-  cd $work_dir
+  cd $work_dir || exit
   if [[ $OSTYPE == "msys" ]]; then
     echo "Building frontend ..."
     front
-  else
-    echo "Building backend ..."
-    back
+    return
   fi
+  echo "Building backend ..."
+  back
 }
-main $*
+main "$@"

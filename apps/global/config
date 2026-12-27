@@ -15,7 +15,8 @@ install_ubuntu() {
 
 get_global_src_url() {
   local dlpage="https://www.gnu.org/software/global/download.html"
-  local url="$(curl -s $dlpage | grep -E "global-.+\.tar\.gz" | awk -F"'" '{print $2}')"
+  local url
+  url="$(curl -s $dlpage | grep -E "global-.+\.tar\.gz" | awk -F"'" '{print $2}')"
   echo $url
 }
 
@@ -25,7 +26,8 @@ download_global_src_and_build() {
   cd_work
   # shellcheck disable=SC2154
   if [[ ! -e "$workdir/global.tar.gz" ]]; then
-    local dlurl=$(get_global_src_url)
+    local dlurl
+    dlurl=$(get_global_src_url)
     exe curl -sS -o global.tar.gz $dlurl
   fi
   if [[ ! -e "$workdir/global" ]]; then

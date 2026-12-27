@@ -2,6 +2,7 @@
 
 sublime_dir_name=sublime-text-3
 is_installed() {
+  # shellcheck disable=SC2154
   if has $app; then
     return 0
   fi
@@ -32,10 +33,12 @@ setting_redhat() {
 }
 
 setting_common() {
+  # shellcheck disable=SC2154
   make_lnk_with_bkup "$app_dir/User" "$HOME/.config/sublime-text-3/Packages/User"
 }
 
 setting_msys() {
+  # lint-ignore: uppercase bin/setup と共有する環境変数
   WINHOME=${WINHOME:-~/win}
   # make_lnk_with_bkup "$app_dir/User" "$WINHOME/AppData/Roaming/Sublime Text 3/Packages/User"
   local tmp="$WINHOME/tools/$sublime_dir_name/Data/Packages"

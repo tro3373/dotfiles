@@ -15,8 +15,8 @@ install_mac() { not_supported; }
 install_ubuntu() { not_supported; }
 install_redhat() { not_supported; }
 setting_common() {
-  local xlaunch=$(which xlaunch.exe)
-  [[ -z $xlaunch ]] && return
+  local xlaunch
+  xlaunch=$(which xlaunch.exe) || return 0
   # $xlaunch
   # exe winln -s "$app_dir/config.xlaunch"
   exe winln -s "$xlaunch"
