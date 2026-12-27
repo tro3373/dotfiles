@@ -5,8 +5,6 @@
 # - nix の installer と home-manager の bootstrap が何回走るか
 # - ghq の下に ~/.dot への symlink が張られるか
 # - OS 別の導入の失敗で止まるか
-# - どの app の config も構文エラーなしで読めるか
-# - 7z が対応していない ubuntu で何も実行しないか
 # - DOT_PATH が実行ユーザーのホームの .dot を指すか
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir

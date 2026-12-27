@@ -14,8 +14,6 @@ install_ubuntu() {
     log "$_ver is not supported."
     return
   fi
-  # @see http://sicklylife.hatenablog.com/entry/2017/02/06/211159
-  # For Japanize zip file Under ubuntu 16.04
   exe "wget -q https://www.ubuntulinux.jp/ubuntu-ja-archive-keyring.gpg -O- | sudo apt-key add -"
   exe "wget -q https://www.ubuntulinux.jp/ubuntu-jp-ppa-keyring.gpg -O- | sudo apt-key add -"
   exe sudo wget https://www.ubuntulinux.jp/sources.list.d/xenial.list -O /etc/apt/sources.list.d/ubuntu-ja.list
@@ -34,20 +32,3 @@ setting_cygwin() { no_settings; }
 setting_mac() { no_settings; }
 setting_ubuntu() { no_settings; }
 setting_redhat() { no_settings; }
-#is_installed
-#install_via_os_default
-#def_install
-#is_debug
-#is_dry
-#log
-#dlog
-#not_supported
-#make_link_dot2home
-#make_lnk_with_bkup
-#cd_work
-#make_work_if_needed
-#dl
-#dl_unzip
-#dl_untar
-#github
-#github_user_local
