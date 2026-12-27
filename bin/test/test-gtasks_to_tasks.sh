@@ -25,11 +25,17 @@ complete_task() {
   echo "completed $2"
 }
 
+list_tasks() {
+  local filter='.[:2]'
+  [[ " $* " == *' --all '* ]] && filter='.'
+  jq "${filter}" "${FAKE_DIR}/$3.json"
+}
+
 main() {
   [[ $1 == --client=* ]] && shift
   case "$1 $2" in
     'auth list') cat "${FAKE_DIR}/auth.json" ;;
-    'tasks list') cat "${FAKE_DIR}/$3.json" ;;
+    'tasks list') list_tasks "$@" ;;
     'tasks done') complete_task "$3" "$4" ;;
     *) exit 2 ;;
   esac
@@ -55,7 +61,7 @@ EOF
 gtasks_to_tasks() {
   rc=0
   HOME="${tmproot}" GOG_USE_CLIENT_ID=private FAKE_DIR="${tmproot}" PATH="${fake_bin}:${PATH}" \
-    "${bin_dir}/gtasks_to_tasks" "$@" >"${out:-${tmproot}/out}" 2>/dev/null </dev/null || rc=$?
+    "${bin_dir}/gtasks_to_tasks" "$@" >"${out:-${tmproot}/out}" 2>"${tmproot}/err" </dev/null || rc=$?
 }
 
 completed() { cat "${tmproot}/completed"; }
@@ -100,12 +106,33 @@ test_fetch_failure() {
   gtasks_to_tasks -c L1 all
   check '-c は取得に失敗したら何も完了にしない' '' "$(completed)"
   check '-c は取得に失敗したら終了コード 1' 1 "${rc}"
+  check '取得の失敗を、タスクが無いこととして報告しない' 0 "$(grep -c 'No task selected' "${tmproot}/err" || true)"
 }
 
 test_write_failure() {
   out=/dev/full gtasks_to_tasks -c L1 all
   check '-c は出力先に書けなければ何も完了にしない' '' "$(completed)"
   check '-c は出力先に書けなければ終了コード 1' 1 "${rc}"
+}
+
+test_untitled_task() {
+  echo '[{"id":"a","title":"A","position":"1"},{"id":"u","title":"","position":"2"},{"id":"b","title":"B","position":"3"}]' \
+    >"${tmproot}/L1.json"
+  gtasks_to_tasks -c L1 all
+  check '-c は題が空のタスクがあっても全部書き出す' $'- [ ] A\n- [ ] \n- [ ] B' "$(cat "${tmproot}/out")"
+  check '-c は題が空のタスクも完了にする' $'L1/a\nL1/u\nL1/b' "$(completed)"
+}
+
+test_pipe_to() {
+  gtasks_to_tasks -c --pipe-to "cat >'${tmproot}/piped'" L1 b
+  check '--pipe-to は書き出したタスクをコマンドへ渡す' '- [ ] B' "$(cat "${tmproot}/piped")"
+  check '--pipe-to はコマンドが成功したら完了にする' L1/b "$(completed)"
+}
+
+test_pipe_to_failure() {
+  gtasks_to_tasks -c --pipe-to 'cat >/dev/null; exit 3' L1 all
+  check '--pipe-to はコマンドが失敗したら何も完了にしない' '' "$(completed)"
+  check '--pipe-to はコマンドが失敗したら終了コード 1' 1 "${rc}"
 }
 
 test_complete_failure() {

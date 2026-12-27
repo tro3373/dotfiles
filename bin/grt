@@ -3,10 +3,8 @@
 main() {
   set -eo pipefail
   tasks where >/dev/null
-  local body
-  body=$(gtasks_to_tasks "$@")
   local dst
-  dst=$(tasks index append <<<"$body")
+  dst=$(gtasks_to_tasks --pipe-to 'tasks index append' "$@")
   echo "$dst" | v
 }
 main "$@"
