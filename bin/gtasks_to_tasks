@@ -6,12 +6,15 @@ usage() {
   ((rc)) && exec >&2
   [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
   cat <<EOF
-Usage: ${name} [-c|--complete] [list_id] [task_id|all|id1,id2,...]
+Usage: ${name} [-c|--complete] [-p|--pipe-to <command>] [list_id] [task_id|all|id1,id2,...]
 
 Google Tasks からタスクを選択し、Markdown 形式で標準出力に出力する。
 
   Options:
     -c, --complete   選択した親タスクを完了扱いにする (gog_complete_enabled=1)
+    -p, --pipe-to <command>
+                     Markdown を標準出力でなく <command> の標準入力に渡す
+                     <command> が失敗したら、タスクを完了扱いにしない
     -h, --help       このヘルプを表示
 
   Arguments:
@@ -30,6 +33,7 @@ EOF
 
 readonly depends=(gog jq git base64)
 gog_complete_enabled=0
+pipe_to="cat"
 gog_use_client_id="${GOG_USE_CLIENT_ID:-private}"
 
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
@@ -132,7 +136,7 @@ readonly bundle_jq_filter='
   [(. // [])[] | select((.status // "") != "completed")] as $all |
   [$all[] | select((.parent // "") == "")] | sort_by(.position) | .[] as $p |
   ([$all[] | select(.parent == $p.id)] | sort_by(.position)) as $subs |
-  [$p.id, $p.title, ({parent: $p, subtasks: $subs} | @json | @base64)] | @tsv
+  [$p.id, (if ($p.title // "") == "" then "(no title)" else $p.title end), ({parent: $p, subtasks: $subs} | @json | @base64)] | @tsv
 '
 
 # 引数 $ids (JSON配列) で指定された親タスクのみ bundle TSV に展開する jq フィルタ
@@ -143,7 +147,7 @@ readonly bundle_by_ids_jq_filter='
   $ids[] as $id |
   ([$all[] | select(.id == $id)] | first) | select(. != null) as $p |
   ([$all[] | select(.parent == $id)] | sort_by(.position)) as $subs |
-  [$p.id, $p.title, ({parent: $p, subtasks: $subs} | @json | @base64)] | @tsv
+  [$p.id, (if ($p.title // "") == "" then "(no title)" else $p.title end), ({parent: $p, subtasks: $subs} | @json | @base64)] | @tsv
 '
 
 select_list_id_via_fzf() {
@@ -244,20 +248,24 @@ run() {
 
   info "==> 📋 Fetching tasks from list: ${list_id}"
 
+  local bundles
+  bundles=$(stream_target_bundles "${list_id}" "${arg_task_id}") || die "==> Error: failed to fetch tasks. Aborted."
+
   local count=0
   local selected_ids=()
-  local id title bundle_json
+  local id title bundle_json output=""
   while IFS=$'\t' read -r id title bundle_json; do
     [[ -z ${id} ]] && continue
-    emit_from_bundle "${bundle_json}"
+    output+=$(emit_from_bundle "${bundle_json}")$'\n'
     count=$((count + 1))
     selected_ids+=("${id}")
-  done < <(stream_target_bundles "${list_id}" "${arg_task_id}")
+  done <<<"${bundles}"
 
   if ((count == 0)); then
     die "==> No task selected. Aborted."
   fi
 
+  printf '%s' "${output}" | bash -c "${pipe_to}" || die "==> Error: failed to write tasks. Aborted."
   info "==> ✅ Output ${count} task(s)"
 
   if [[ ${gog_complete_enabled} -ne 1 ]]; then
@@ -282,6 +290,11 @@ main() {
       -c | --complete)
         gog_complete_enabled=1
         shift
+        ;;
+      -p | --pipe-to)
+        [[ -z ${2:-} ]] && usage 2 "--pipe-to requires a command"
+        pipe_to="${2}"
+        shift 2
         ;;
       --)
         shift

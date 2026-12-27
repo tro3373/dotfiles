@@ -141,7 +141,7 @@ generate_access_token() {
   fi
 
   mv -fv "$new_token" "$cache_token" 1>&2
-  warn "===> Access token generated. $(cat <"$cache_token")"
+  warn "===> Access token generated."
   chmod 600 "$cache_token"
 }
 
@@ -166,7 +166,6 @@ request_access_token() {
   commands+=(-d "client_id=${CLIENT_ID}")
   commands+=(-d "client_secret=${CLIENT_SECRET}")
   append_grant_options
-  warn "===> Executing: ${commands[*]}"
   # set -x
   "${commands[@]}"
 }
@@ -178,7 +177,7 @@ request_tasks_api() {
   commands+=(--header "Authorization: Bearer $access_token")
   commands+=(--header 'Accept: application/json')
   commands+=("$@")
-  warn "===> Executing: ${commands[*]}"
+  warn "===> Requesting: $*"
   # set -x
   "${commands[@]}"
 }
@@ -196,12 +195,10 @@ get_list_tasks() {
   local list_id
   list_id=$(get_task_list_id "$list_name")
 
-  info "===> Getting tasks for list $list_id"
-  pager=
-  if [[ -n $next_page_token ]]; then
-    pager="&pageToken=$next_page_token"
-  fi
-  request_tasks_api "$tasks_api_endpoint/tasks/v1/lists/$list_id/tasks?showCompleted=false$pager"
+  local pages_dir
+  pages_dir=$(mktemp -d -p "$work_dir")
+  export_all_no_completed_tasks_as_json "$list_id" "$list_name" "$pages_dir"
+  cat "$pages_dir"/*.json
 }
 
 move_task() {
@@ -236,8 +233,8 @@ move_tasks() {
 
   # タスクを格納する一時ファイル
   timestamp=$(date +%Y-%m-%d.%H%M%S)
-  local target_tsv_file="/tmp/.gtasks.$timestamp.tsv"
-  : >"$target_tsv_file" # ファイルを初期化
+  local target_tsv_file
+  target_tsv_file=$(mktemp -t ".gtasks.$timestamp.XXXXXX.tsv")
 
   # 各移動元リストからタスクを取得
   for source_list_name in "${source_list_names[@]}"; do
@@ -293,7 +290,10 @@ export_all_no_completed_tasks_as_json() {
 # need lists_json variable
 get_task_list_id() {
   local list_name="$1"
-  echo "$lists_json" | jq -r --arg name "$list_name" '.items[] | select(.title == $name) | .id'
+  local list_id
+  list_id=$(echo "$lists_json" | jq -r --arg name "$list_name" '.items[] | select(.title == $name) | .id')
+  [[ $list_id == *$'\n'* ]] && die "===> Multiple lists have the same name: $list_name"
+  echo "$list_id"
 }
 
 tsv_tasks() {
@@ -309,8 +309,8 @@ tsv_tasks() {
 
   # タスクを格納する一時ファイル
   timestamp=$(date +%Y-%m-%d.%H%M%S)
-  local target_tsv_file="/tmp/.gtasks.$timestamp.tsv"
-  : >"$target_tsv_file" # ファイルを初期化
+  local target_tsv_file
+  target_tsv_file=$(mktemp -t ".gtasks.$timestamp.XXXXXX.tsv")
 
   for list_name in "${list_names[@]}"; do
     local list_id
@@ -336,18 +336,18 @@ cat_all_no_completed_tasks_as_tsv() {
 
 converter_for_move() {
   jq -r --arg list_name "$list_name" --arg list_id "$list_id" \
-    '.items[] | select(.parent == null) | "\(.updated)\t\($list_name)\t\($list_id)\t\(.id)\t\(.title)"'
+    '(.items // [])[] | select(.parent == null) | "\(.updated)\t\($list_name)\t\($list_id)\t\(.id)\t\((.title // "") | gsub("[\t\r\n]"; " "))"'
 }
 
 converter_for_tsv() {
   # .title と .notes の改行やタブをgsubでスペースに置換
   jq -r --arg list_name "$list_name" --arg list_id "$list_id" \
-    '.items[] | "\(.updated)\t\($list_name)\t\($list_id)\t\(.id)\t\(.links[0].link // "")\t\((.title // "") | gsub("[\t\r\n]"; " "))\t\((.notes // "") | gsub("[\t\r\n]"; " "))"'
+    '(.items // [])[] | "\(.updated)\t\($list_name)\t\($list_id)\t\(.id)\t\(.links[0].link // "")\t\((.title // "") | gsub("[\t\r\n]"; " "))\t\((.notes // "") | gsub("[\t\r\n]"; " "))"'
 }
 
 _cat_all_no_completed_tasks_as_tsv() {
   local list_id="$1" list_name="$2" converter="$3" dst_dir
-  dst_dir=$(mktemp -d)
+  dst_dir=$(mktemp -d -p "$work_dir")
 
   # ページネーションでタスクを全て取得してJSON保存
   info "===> Fetching all no completed tasks as JSON to $dst_dir for $list_name.."
@@ -374,6 +374,8 @@ _cat_all_no_completed_tasks_as_tsv() {
 
 main() {
   initialize "$@"
+  work_dir=$(mktemp -d) && readonly work_dir
+  trap 'rm -rf "$work_dir"' EXIT
   access_token=$(get_access_token)
 
   if [[ $mode == "move" ]]; then
