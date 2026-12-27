@@ -54,8 +54,7 @@ pid_443=
 pid_80=
 
 initialize() {
-  while true; do
-    [[ -z $1 ]] && break
+  while (($#)); do
     case "$1" in
       -h | --help) usage 0 ;;
       -m | --mode) shift && mode=$1 ;;

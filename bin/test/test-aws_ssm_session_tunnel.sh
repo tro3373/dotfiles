@@ -140,6 +140,7 @@ test_rejects() {
   check_rejected '-r と -k の両方' 2 -i i-1 -r bastion -k "${tmp}/my key.pem"
   check_rejected '未知の mode' 2 -i i-1 -k "${tmp}/my key.pem" -m redis
   check_rejected '未知の option' 2 -i i-1 -k "${tmp}/my key.pem" --typo
+  check_rejected '空の引数' 2 -i i-1 -k "${tmp}/my key.pem" '' -m mysql
   check_rejected 'key の file が無い' 1 -i i-1 -k "${tmp}/none.pem"
   check_rejected 'ssh config に無い remote' 1 -i i-1 -r unknown
   used_port=2222
