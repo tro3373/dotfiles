@@ -12,4 +12,4 @@ main() {
   check
   sudo smartctl -a "$hdd"
 }
-main
+main "$@"

@@ -60,7 +60,9 @@ main() {
   local f
   local -a files=()
   while IFS= read -r f; do
-    [[ -n $f ]] && files+=("$f")
+    if [[ -n $f ]]; then
+      files+=("$f")
+    fi
   done < <(fire_files "$@")
   [[ ${#files[@]} -eq 0 ]] && return
   local _vim=vim

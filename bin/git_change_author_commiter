@@ -29,7 +29,10 @@ get_commit_id() {
   while true; do
     msg="==> specify commit id to change from to HEAD"
     ret=$(select_commit)
-    [[ -n $ret ]] && echo "$ret" && break
+    if [[ -n $ret ]]; then
+      echo "$ret"
+      break
+    fi
   done
 }
 inisialize() {
@@ -75,4 +78,4 @@ main() {
     "$opt"
   # git commit --amend --author="$name <$mail>"
 }
-main
+main "$@"

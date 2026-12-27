@@ -59,7 +59,9 @@ initialize() {
   done
   file=${file:-id_rsa}
   email_opt=
-  [[ -n $email ]] && email_opt="-C $email"
+  if [[ -n $email ]]; then
+    email_opt="-C $email"
+  fi
   # all_args="${args[@]}"
 }
 

@@ -9,4 +9,4 @@ main() {
   fi
   sudo xfs_repair -L $device
 }
-main
+main "$@"
