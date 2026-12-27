@@ -149,6 +149,12 @@ test_other_pane() {
     "$(tmux capture-pane -p -t t:shell | grep -c '\$ q$')"
 }
 
+test_missing_pane() {
+  local rc=0 message
+  message=$("${bin_dir}/tmux-claude-copy-mode" '%999' 2>&1) || rc=$?
+  check '無い pane を渡すと、エラーを出して失敗する' '1 ==> Error: no such pane: %999' "${rc} ${message}"
+}
+
 main() {
   set -uo pipefail
   local pass=0 fail=0 tmp bin_dir conf
@@ -170,6 +176,7 @@ main() {
   test_pressed_twice
   test_mode_over_copy_mode
   test_other_pane
+  test_missing_pane
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
