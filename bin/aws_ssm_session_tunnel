@@ -264,10 +264,10 @@ tunnel_db() {
 
 start_ssm_session() {
   log "==> Wating start ssm session..."
-  # AWS-StartPortForwardingSessionToRemoteHost では、手元の port に container から届かない
   # lint-ignore: uppercase GPG_TTY is read by gpg
   GPG_TTY=$(tty)
   export GPG_TTY
+  # AWS-StartPortForwardingSessionToRemoteHost では、手元の port に container から届かない
   "${aws_cmd[@]}" \
     --region "$region" \
     ssm start-session \

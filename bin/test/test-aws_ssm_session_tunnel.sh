@@ -149,10 +149,9 @@ test_rejects() {
 
 main() {
   set -euo pipefail
-  local tmp pass=0 fail=0 rc=0
+  local pass=0 fail=0 rc=0
   tmp=$(mktemp -d)
-  # shellcheck disable=SC2064
-  trap "rm -rf '${tmp}'" EXIT
+  trap 'rm -rf "${tmp}"' EXIT
   install_fakes
   test_ssh_config
   test_key
