@@ -246,6 +246,13 @@ test_os_install_failure() {
   check "OS 別の導入が成功したら、共通の導入を走らせない" "0 yay" "${status} $(ran)"
 }
 
+test_go_default_install() {
+  install_fake_installer sudo 0
+  reset_home
+  FAKE_OS=redhat run_setup -f go
+  check "go: OS 別の導入が無い OS では OS の package で入れる" "0 sudo" "${status} $(ran)"
+}
+
 broken_configs() {
   local config
   for config in "${bin_dir}"/../apps/*/config; do
@@ -308,6 +315,7 @@ main() {
   test_nvim_links_lua
   test_fastfetch_profile
   test_os_install_failure
+  test_go_default_install
   test_configs_parse
   test_7z_unsupported_ubuntu
   test_dot_path

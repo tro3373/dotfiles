@@ -11,27 +11,6 @@ is_installed() {
   fi
 }
 
-_go_latest() {
-  goenv install -l | grep -v beta | tail -1 | awk '{print $1}'
-}
-install_common() {
-  # setup for posix system
-  if ! has goenv; then
-    echo "No goenv exist. install it." 1>&2
-    return
-  fi
-  local version
-  version=$(_go_latest)
-  if [[ -z $version ]]; then
-    log "No version exist"
-    exit 1
-  fi
-  exe goenv install "$version"
-  exe goenv global "$version"
-  exe goenv rehash
-  exe go version
-}
-
 install_arch() {
   if has snap; then
     exe sudo snap install go --classic
