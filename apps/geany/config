@@ -20,11 +20,12 @@ setting_cygwin() { no_settings; }
 setting_mac() { no_settings; }
 setting_ubuntu() {
   local confd=$HOME/.config/geany
-  make_lnk_with_bkup "$script_path/geany.conf" "$confd/geany.conf"
-  make_lnk_with_bkup "$script_path/keybindings.conf" "$confd/keybindings.conf"
+  # shellcheck disable=SC2154
+  make_lnk_with_bkup "$app_dir/geany.conf" "$confd/geany.conf"
+  make_lnk_with_bkup "$app_dir/keybindings.conf" "$confd/keybindings.conf"
 
   local conffd=$confd/filedefs
-  exe tar xvfpz "$script_path/oblivion2.tar.gz" -C $conffd
+  exe tar xvfpz "$app_dir/oblivion2.tar.gz" -C $conffd
   exe cp $conffd/filetypes.xml $conffd/filetypes.html
   sed 's/^selection.+$/selection=0x000;0x33B5E5;false;true/g' $conffd/filetypes.common
 
