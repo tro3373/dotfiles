@@ -45,7 +45,6 @@ dlog() {
     echo "$(date +"%Y-%m-%d %H:%M:%S") $*" 1>&2
   fi
 }
-has() { command -v "${1}" >&/dev/null; }
 add_args() { args=("${args[@]}" "$@"); }
 gen_conf() {
   local dst=$HOME/$config
