@@ -2,7 +2,7 @@
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir
 target="${TARGET:-$(dirname "${script_dir}")/aws_ssm_session_tunnel}" && readonly target
-readonly key_opts='-oUserKnownHostsFile=/dev/null -oStrictHostKeyChecking=no -oServerAliveInterval=30'
+readonly key_opts=(-oUserKnownHostsFile=/dev/null -oStrictHostKeyChecking=no -oServerAliveInterval=30)
 
 check() {
   local desc="$1" expected="$2" actual="$3"
@@ -97,11 +97,10 @@ test_ssh_config() {
 }
 
 test_key() {
-  local ssm_port=2222 used_port='' opts
-  read -ra opts <<<"${key_opts}"
+  local ssm_port=2222 used_port=
   run_target -i i-1 -k "${tmp}/my key.pem" -m mysql -d db.example
   check 'key: ssh config を使わずに DB へ転送する' \
-    "$(args_of -g -N -L 3306:db.example:3306 ssm-user@localhost -p 2222 -i "${tmp}/my key.pem" "${opts[@]}")" \
+    "$(args_of -g -N -L 3306:db.example:3306 ssm-user@localhost -p 2222 -i "${tmp}/my key.pem" "${key_opts[@]}")" \
     "$(called ssh)"
   check 'key: session は 2222 へ転送する' "$(aws_args)" "$(called aws)"
 }

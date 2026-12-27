@@ -91,16 +91,15 @@ check_options() {
 }
 
 setup_aws_cmd() {
-  if ! is_mintty && [[ -n $profile ]] && has aws-vault; then
-    aws_cmd=(aws-vault exec "$profile" -- aws)
-    return
-  fi
   if is_mintty; then
     aws_cmd=(winpty aws)
   fi
-  if [[ -n $profile ]]; then
-    aws_cmd+=(--profile "$profile")
+  [[ -z $profile ]] && return
+  if ! is_mintty && has aws-vault; then
+    aws_cmd=(aws-vault exec "$profile" -- aws)
+    return
   fi
+  aws_cmd+=(--profile "$profile")
 }
 
 setup_ssh_dest() {
@@ -123,8 +122,8 @@ setup_ssh_dest() {
 }
 
 detect_local_ssh_port() {
-  local ssh_cnf=$HOME/.ssh/config key="Host $remote" n p
-  n=$(grep -E -n "^$key$" "$ssh_cnf" | cut -d: -f1)
+  local ssh_cnf=$HOME/.ssh/config host_line="Host $remote" n p
+  n=$(grep -E -n "^$host_line$" "$ssh_cnf" | cut -d: -f1)
   if [[ -z $n ]]; then
     log "No ssh config settings for $remote exist."
     exit 1
@@ -144,10 +143,6 @@ check() {
   fi
   if ! has session-manager-plugin; then
     log "No session-manager-plugin command exist."
-    exit 1
-  fi
-  if [[ -z $local_ssh_port ]]; then
-    log "Empty local ssh port error."
     exit 1
   fi
   if is_port_useing "$local_ssh_port"; then
