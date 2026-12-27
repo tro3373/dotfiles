@@ -18,7 +18,10 @@ used_percent() {
 }
 
 main() {
-  has bc || (echo "No bc command exists." 1>&2 && exit 1)
+  if ! has bc; then
+    echo "No bc command exists." 1>&2
+    exit 1
+  fi
   local per mode
   if has_buffers_cache; then
     mode="(old)"

@@ -12,9 +12,17 @@ scan() {
   #   --output json |
 }
 
+items_to_csv() {
+  jq -r '
+    def cell: if . == null then "" else (to_entries[0].value | if type == "string" then . else tojson end) end;
+    (.Items | map(keys) | add // [] | unique) as $columns
+    | $columns, (.Items[] | [.[$columns[]] | cell])
+    | @csv'
+}
+
 save() {
   if [[ -n $to_csv ]]; then
-    jq -r '.[] | @csv' >"./${table}.csv"
+    items_to_csv >"./${table}.csv"
     return
   fi
   cat - >"$table.json"

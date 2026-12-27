@@ -25,15 +25,13 @@ select_commit() {
   echo "$commit"
 }
 get_commit_id() {
-  local ret=
-  while true; do
-    msg="==> specify commit id to change from to HEAD"
-    ret=$(select_commit)
-    if [[ -n $ret ]]; then
-      echo "$ret"
-      break
-    fi
-  done
+  local ret msg="==> specify commit id to change from to HEAD"
+  ret=$(select_commit)
+  if [[ -z $ret ]]; then
+    echo "==> No commit selected" >&2
+    return 1
+  fi
+  echo "$ret"
 }
 inisialize() {
   while [[ $name == "" ]]; do
@@ -61,7 +59,7 @@ inisialize() {
     esac
   done
 
-  from=$(get_commit_id)
+  from=$(get_commit_id) || exit 1
   opt="$from..HEAD"
 }
 main() {

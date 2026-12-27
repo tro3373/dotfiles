@@ -51,26 +51,25 @@ _ff() {
 }
 
 prefix_path() {
-  if [[ -z $rel_path ]]; then
-    cat -
-    return
-  fi
-  sed -e "s,^,$rel_path/,g"
+  local line
+  while IFS= read -r line; do
+    printf '%s%s\n' "$prefix" "$line"
+  done
 }
 
 main() {
   local args=("$@")
   local arg1=$1
-  local rel_path=
+  local prefix=
   if [[ -d $arg1 ]]; then
     # if fist argument is exist directory,
     # we execute command in the directory.
     cd "$arg1" || return
-    rel_path=${arg1%/}
+    prefix="${arg1%/}/"
     args=("${@:2}")
   fi
   _ff "${args[@]}" |
-    sed -e 's,^./,,g' |
+    sed -e 's,^\./,,' |
     prefix_path
 }
 main "$@"

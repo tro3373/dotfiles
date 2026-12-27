@@ -5,7 +5,10 @@
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 main() {
-  has bc || (echo "No bc command exists." 1>&2 && exit 1)
+  if ! has bc; then
+    echo "No bc command exists." 1>&2
+    exit 1
+  fi
   if [[ $# -eq 0 ]]; then
     echo "Specify calclatable string" 1>&2
     exit 1
