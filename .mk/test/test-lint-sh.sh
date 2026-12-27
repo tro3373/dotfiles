@@ -12,8 +12,9 @@ check() {
 }
 
 put_bad() {
-  mkdir -p "${repo}/$(dirname "$1")"
-  printf '%s\ncd /tmp\n' "$2" >"${repo}/$1"
+  local path="$1" shebang="$2"
+  mkdir -p "${repo}/$(dirname "${path}")"
+  printf '%s\ncd /tmp\n' "${shebang}" >"${repo}/${path}"
 }
 
 run() {
