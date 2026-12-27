@@ -10,23 +10,20 @@ install_arch() {
   install_via_os_default
 }
 
-install_msys() {
-  not_supported
-  return
-  msys_build
-}
+install_msys() { not_supported; }
 
 msys_build_ng() {
   cd_work
   def_install mingw-w64-i686-toolchain
-  local v=$(get_latest_version)
+  local v
+  v=$(get_latest_version)
   if [[ -z $v ]]; then
     echo "Failed to get latest version for fzy" 1>&2
     exit 1
   fi
   if ! is_dry && [[ ! -e PKGBUILD ]]; then
     # shellcheck disable=SC2154
-    exe cat <<EOF>PKGBUILD
+    exe cat <<EOF >PKGBUILD
 pkgname=fzy
 pkgver=$v
 pkgrel=1
@@ -60,7 +57,7 @@ EOF
 
 msys_build() {
   cd_work
-  cat <<'EOF'>PKGBUILD
+  cat <<'EOF' >PKGBUILD
 # Maintainer: Erich Gubler <erichdongubler@gmail.com>
 
 pkgname=fzy
@@ -84,11 +81,10 @@ package() {
   install -Dm644 LICENSE "${pkgdir}"/usr/share/licenses/${pkgname}/LICENSE
 }
 EOF
-exe makepkg
-exe pacman -U "${package-name}*.pkg.tar.xz"
+  exe makepkg
+  exe pacman -U "${package-name}*.pkg.tar.xz"
 }
 
 get_latest_version() {
-  curl -fSsL https://github.com/jhawthorn/fzy/releases |grep tar.gz |head -1 |cut -d"\"" -f2 |sed -e 's|.*/||g' -e 's|.tar.gz||g'
+  curl -fSsL https://github.com/jhawthorn/fzy/releases | grep tar.gz | head -1 | cut -d"\"" -f2 | sed -e 's|.*/||g' -e 's|.tar.gz||g'
 }
-

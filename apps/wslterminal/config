@@ -6,7 +6,8 @@ readonly wsl_terminal=$win_tools/wsl-terminal
 is_installed() { [[ -e $wsl_terminal ]]; }
 
 get_latest_url() {
-  local part="$(curl -fSsl https://github.com/mskyaxl/wsl-terminal/releases |
+  local part
+  part="$(curl -fSsl https://github.com/mskyaxl/wsl-terminal/releases |
     grep href | grep download | grep zip | head -1 |
     sed -e 's/^.\+href="//g' |
     sed -e 's/".\+//g')"
@@ -16,7 +17,8 @@ get_latest_url() {
 install_common() { not_supported; }
 install_arch() { not_supported; }
 install_msys() {
-  local url=$(get_latest_url)
+  local url
+  url=$(get_latest_url)
   dl_unzip "$url" "$wsl_terminal"
 }
 install_cygwin() { not_supported; }

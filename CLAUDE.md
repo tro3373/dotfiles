@@ -1,7 +1,9 @@
 - Commit in English.
+- Run `make lint` and `make test` before committing (`make` runs both, `make help` lists the targets)
 - Put tests near their target as test-{name}.sh
   - Shell scripts in bin/{command_name}: bin/test/test-{command_name}.sh
   - nvim config (apps/nvim/nvim, and apps/vim/.vim/conf.d which nvim sources): apps/nvim/test/test-{name}.sh
+  - Scripts called from the Makefile (.mk/{name}.sh): .mk/test/test-{name}.sh
 - Use `tmux-sandbox <command>` to run tests and checks that need a real tmux (with TMUX set, changing TMUX_TMPDIR still connects to the everyday server)
   - A test started outside tmux-sandbox re-runs itself through `tmux-sandbox`
 - For vim/nvim, apps/nvim/nvim is the base. apps/vim is the old version; the new version is the lua one.
