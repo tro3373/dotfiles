@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 timestamp=$(date +%Y%m%d%H%M%S) && readonly timestamp
-has() { command -v "${1}" >&/dev/null; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 main() {
   if ! has nkf; then
     echo "No nkf exist" 1>&2

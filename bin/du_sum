@@ -42,8 +42,8 @@ paths=()
 scanner= # gdu または du の絶対パス。sudo の secure_path 外にあっても引けるように解決しておく
 runner=()
 
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 die() { usage 1 "$*"; }
-has() { command -v "${1}" >&/dev/null; }
 is_gdu() { [[ $(basename "$scanner") == gdu ]]; }
 
 initialize() {

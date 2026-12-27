@@ -69,7 +69,7 @@ EOF
   fi
 }
 add_args() { args+=("$@"); }
-has() { command -v "${1}" >&/dev/null; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 hass() { for arg in "$@"; do has "$arg" || elog "==> No $arg command exist."; done; }
 
 get_org_git_root() {

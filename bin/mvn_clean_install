@@ -3,7 +3,7 @@
 readonly profile=${1:-integration}
 current_dir=$(pwd) && readonly current_dir
 
-has() { command -v "${1}" >&/dev/null; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 main() {
   if ! has mvn; then
     echo "No mvn command installed." 1>&2

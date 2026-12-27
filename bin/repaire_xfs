@@ -2,7 +2,7 @@
 
 device=/dev/sdb1
 
-has() { command -v "${1}" >&/dev/null; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 main() {
   if ! has xfs_repair; then
     sudo apt-get install xfsprogs

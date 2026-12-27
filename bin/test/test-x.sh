@@ -53,7 +53,7 @@ new_case() {
   export case_dir
   settings="${case_dir}/home/.config/twty/settings.json"
   mkdir -p "${case_dir}/bin" "${case_dir}/sys" "${case_dir}/home"
-  for name in bash env basename dirname cat cp grep mkdir jq tr; do
+  for name in bash env basename dirname realpath cat cp grep mkdir jq tr; do
     ln -s "$(type -P "${name}")" "${case_dir}/sys/${name}"
   done
   make_fakes
