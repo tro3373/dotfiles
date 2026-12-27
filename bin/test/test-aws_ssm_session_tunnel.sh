@@ -114,13 +114,18 @@ test_key() {
 
 test_http() {
   local ssm_port=2222 used_port=
+  local dest=(ssm-user@localhost -p 2222 -i "${tmp}/my key.pem" "${key_opts[@]}")
   run_target -i i-1 -k "${tmp}/my key.pem" -m http
   check 'http: gost が無ければ session を始めない' '1:' "${rc}:$(called aws)"
 
   install_fake_gost
   run_target -i i-1 -k "${tmp}/my key.pem" -m http
-  check 'http: key でも 80 と 443 を転送する' '2' \
-    "$(called ssh | grep -cE '<(1443:localhost:443|18080:localhost:80)><ssm-user@localhost><-p><2222>')"
+  check 'http: key でも 80 と 443 を転送する' \
+    "$(
+      args_of -g -N -C -L 1443:localhost:443 "${dest[@]}"
+      echo
+      args_of -g -N -C -L 18080:localhost:80 "${dest[@]}"
+    )" "$(called ssh | sort)"
 }
 
 test_session_failure() {
