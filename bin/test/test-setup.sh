@@ -246,11 +246,48 @@ test_os_install_failure() {
   check "OS 別の導入が成功したら、共通の導入を走らせない" "0 yay" "${status} $(ran)"
 }
 
-test_go_default_install() {
-  install_fake_installer sudo 0
+install_fake_sudo() {
+  # shellcheck disable=SC2016
+  printf '#!/usr/bin/env bash\necho "$*" >>"${FAKE_LOG}"\nexit %d\n' "$1" >"${fake_bin}/sudo"
+  chmod +x "${fake_bin}/sudo"
+}
+
+test_go_install() {
+  install_fake_sudo 0
   reset_home
   FAKE_OS=redhat run_setup -f go
-  check "go: OS 別の導入が無い OS では OS の package で入れる" "0 sudo" "${status} $(ran)"
+  check "go: redhat では yum で golang を入れる" "0 yum install -y golang" "${status} $(ran)"
+
+  reset_home
+  FAKE_OS=debian run_setup -f go
+  check "go: debian では apt で golang を入れる" "0 apt install -y golang" "${status} $(ran)"
+
+  install_fake_sudo 1
+  install_fake_installer snap 0
+  reset_home
+  run_setup -f go
+  check "go: arch で導入に失敗したら setup も失敗で終わる" "1 snap install go --classic" "${status} $(ran)"
+}
+
+install_fake_wsl() {
+  mkdir -p "$1"
+  cat >"$1/grep" <<'EOF'
+#!/usr/bin/env bash
+[[ "$*" == "-qi microsoft /proc/version" ]] && exit 0
+exec /usr/bin/grep "$@"
+EOF
+  chmod +x "$1/grep"
+}
+
+test_wsl_ubuntu_runs_os_hook_only() {
+  local wsl_bin="${tmproot}/wsl-bin"
+  install_fake_wsl "${wsl_bin}"
+  install_fake_sudo 0
+  reset_home
+  mkdir -p "${fake_home}/win-user"
+  WINHOME="${fake_home}/win-user" FAKE_OS=ubuntu extra_path="${wsl_bin}" run_setup -f ctags
+  check "WSL の ubuntu では ubuntu の導入だけを走らせ、共通の導入へ進まない" \
+    "0 apt install -y exuberant-ctags" "${status} $(ran)"
 }
 
 broken_configs() {
@@ -265,7 +302,7 @@ test_configs_parse() {
 }
 
 test_7z_unsupported_ubuntu() {
-  install_fake_installer sudo 0
+  install_fake_sudo 0
   install_fake_installer wget 0
   printf '#!/usr/bin/env bash\necho 22.04\n' >"${fake_bin}/lsb_release"
   chmod +x "${fake_bin}/lsb_release"
@@ -315,7 +352,8 @@ main() {
   test_nvim_links_lua
   test_fastfetch_profile
   test_os_install_failure
-  test_go_default_install
+  test_go_install
+  test_wsl_ubuntu_runs_os_hook_only
   test_configs_parse
   test_7z_unsupported_ubuntu
   test_dot_path

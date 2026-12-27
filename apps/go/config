@@ -19,10 +19,14 @@ _install_go_arch() {
   install_via_os_default
 }
 
+install_common() {
+  def_install golang
+}
+
 install_arch() {
-  _install_go_arch
+  _install_go_arch || return 1
   exe export GOPATH="$HOME"/go
-  exe export PATH="$GOPATH/bin:$PATH"/go
+  exe export PATH="$GOPATH/bin:$PATH"
 }
 
 install_mac() {
@@ -37,7 +41,7 @@ install_ubuntu() {
     if ! is_force; then
       return
     fi
-    exe rm -rf $usr_local_go
+    exe sudo rm -rf $usr_local_go
   fi
   local _url
   _url="https://dl.google.com/go/$(curl -fSsL "https://golang.org/VERSION?m=text" | head -1).linux-amd64.tar.gz"
