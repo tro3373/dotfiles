@@ -4,7 +4,6 @@ command_name=$(basename "$0") && readonly command_name
 conf_path="$HOME/.$command_name" && readonly conf_path
 dst_dir="$HOME/.mo/knowledge" && readonly dst_dir
 
-# readonly depends=(curl fzf jq)
 source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 main() {
