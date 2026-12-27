@@ -84,8 +84,7 @@ main() {
   esac
   local pane="$1" last_snapshot='' stable=0
 
-  [[ -n $(tmux show -pqv -t "${pane}" @claude_dumping) ]] && return 0
-  tmux set -p -t "${pane}" @claude_dumping 1
+  tmux set -po -t "${pane}" @claude_dumping 1 2>/dev/null || return 0
   # shellcheck disable=SC2064 # pane は local なので、trap を置く時に展開する
   trap "tmux set -pu -t '${pane}' @claude_dumping" EXIT
 
