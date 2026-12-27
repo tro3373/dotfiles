@@ -135,7 +135,7 @@ detect_local_ssh_port() {
     log "No ssh config settings for $remote exist."
     exit 1
   fi
-  p=$(tail -n +"$n" "$ssh_cnf" | grep Port | head -1 | awk '{print $2}')
+  p=$(tail -n +"$((n + 1))" "$ssh_cnf" | awk '$1 ~ /^(Host|Match)$/ {exit} $1 == "Port" {print $2; exit}')
   if [[ -z $p ]]; then
     log "No ssh config for 'Port' settings for $remote exist."
     exit 1
@@ -164,7 +164,7 @@ check() {
 
 has() { command -v "${1}" >&/dev/null; }
 log() { echo "$(date +"%Y-%m-%d %H:%M:%S") $*" | ink yellow; }
-is_port_useing() { netstat -ano | grep LISTEN | grep ":$1" >&/dev/null; }
+is_port_useing() { netstat -ano | grep LISTEN | grep -E ":$1[[:space:]]" >&/dev/null; }
 
 wait_for_session() {
   trap 'exit 1' USR1

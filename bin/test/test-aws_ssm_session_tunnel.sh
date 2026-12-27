@@ -39,6 +39,8 @@ install_fakes() {
 exit 0
 FAKE
   cat >"${tmp}/home/.ssh/config" <<'CONF'
+Host noport
+  HostName localhost
 Host bastion
   User user_name
   HostName localhost
@@ -89,6 +91,11 @@ test_ssh_config() {
   run_target -i i-1 -r bastion -m mysql
   check '手元の port が使用中なら次の番号を使う' \
     "$(args_of -g -N -L 3307:localhost:3306 bastion)" "$(called ssh)"
+
+  used_port=33060
+  run_target -i i-1 -r bastion -m mysql
+  check '前方が同じだけの番号は使用中とみなさない' \
+    "$(args_of -g -N -L 3306:localhost:3306 bastion)" "$(called ssh)"
 
   used_port=
   run_target -i i-1 -r bastion
@@ -158,6 +165,7 @@ test_rejects() {
   check_rejected 'http での -d' 2 -i i-1 -k "${tmp}/my key.pem" -m http -d db.example
   check_rejected 'key の file が無い' 1 -i i-1 -k "${tmp}/none.pem"
   check_rejected 'ssh config に無い remote' 1 -i i-1 -r unknown
+  check_rejected 'ssh config の host に Port が無い' 1 -i i-1 -r noport
   used_port=2222
   check_rejected 'session の port が使用中' 1 -i i-1 -k "${tmp}/my key.pem"
 }
