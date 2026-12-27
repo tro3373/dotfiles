@@ -31,7 +31,7 @@ install_fakes() {
   write_fake ink <<<$'#!/usr/bin/env bash\ncat >&2'
   write_fake session-manager-plugin <<<$'#!/usr/bin/env bash'
   write_fake ssh <<<$'#!/usr/bin/env bash\nprintf -v line "<%s>" "$@"\necho "${line}" >>"${CALLS}/ssh"'
-  write_fake aws <<<$'#!/usr/bin/env bash\nprintf "<%s>" "$@" >"${CALLS}/aws"\ntouch "${CALLS}/session"'
+  write_fake aws <<<$'#!/usr/bin/env bash\nprintf "<%s>" "$@" >"${CALLS}/aws"\n((${AWS_RC:-0})) && exit "${AWS_RC}"\ntouch "${CALLS}/session"'
   write_fake netstat <<'FAKE'
 #!/usr/bin/env bash
 [[ -n ${USED_PORT:-} ]] && echo "tcp 0 0 0.0.0.0:${USED_PORT} 0.0.0.0:* LISTEN"
@@ -61,7 +61,7 @@ run_target() {
   mkdir -p "${tmp}/calls"
   rc=0
   env -i HOME="${tmp}/home" PATH="${tmp}/bin" CALLS="${tmp}/calls" \
-    SSM_PORT="${ssm_port}" USED_PORT="${used_port}" \
+    SSM_PORT="${ssm_port}" USED_PORT="${used_port}" AWS_RC="${aws_rc:-0}" \
     timeout 10 bash "${target}" "$@" >"${tmp}/out" 2>&1 </dev/null || rc=$?
 }
 
@@ -116,6 +116,16 @@ test_http() {
     "$(called ssh | grep -cE '<(1443:localhost:443|18080:localhost:80)><ssm-user@localhost><-p><2222>')"
 }
 
+test_session_failure() {
+  local ssm_port=2222 used_port='' aws_rc=254 mode
+  for mode in mysql http; do
+    run_target -i i-1 -k "${tmp}/my key.pem" -m "${mode}"
+    check "session の失敗: ${mode} の転送を待たずに同じ終了コードで終わる" '254:' "${rc}:$(called ssh)"
+  done
+  run_target -i i-1 -k "${tmp}/my key.pem"
+  check 'session の失敗: -m が無くても終了コードを返す' '254' "${rc}"
+}
+
 test_aws_vault() {
   local ssm_port=2222 used_port=
   install_fake_aws_vault
@@ -161,6 +171,7 @@ main() {
   test_ssh_config
   test_key
   test_http
+  test_session_failure
   test_aws_vault
   test_rejects
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
