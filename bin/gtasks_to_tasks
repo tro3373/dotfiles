@@ -246,10 +246,10 @@ run() {
 
   local count=0
   local selected_ids=()
-  local id title bundle_json
+  local id title bundle_json output=""
   while IFS=$'\t' read -r id title bundle_json; do
     [[ -z ${id} ]] && continue
-    emit_from_bundle "${bundle_json}"
+    output+=$(emit_from_bundle "${bundle_json}")$'\n'
     count=$((count + 1))
     selected_ids+=("${id}")
   done < <(stream_target_bundles "${list_id}" "${arg_task_id}")
@@ -258,6 +258,7 @@ run() {
     die "==> No task selected. Aborted."
   fi
 
+  printf '%s' "${output}" || die "==> Error: failed to write tasks. Aborted."
   info "==> ✅ Output ${count} task(s)"
 
   if [[ ${gog_complete_enabled} -ne 1 ]]; then
