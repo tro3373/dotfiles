@@ -40,6 +40,7 @@ main() {
   local url="${*: -1}"
   case "$*" in
     *' -X POST '*) respond_move "${url}" ;;
+    *oauth2.googleapis.com/token*) echo '{"access_token":"new-secret","expires_in":3600}' ;;
     */users/@me/lists) cat "${FAKE_DIR}/lists.json" ;;
     *) respond_tasks "${url}" ;;
   esac
@@ -146,6 +147,34 @@ test_tsv_empty_list() {
   (cd "${tmproot}" && gtasks -t 'To Do' 'In Progress' && exit "${rc}") || rc=$?
   check '-t は空のリストがあっても、残りのリストを書き出す' b "$(cut -f4 "${tmproot}"/gtasks.*.tsv)"
   check '-t は何も移さない' '' "$(moved)"
+}
+
+test_ambiguous_list() {
+  put_tasks lists <<<'{"items":[{"id":"L1","title":"To Do"},{"id":"L8","title":"Done"},{"id":"L9","title":"Done"}]}'
+  gtasks -m 'To Do' 'Done'
+  check '-m は同じ名前の移動先が 2 つあれば何も移さない' '' "$(moved)"
+  check '-m は同じ名前の移動先が 2 つあれば終了コード 1' 1 "${rc}"
+}
+
+test_list_every_page() {
+  put_tasks L1 <<<'{"nextPageToken":"p2","items":[{"id":"a"}]}'
+  put_tasks L1.p2 <<<'{"items":[{"id":"c"}]}'
+  gtasks 'To Do'
+  check 'オプションなしは全ページのタスクを出力する' 2 "$(grep -cE '"id": "(a|c)"' "${tmproot}/out")"
+}
+
+test_secret_not_shown() {
+  echo '{"access_token":"old-secret","refresh_token":"refresh-secret","expires_in":-9,"refresh_token_expires_in":3600}' \
+    >"${tmproot}/.gtasks.token"
+  printf 'CLIENT_ID=id\nCLIENT_SECRET=client-secret\n' >"${tmproot}/.gtasks"
+  gtasks -m 'To Do' 'Done'
+  check 'token を更新した後も移す' 'a: L1 => L9' "$(moved)"
+  check 'secret を画面に出さない' 0 "$(grep -c -- '-secret' "${tmproot}/out" || true)"
+}
+
+test_work_dir_removed() {
+  gtasks -m 'To Do' 'Done'
+  check '取得した JSON の一時ディレクトリを残さない' '' "$(find "${tmproot}" -mindepth 1 -type d -name 'tmp.*')"
 }
 
 test_list_moves_nothing() {
