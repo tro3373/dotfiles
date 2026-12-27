@@ -26,7 +26,7 @@ install_fakes() {
   echo "export PATH=\"${FAKE_NIX_BIN}:\$PATH\"" >"${FAKE_NIX_SH}"
   cat >"${fake_bin}/os" <<'EOF'
 #!/usr/bin/env bash
-echo arch
+echo "${FAKE_OS:-arch}"
 EOF
   cat >"${fake_bin}/curl" <<'EOF'
 #!/usr/bin/env bash
@@ -246,6 +246,72 @@ test_os_install_failure() {
   check "OS 別の導入が成功したら、共通の導入を走らせない" "0 yay" "${status} $(ran)"
 }
 
+install_fake_sudo() {
+  # shellcheck disable=SC2016
+  printf '#!/usr/bin/env bash\necho "$*" >>"${FAKE_LOG}"\nexit %d\n' "$1" >"${fake_bin}/sudo"
+  chmod +x "${fake_bin}/sudo"
+}
+
+test_go_install() {
+  install_fake_sudo 0
+  reset_home
+  FAKE_OS=redhat run_setup -f go
+  check "go: redhat では yum で golang を入れる" "0 yum install -y golang" "${status} $(ran)"
+
+  reset_home
+  FAKE_OS=debian run_setup -f go
+  check "go: debian では apt で golang を入れる" "0 apt install -y golang" "${status} $(ran)"
+
+  install_fake_sudo 1
+  install_fake_installer snap 0
+  reset_home
+  run_setup -f go
+  check "go: arch で導入に失敗したら setup も失敗で終わる" "1 snap install go --classic" "${status} $(ran)"
+}
+
+install_fake_wsl() {
+  mkdir -p "$1"
+  cat >"$1/grep" <<'EOF'
+#!/usr/bin/env bash
+[[ "$*" == "-qi microsoft /proc/version" ]] && exit 0
+exec /usr/bin/grep "$@"
+EOF
+  chmod +x "$1/grep"
+}
+
+test_wsl_ubuntu_runs_os_hook_only() {
+  local wsl_bin="${tmproot}/wsl-bin"
+  install_fake_wsl "${wsl_bin}"
+  install_fake_sudo 0
+  reset_home
+  mkdir -p "${fake_home}/win-user"
+  WINHOME="${fake_home}/win-user" FAKE_OS=ubuntu extra_path="${wsl_bin}" run_setup -f ctags
+  check "WSL の ubuntu では ubuntu の導入だけを走らせ、共通の導入へ進まない" \
+    "0 apt install -y exuberant-ctags" "${status} $(ran)"
+}
+
+broken_configs() {
+  local config
+  for config in "${bin_dir}"/../apps/*/config; do
+    bash -n "${config}" 2>/dev/null || basename "$(dirname "${config}")"
+  done
+}
+
+test_configs_parse() {
+  check "どの app の config も構文エラーなしで読める" "" "$(broken_configs | paste -sd,)"
+}
+
+test_7z_unsupported_ubuntu() {
+  install_fake_sudo 0
+  install_fake_installer wget 0
+  printf '#!/usr/bin/env bash\necho 22.04\n' >"${fake_bin}/lsb_release"
+  chmod +x "${fake_bin}/lsb_release"
+
+  reset_home
+  FAKE_OS=ubuntu run_setup -f 7z
+  check "7z: 16.04 でない ubuntu では何も実行しない" "0 " "${status} $(ran)"
+}
+
 # $1 を USER にして funcs を読み込み、決まった DOT_PATH を出す
 dot_path_of() {
   # shellcheck disable=SC2016
@@ -286,6 +352,10 @@ main() {
   test_nvim_links_lua
   test_fastfetch_profile
   test_os_install_failure
+  test_go_install
+  test_wsl_ubuntu_runs_os_hook_only
+  test_configs_parse
+  test_7z_unsupported_ubuntu
   test_dot_path
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"

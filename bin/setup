@@ -157,10 +157,10 @@ debug_options() {
 }
 
 install_app() {
-  default_called=0
   local _target
   for _target in wsl arch msys cygwin mac ubuntu redhat; do
     "is_$_target" || continue
+    default_called=0
     if ! "install_$_target"; then
       elog "==> Failed to install $app"
       exit 1
@@ -173,14 +173,15 @@ install_app() {
 }
 
 setting_app() {
-  default_called=0
-  is_wsl && setting_wsl && test $default_called -eq 0 && return
-  is_arch && setting_arch && test $default_called -eq 0 && return
-  is_msys && setting_msys && test $default_called -eq 0 && return
-  is_cygwin && setting_cygwin && test $default_called -eq 0 && return
-  is_mac && setting_mac && test $default_called -eq 0 && return
-  is_ubuntu && setting_ubuntu && test $default_called -eq 0 && return
-  is_redhat && setting_redhat && test $default_called -eq 0 && return
+  local _target
+  for _target in wsl arch msys cygwin mac ubuntu redhat; do
+    "is_$_target" || continue
+    default_called=0
+    "setting_$_target" || continue
+    if [[ $default_called -eq 0 ]]; then
+      return
+    fi
+  done
   setting_common
 }
 
