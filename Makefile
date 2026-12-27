@@ -3,6 +3,7 @@ SHELL := bash
 .DEFAULT_GOAL := all
 mkfile_dir := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 
+.NOTPARALLEL:
 .PHONY: all lint
 
 all: lint test ## lint と test をすべて流す
