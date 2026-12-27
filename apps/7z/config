@@ -8,8 +8,9 @@ install_msys() {
 install_cygwin() { not_supported; }
 install_mac() { not_supported; }
 install_ubuntu() {
-  local _ver=$(lsb_release -r -s)
-  if $_ver != 16.04; then
+  local _ver
+  _ver=$(lsb_release -r -s)
+  if [[ $_ver != 16.04 ]]; then
     log "$_ver is not supported."
     return
   fi
