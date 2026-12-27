@@ -24,7 +24,7 @@ Options
         Port 10022
         IdentityFile ~/.ssh/id_rsa
   -k|--key <ssh_key>      : SSH key of $key_user. Use instead of -r when .ssh/config has no host.
-  -m|--mode [http|mysql|mongo]  :
+  -m|--mode [http|mysql|mongo]  : Start only the session when omitted.
     http: tunnel http/https port
     mysql: tunnel mysql($port_mysql) port
     mongo: tunnel mongodb($port_mongo) port
@@ -45,7 +45,7 @@ remote=
 key=
 ec2_id=
 region=ap-northeast-1
-db_host=localhost
+db_host=
 
 aws_cmd=(aws)
 ssh_dest=()
@@ -54,8 +54,10 @@ pid_443=
 pid_80=
 
 initialize() {
+  local opt
   while (($#)); do
-    case "$1" in
+    opt=$1
+    case "$opt" in
       -h | --help) usage 0 ;;
       -m | --mode) shift && mode=$1 ;;
       -p | --profile) shift && profile=$1 ;;
@@ -64,11 +66,13 @@ initialize() {
       -i | --id) shift && ec2_id=$1 ;;
       --region) shift && region=$1 ;;
       -d | --db) shift && db_host=$1 ;;
-      *) usage 2 "Unknown option: $1" ;;
+      *) usage 2 "Unknown option: $opt" ;;
     esac
+    [[ -z ${1:-} ]] && usage 2 "No value for $opt"
     shift
   done
   check_options
+  db_host=${db_host:-localhost}
   setup_aws_cmd
   setup_ssh_dest
   check
@@ -86,6 +90,9 @@ check_options() {
   fi
   if [[ -n $mode && ! $mode =~ ^(http|mysql|mongo)$ ]]; then
     usage 2 "No such mode $mode exist."
+  fi
+  if [[ -n $db_host && ! $mode =~ ^(mysql|mongo)$ ]]; then
+    usage 2 "Specify mode mysql or mongo to use db"
   fi
 }
 

@@ -141,6 +141,11 @@ test_rejects() {
   check_rejected '未知の mode' 2 -i i-1 -k "${tmp}/my key.pem" -m redis
   check_rejected '未知の option' 2 -i i-1 -k "${tmp}/my key.pem" --typo
   check_rejected '空の引数' 2 -i i-1 -k "${tmp}/my key.pem" '' -m mysql
+  check_rejected '値が空の -d' 2 -i i-1 -k "${tmp}/my key.pem" -m mysql -d ''
+  check_rejected '値が無い末尾の -d' 2 -i i-1 -k "${tmp}/my key.pem" -m mysql -d
+  check_rejected '値が空の -p' 2 -i i-1 -k "${tmp}/my key.pem" -p ''
+  check_rejected '-m の無い -d' 2 -i i-1 -k "${tmp}/my key.pem" -d db.example
+  check_rejected 'http での -d' 2 -i i-1 -k "${tmp}/my key.pem" -m http -d db.example
   check_rejected 'key の file が無い' 1 -i i-1 -k "${tmp}/none.pem"
   check_rejected 'ssh config に無い remote' 1 -i i-1 -r unknown
   used_port=2222
