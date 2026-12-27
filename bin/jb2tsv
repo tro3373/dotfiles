@@ -26,7 +26,6 @@ is_out_file=0
 
 args=()
 
-has() { command -v "${1}" >&/dev/null; }
 add_args() { args=("${args[@]}" "$@"); }
 trim() { echo "$*" | sed 's/^[[:blank:]]*//;s/[[:blank:]]*$//'; }
 type_to_ja() {

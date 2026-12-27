@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-has() { command -v "${1}" >&/dev/null; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 scan() {
   aws dynamodb scan \
     --table-name "${table}" \
@@ -12,16 +12,27 @@ scan() {
   #   --output json |
 }
 
+items_to_csv() {
+  jq -r '
+    def cell: if . == null then "" else (to_entries[0].value | if type == "string" then . else tojson end) end;
+    (.Items | map(keys) | add // [] | unique) as $columns
+    | $columns, (.Items[] | [.[$columns[]] | cell])
+    | @csv'
+}
+
+save() {
+  if [[ -n $to_csv ]]; then
+    items_to_csv >"./${table}.csv"
+    return
+  fi
+  cat - >"$table.json"
+}
+
 main() {
   local table=$1
   [[ -z $table ]] && echo "specify table name" 1>&2 && exit 1
   local to_csv=$2
   [[ -n $to_csv ]] && ! has jq && echo "No jq command exist." 1>&2 && exit 1
-  scan |
-    if [[ -n $to_csv ]]; then
-      cat - | jq -r '.[] | @csv' >"./${table}.csv"
-    else
-      cat - >"$table.json"
-    fi
+  scan | save
 }
 main "$@"

@@ -3,7 +3,7 @@
 # current_dir=$(pwd)
 # script_dir=$(cd $(dirname $0); pwd)
 
-has() { command -v "${1}" >&/dev/null; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 check() {
   if ! has jad; then

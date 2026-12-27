@@ -23,7 +23,7 @@ write_fake() {
 install_fakes() {
   local cmd
   mkdir -p "${tmp}/bin" "${tmp}/home/.ssh"
-  for cmd in bash env basename cat cut date awk grep head tail timeout touch tty; do
+  for cmd in bash env basename dirname realpath cat cut date awk grep head tail timeout touch tty; do
     ln -s "$(command -v "${cmd}")" "${tmp}/bin/${cmd}"
   done
   ln -s "$(command -v sleep)" "${tmp}/bin/real-sleep"

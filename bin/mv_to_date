@@ -26,7 +26,6 @@ dryrun=1
 mode=2
 dst_root=$current_dir
 
-has() { command -v "${1}" >&/dev/null; }
 add_args() { args=("${args[@]}" "$@"); }
 
 initialize() {

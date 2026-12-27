@@ -30,7 +30,8 @@ dummy="echo"
 vue=0
 husky=0
 args=()
-log() { echo "$(date +"%Y-%m-%d %H:%M:%S") $*" | ink yellow; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
+log() { _log yellow "$*"; }
 add_args() { args+=("$@"); }
 is_dummy() { [[ -n $dummy ]]; }
 initialize() {

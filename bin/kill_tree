@@ -4,7 +4,7 @@ ppid=
 dummy="echo"
 only_child=0
 
-log() { echo "$(date +"%Y-%m-%d %H:%M:%S") $*" 1>&2; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 
 initialize() {
   for arg in "$@"; do
@@ -41,6 +41,8 @@ _kill_tree() {
 main() {
   initialize "$@"
   _kill_tree "$ppid" $only_child
-  [[ -n $dummy ]] && echo -e "\n>>> This is dummy mode. specify -e option."
+  if [[ -n $dummy ]]; then
+    echo -e "\n>>> This is dummy mode. specify -e option."
+  fi
 }
 main "$@"

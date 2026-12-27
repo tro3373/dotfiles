@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-has() { command -v "${1}" >&/dev/null; }
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
 echo_if_valid() {
   [[ -z $f ]] && return
   [[ $f =~ ^#.* ]] && return
@@ -60,7 +60,9 @@ main() {
   local f
   local -a files=()
   while IFS= read -r f; do
-    [[ -n $f ]] && files+=("$f")
+    if [[ -n $f ]]; then
+      files+=("$f")
+    fi
   done < <(fire_files "$@")
   [[ ${#files[@]} -eq 0 ]] && return
   local _vim=vim
