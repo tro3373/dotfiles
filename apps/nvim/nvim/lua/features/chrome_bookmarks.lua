@@ -402,7 +402,7 @@ local function write(buf)
       error(bad, 0)
     end
     if api.nvim_get_current_buf() == buf then
-      api.nvim_win_set_cursor(0, { math.max(1, bad.lnum), 0 })
+      api.nvim_win_set_cursor(0, { bad.lnum, 0 })
     end
     notify(("%d 行目: %s"):format(bad.lnum, bad.message), "ERROR")
     return
@@ -465,25 +465,21 @@ local function pick(prefix)
     open(prefix)
     return
   end
-  if prefix ~= "" then
-    local matches = vim.tbl_filter(function(profile)
-      return vim.startswith(profile, prefix)
-    end, live)
-    if #matches ~= 1 then
-      notify(
-        ("%s に一致するプロファイルが 1 つに決まりません。接続中: %s"):format(
-          prefix,
-          table.concat(live, ", ")
-        ),
-        "ERROR"
-      )
-      return
-    end
+  local matches = vim.tbl_filter(function(profile)
+    return vim.startswith(profile, prefix)
+  end, live)
+  if #matches == 1 then
     open(matches[1])
     return
   end
-  if #live == 1 then
-    open(live[1])
+  if prefix ~= "" then
+    notify(
+      ("%s に一致するプロファイルが 1 つに決まりません。接続中: %s"):format(
+        prefix,
+        table.concat(live, ", ")
+      ),
+      "ERROR"
+    )
     return
   end
   vim.ui.select(live, { prompt = "Chrome のプロファイル" }, function(profile)
@@ -541,7 +537,8 @@ api.nvim_create_autocmd("Syntax", {
   group = group,
   pattern = FILETYPE,
   callback = function()
-    local url = [[%(\a[[:alnum:]+.-]*://|%(javascript|data|mailto|about|chrome):).*$]]
+    local schemes = table.concat(vim.tbl_keys(URL_SCHEMES), "|")
+    local url = [[%(\a[[:alnum:]+.-]*://|%(]] .. schemes .. [[):).*$]]
     vim.cmd([[syntax match chromeBookmarksId "^\s*\zs/\d\+ " conceal]])
     vim.cmd([[syntax match chromeBookmarksUrl "\v%(^\s*%(/\d+ )?|    )@<=]] .. url .. [["]])
     vim.cmd("highlight default link chromeBookmarksUrl Comment")

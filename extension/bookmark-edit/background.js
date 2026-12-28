@@ -14,13 +14,14 @@ let port;
 let connecting = false;
 let queue = Promise.resolve();
 
+const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+
 async function profileName() {
   const { email } = await chrome.identity.getProfileUserInfo({ accountStatus: 'ANY' });
   if (email) return email;
   const { localProfile } = await chrome.storage.local.get('localProfile');
   if (localProfile) return localProfile;
-  const hex = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0'));
-  const created = `local-${hex.join('')}`;
+  const created = `local-${hex(crypto.getRandomValues(new Uint8Array(4)))}`;
   await chrome.storage.local.set({ localProfile: created });
   return created;
 }
@@ -78,10 +79,10 @@ async function snapshot() {
 }
 
 async function revision(roots) {
-  const strip = ({ id, title, url, children }) => [id, title, url ?? null, children?.map(strip) ?? null];
+  const strip = ({ id, title, url, children }) => [id, title, url, children?.map(strip)];
   const bytes = new TextEncoder().encode(JSON.stringify(roots.map(strip)));
   const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  return hex(new Uint8Array(digest));
 }
 
 async function apply({ rev, roots }) {

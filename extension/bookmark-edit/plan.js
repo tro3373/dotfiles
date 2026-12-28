@@ -118,7 +118,7 @@ function validate(current, desired, mirror) {
     if (isFolder(node) === (typeof node.url === 'string')) {
       throw new InvalidError(`フォルダかブックマークか決まりません: ${node.title}`);
     }
-    const entry = node.id === undefined ? undefined : mirror.get(node.id);
+    const entry = mirror.get(node.id);
     if (node.id !== undefined) {
       if (!entry) throw new InvalidError(`存在しない id です: ${node.id}`);
       if (seen.has(node.id)) throw new InvalidError(`id が重複しています: ${node.id}`);
