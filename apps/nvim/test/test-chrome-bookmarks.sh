@@ -647,6 +647,9 @@ end
 rejects("err_unreadable", BAR, function()
   add_after("two  spaces", { "just words" })
 end, "just words", "読めない行")
+rejects("err_joined", WORK, function()
+  press("J")
+end, "Wiki", "つながっています")
 rejects("err_to_bookmark", OTHER, function()
   put_lines({ "https://a.example/" })
   set("Empty/", row("40", "Empty    https://e.example/"))
@@ -1000,6 +1003,7 @@ main() {
   check 'id の無い行の I は、行頭に入れる' 'yx' insert_without_id
   check 'id の無い行の S は、行を書き直す' 'Z' change_without_id
   check '読めない行' 'true' err_unreadable
+  check 'J でつないだ行は、隠れた目印ごと保存しない' 'true' err_joined
   check 'フォルダをブックマークに' 'true' err_to_bookmark
   check 'ブックマークをフォルダに' 'true' err_to_folder
   check 'フォルダを自分の中に' 'true' err_inside_itself

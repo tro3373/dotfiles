@@ -220,6 +220,9 @@ end
 
 local function read_line(line, at, base)
   local entry, body, marked = resolve_line(line, base)
+  if body:find("/%d+@" .. base.tag .. " ") then
+    fail(at, "2 つの行がつながっています。u で戻すか、行を分けてください")
+  end
   local node
   local unchanged = false
   if entry and body == entry.body then
