@@ -68,6 +68,12 @@ def assign(nodes, serial):
         assign(node.get("children", []), serial)
 
 
+def ids(nodes):
+    for node in nodes:
+        yield int(node.get("id", 0))
+        yield from ids(node.get("children", []))
+
+
 class Handler(socketserver.StreamRequestHandler):
     def handle(self):
         line = self.rfile.readline()
@@ -91,8 +97,11 @@ class Handler(socketserver.StreamRequestHandler):
                 self.reply({"error": {"code": "conflict", "message": "changed"}})
                 return
             roots = request["params"]["roots"]
-            assign(roots, [100])
+            assign(roots, [max([100, *ids(roots)])])
             tree.write_text(json.dumps(roots))
+        if request["method"] == "open" and mode == "invalid":
+            self.reply({"error": {"code": mode, "message": f"fake {mode}"}})
+            return
         self.reply({"result": {"rev": rev(roots), "roots": roots}})
 
     def reply(self, data):
@@ -196,10 +205,46 @@ end
 local function mode(value)
   vim.fn.writefile({ value }, tmp .. "/mode", "b")
 end
-local function reload()
+local BAR, WORK, OTHER, EMPTY = "1", "12", "2", "40"
+local function name(folder)
+  return "chrome-bookmarks://" .. alice .. (folder and "/" .. folder or "")
+end
+local function go(folder)
+  vim.cmd("edit " .. name(folder))
+end
+local function close_all()
+  vim.cmd("enew!")
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.startswith(vim.api.nvim_buf_get_name(buf), "chrome-bookmarks://") then
+      vim.api.nvim_buf_delete(buf, { force = true })
+    end
+  end
+end
+local function restore()
   mode("")
   vim.fn.writefile(vim.fn.readfile(tmp .. "/tree.orig", "b"), tmp .. "/tree-" .. alice .. ".json", "b")
-  vim.cmd("edit!")
+end
+local function fresh(folder)
+  close_all()
+  restore()
+  go(folder)
+end
+local function press(keys)
+  vim.cmd("normal " .. vim.keycode(keys))
+end
+local function at(part)
+  vim.api.nvim_win_set_cursor(0, { lnum(part), 0 })
+end
+local function take(part)
+  local line = lines()[lnum(part)]
+  delete(part)
+  return line
+end
+local function put_lines(new)
+  vim.api.nvim_buf_set_lines(0, 0, 0, false, new)
+end
+local function buf_name()
+  return vim.api.nvim_buf_get_name(0)
 end
 local function backups()
   return vim.fn.glob(vim.fn.stdpath("state") .. "/chrome-bookmarks/" .. alice .. "/*.html", false, true)
@@ -276,228 +321,321 @@ put("select_items", offered)
 put("select_name", vim.api.nvim_buf_get_name(0))
 vim.ui.select = select
 vim.cmd("enew!")
+vim.fn.writefile({
+  "function! fzf#wrap(spec)",
+  "  return a:spec",
+  "endfunction",
+  "function! fzf#run(spec)",
+  "  let g:fzf_source = a:spec.source",
+  "  call a:spec.sink(a:spec.source[1])",
+  "endfunction",
+}, tmp .. "/fzf.vim")
+vim.cmd("source " .. tmp .. "/fzf.vim")
+vim.cmd("ChromeBookmarks")
+put("fzf", table.concat(vim.g.fzf_source, ",") .. " " .. vim.api.nvim_buf_get_name(0))
+vim.cmd("delfunction fzf#run")
+vim.cmd("enew!")
 
 vim.cmd("ChromeBookmarks zed")
 put("prefix_none", errored("alan@example.com, alice@example.com") and vim.api.nvim_buf_get_name(0) == "")
 vim.cmd("ChromeBookmarks al")
 put("prefix_many", errored("alan@example.com, alice@example.com") and vim.api.nvim_buf_get_name(0) == "")
-vim.env.CHROME_PROFILE = "alan"
-vim.cmd("ChromeBookmarks")
-put("env_name", vim.api.nvim_buf_get_name(0))
-vim.cmd("enew!")
 vim.o.modeline = true
-vim.o.cindent, vim.o.smartindent, vim.o.autoindent = true, true, false
+vim.o.cindent, vim.o.smartindent, vim.o.autoindent = true, true, true
+vim.o.formatoptions = "tcroqlj"
+vim.o.textwidth = 40
 vim.cmd("ChromeBookmarks ali")
-put("arg_name", vim.api.nvim_buf_get_name(0))
+put("arg_name", buf_name())
 vim.fn.writefile(vim.fn.readfile(tmp .. "/tree-" .. alice .. ".json", "b"), tmp .. "/tree.orig", "b")
-local alice_buf = vim.api.nvim_get_current_buf()
+local mark = lines()[1]:match("@%x+ ")
+local function plain()
+  return (text():gsub(mark, " "))
+end
+local function row(id, body)
+  return "/" .. id .. mark .. body
+end
 
-put("open_text", text())
-put("open_state", table.concat({ vim.bo.buftype, vim.bo.filetype, tostring(vim.bo.swapfile), tostring(vim.bo.modified) }, " "))
-put("modeline", vim.bo.textwidth)
-vim.cmd("normal! 3Go# new")
-put("indent", "[" .. lines()[4] .. "]")
-vim.cmd("normal! 2Go# new")
-put("indent_folder", "[" .. lines()[3] .. "]")
-vim.cmd("normal! GOhttps://a.example/")
-put("indent_above", "[" .. lines()[#lines() - 1] .. "]")
-vim.cmd("edit!")
-put("window", table.concat({ vim.wo.conceallevel, vim.wo.concealcursor, vim.wo.foldmethod, vim.fn.foldclosed(2) }, " "))
-put("conceal", vim.fn.synconcealed(2, 3)[1] == 1 and vim.fn.synconcealed(2, 7)[1] == 0)
+put("top_text", plain())
+put("top_locked", vim.bo.modifiable)
+put("top_state", table.concat({ vim.bo.buftype, vim.bo.filetype, tostring(vim.bo.swapfile), tostring(vim.bo.modified) }, " "))
+press("-")
+put("top_up", buf_name() == name())
+press("<CR>")
+put("enter_name", buf_name() == name(BAR))
+put("bar_text", plain())
+put("bar_modeline", vim.bo.textwidth)
+local function winbar()
+  return vim.api.nvim_eval_statusline(vim.wo.winbar, { winid = 0, use_winbar = true }).str
+end
+at("Work/")
+press("<CR>")
+put("winbar", winbar())
+put("work_text", plain())
+put("window", table.concat({ vim.wo.conceallevel, vim.wo.concealcursor, tostring(vim.wo.foldenable) }, " "))
+put("conceal", vim.fn.synconcealed(1, #mark)[1] == 1 and vim.fn.synconcealed(1, #("/34" .. mark) + 1)[1] == 0)
 local function syn(line, part)
   local i = lnum(line)
   return vim.fn.synIDattr(vim.fn.synID(i, lines()[i]:find(part, 1, true), 1), "name")
 end
-put("url_syntax", syn("/34 ", "https") .. "," .. syn("/35 ", "https") .. "," .. syn("/37 ", "javascript") .. "," .. syn("/34 ", "Wiki"))
+put("url_syntax", syn("Wiki", "https") .. "," .. syn("no-title", "https") .. "," .. syn("Wiki", "Wiki"))
+at("no-title")
+press("-")
+put("up_name", buf_name() == name(BAR))
+put("up_cursor", vim.api.nvim_get_current_line():sub(vim.fn.col(".")))
+put("folder_syntax", syn("Work/", "Work") .. "," .. syn("two  spaces", "two") .. "," .. syn("let", "javascript"))
 vim.cmd("enew")
-put("window_other", table.concat({ vim.wo.conceallevel, vim.wo.concealcursor, vim.wo.foldmethod }, " "))
-vim.cmd("buffer " .. alice_buf)
+put("window_other", table.concat({ vim.wo.conceallevel, vim.wo.concealcursor, tostring(vim.wo.foldenable), "[" .. vim.wo.winbar .. "]" }, " "))
+go(BAR)
 put("window_back", vim.wo.conceallevel)
 vim.cmd("silent! undo")
-put("open_undo", lines()[1])
+put("open_undo", lines()[1] == row("12", "Work/"))
 
+at("esc.example")
+press("<CR>")
+local opened = requests("open")
+put("open_page", opened[#opened].params.url)
+add_after("two  spaces", { "New    https://unsaved.example/" })
+at("unsaved")
+press("<CR>")
+opened = requests("open")
+put("open_unsaved", opened[#opened].params.url)
+mode("invalid")
+press("<CR>")
+put("open_failed", errored("fake invalid"))
+mode("")
+set("unsaved", "New folder/")
+press("<CR>")
+put("enter_unsaved", last().msg:find(":w で保存すると開けます", 1, true) ~= nil and buf_name() == name(BAR))
+
+fresh(BAR)
+at("modeline.example")
+press("oa long title that passes the text width    https://a.example/")
+put("open_line", vim.api.nvim_get_current_line())
+
+fresh(BAR)
 vim.cmd("write")
 put("same", #requests("apply") .. " " .. tostring(vim.bo.modified))
-add_after("/1 ", { "", "   " })
+add_after("Work/", { "", "   " })
 vim.cmd("write")
 put("blank", #requests("apply") .. " " .. tostring(vim.bo.modified))
 
-reload()
-set("/34 ", "    /34 Wiki renamed    https://wiki.example.com/")
-set("/36 ", "  /36 two  spaces     https://odd.example/new")
-set("/38 ", "  /38 esc https://esc.example/changed")
-add_after("/2 ", {
-  "  New/",
-  "    spaced title    https://a.example/",
-  "    single https://b.example/",
-  "    https://bare.example/",
-  "    tabbed\tmailto:a@b.example",
-  "    let    javascript:void 0; alert(2)",
-  "    javascript:alert( 3 )",
-  "    two  words    data:text/plain,x",
-  "    Sub/",
-  "  /999 unknown    about:blank",
+fresh(WORK)
+set("Wiki", row("34", "Wiki renamed    https://wiki.example.com/"))
+go(BAR)
+set("two  spaces", row("36", "two  spaces     https://odd.example/new"))
+set("esc.example", row("38", "esc https://esc.example/changed"))
+go(OTHER)
+put_lines({
+  "New/",
+  "spaced title    https://a.example/",
+  "single https://b.example/",
+  "https://bare.example/",
+  "tabbed\tmailto:a@b.example",
+  "let    javascript:void 0; alert(2)",
+  "  javascript:alert( 3 )",
+  "two  words    data:text/plain,x",
+  "Data: Science/",
+  "2024 plans/",
+  "/2025 plans/",
+  "unknown    about:blank",
 })
-vim.api.nvim_win_set_cursor(0, { lnum("    single "), 4 })
+at("single ")
+local count_before = #requests("apply")
 vim.cmd("write")
+put("edit_once", #requests("apply") - count_before)
 put("edit_renamed", by_id("34").title .. "|" .. by_id("34").url)
 put("edit_url_odd", "[" .. by_id("36").title .. "]" .. by_id("36").url)
 put("edit_single", by_id("38").title .. "|" .. by_id("38").url)
 put("edit_untouched", "[" .. by_id("37").url .. "][" .. by_id("35").title .. "]")
 put("edit_new", shape(sent()[2].children))
-put("edit_saved", not vim.bo.modified and last().msg:find("保存しました") ~= nil)
-put("edit_ids", text():match("\n  /%d+ New/\n    /%d+ spaced title    https://a%.example/") ~= nil)
-put("edit_cursor", vim.trim(vim.api.nvim_get_current_line()):gsub("^/%d+ ", ""))
-
-reload()
-put("odd_base", text():find("/36 two  spaces     https://odd.example/", 1, true) ~= nil)
-add_after("/40 ", { "    moved below", "" })
-delete("moved below")
-local moved = lines()[lnum("/36 ")]
-delete("/36 ")
-add_after("/40 ", { "  " .. moved })
-local wiki = lines()[lnum("/34 ")]
-delete("/34 ")
-add_after("/35 ", { wiki })
+put("edit_saved", #vim.fn.getbufinfo({ bufmodified = 1 }) == 0 and last().msg:find("保存しました") ~= nil)
+put("edit_ids", lines()[1]:match("^/%d+@%x+ New/$") ~= nil)
+put("edit_cursor", vim.api.nvim_get_current_line():gsub("^/%d+@%x+ ", ""))
+at("New/")
+press("<CR>")
+put_lines({ "Inner    https://inner.example/" })
 vim.cmd("write")
-put("move_odd", "[" .. sent()[2].children[1].children[1].title .. "]")
-put("reorder", shape(sent()[1].children[1].children))
+put("new_folder_content", shape(sent()[2].children[1].children))
 
-reload()
-add_after("/40 ", { lines()[lnum("/34 ")] })
+fresh(WORK)
+at("Wiki")
+press("dd")
+press("p")
 vim.cmd("write")
-put("copy_other", by_id("12").children[1].id .. " " .. count(function(n)
-  return n.title == "Wiki"
-end) .. " " .. tostring(sent()[2].children[1].children[1].id))
+put("reorder", shape(by_id(WORK).children))
+put("reorder_msg", confirms[#confirms].msg)
+put("reorder_default", confirms[#confirms].default)
 
-reload()
-add_after("/1 ", { lines()[lnum("/34 ")]:sub(3) })
+fresh(WORK)
+at("Wiki")
+press("dd")
+go(EMPTY)
+press("P")
 vim.cmd("write")
-put("copy_first", tostring(sent()[1].children[1].id) .. " " .. sent()[1].children[2].children[1].id)
+put("move", shape(by_id(EMPTY).children) .. " " .. shape(by_id(WORK).children) .. " " .. by_id(EMPTY).children[1].id)
+put("move_msg", confirms[#confirms].msg)
+put("move_other_view", vim.api.nvim_buf_line_count(vim.fn.bufnr(name(WORK))))
 
-reload()
-add_after("/34 ", { "    /34 Wiki copy    https://wiki.example.com/" })
+fresh(BAR)
+at("Work/")
+press("dd")
+go(EMPTY)
+press("P")
 vim.cmd("write")
-put("copy_same_parent", shape(by_id("12").children):gsub("https://", ""))
-put("copy_same_parent_id", by_id("34").title)
+put("move_folder", shape(sent()[2].children) .. " " .. by_id(EMPTY).children[1].id .. " " .. by_id(WORK).children[1].id)
+put("move_folder_msg", confirms[#confirms].msg)
+at("Work/")
+press("<CR>")
+press("-")
+put("move_folder_up", buf_name() == name(EMPTY))
 
-reload()
-local work = vim.api.nvim_buf_get_lines(0, lnum("/12 ") - 1, lnum("/35 "), false)
-add_after("/40 ", work)
+fresh(WORK)
+set("Wiki", row("34", "Edited    https://wiki.example.com/"))
+go(BAR)
+local work = take("Work/")
+go(EMPTY)
+put_lines({ work })
 vim.cmd("write")
-put("copy_folder", shape(sent()[2].children))
-put("copy_folder_original", by_id("12") ~= nil and by_id("34") ~= nil and by_id("12").children[1].id)
+put("move_edited_folder", shape(by_id(EMPTY).children))
 
-reload()
-add_after("/12 ", { "    /34 Copy    https://copy.example/" })
+fresh(WORK)
+local wiki = lines()[lnum("Wiki")]
+go(EMPTY)
+put_lines({ wiki })
+vim.cmd("write")
+put("copy", by_id(WORK).children[1].id .. " " .. tostring(by_id(EMPTY).children[1].id) .. " " .. by_id(EMPTY).children[1].title)
+
+fresh(WORK)
+add_after("Wiki", { row("34", "Wiki copy    https://wiki.example.com/") })
+vim.cmd("write")
+put("copy_same_folder", shape(by_id(WORK).children):gsub("https://", ""))
+
+fresh(WORK)
+put_lines({ row("34", "Copy    https://copy.example/") })
 vim.cmd("write")
 put("copy_edited_above", by_id("34").title .. "|" .. by_id("34").url)
 
-local function seed(from, to)
-  reload()
+fresh(BAR)
+local copied = lines()[lnum("Work/")]
+go(EMPTY)
+put_lines({ copied })
+vim.cmd("write")
+put("copy_folder", shape(by_id(EMPTY).children) .. " " .. by_id(WORK).children[1].id)
+
+fresh(BAR)
+local odd = take("two  spaces")
+go(EMPTY)
+put_lines({ odd })
+vim.cmd("write")
+put("move_odd", "[" .. by_id(EMPTY).children[1].title .. "]")
+
+local function seed(from, to, folder)
+  fresh()
+  close_all()
   local tree = table.concat(vim.fn.readfile(tmp .. "/tree.orig"), "")
-  local at, stop = tree:find(from, 1, true)
-  vim.fn.writefile({ tree:sub(1, at - 1) .. to .. tree:sub(stop + 1) }, tmp .. "/tree-" .. alice .. ".json", "b")
-  vim.cmd("edit!")
+  local start, stop = tree:find(from, 1, true)
+  vim.fn.writefile({ tree:sub(1, start - 1) .. to .. tree:sub(stop + 1) }, tmp .. "/tree-" .. alice .. ".json", "b")
+  go(folder)
 end
-seed("https://wiki.example.com/", "tel:0312345678")
-set("/34 ", "    /34 Office    tel:0312345678")
+seed("https://wiki.example.com/", "tel:0312345678", WORK)
+set("Wiki", row("34", "Office    tel:0312345678"))
 vim.cmd("write")
 put("rename_tel", by_id("34").title .. "|" .. by_id("34").url)
-seed("https://wiki.example.com/", "foo:bar/")
-set("/34 ", "    /34 Custom    foo:bar/")
+seed("https://wiki.example.com/", "foo:bar/", WORK)
+set("Wiki", row("34", "Custom    foo:bar/"))
 vim.cmd("write")
 put("rename_unknown_scheme", by_id("34").title .. "|" .. by_id("34").url)
-seed('"Wiki"', '"Bank    https://other.example/?"')
-set("/34 ", "    /34 MyBank    https://other.example/?    https://wiki.example.com/")
+seed('"Wiki"', '"Bank    https://other.example/?"', WORK)
+set("Bank", row("34", "MyBank    https://other.example/?    https://wiki.example.com/"))
 vim.cmd("write")
 put("rename_url_in_title", by_id("34").title .. "|" .. by_id("34").url)
-seed('"Empty"', '""')
-delete("/40 ")
+seed('"Empty"', '""', OTHER)
+delete("/40@")
 vim.cmd("write")
 put("delete_untitled_folder", by_id("40") == nil and confirms[#confirms].msg:find("無題のフォルダ", 1, true) ~= nil)
+seed('"Work"', '"100% a/b"', WORK)
+put("winbar_odd", winbar())
+go(BAR)
+at("100%")
+press("<CR>")
+put("slash_title", buf_name() == name(WORK))
 
-reload()
-add_after("/40 ", { "    Data: Science/" })
-vim.cmd("write")
-put("folder_like_scheme", shape(by_id("40").children))
-
-reload()
-add_after("/40 ", { "    First    https://first.example/" })
+fresh(EMPTY)
+put_lines({ "First    https://first.example/" })
 vim.cmd("write")
 vim.cmd("silent! undo")
-put("save_undo", text():match("/%d+ First") ~= nil)
-set(" First ", (lines()[lnum(" First ")]:gsub("First", "Second")))
+put("save_undo", text():match("^/%d+@%x+ First") ~= nil)
+set("First", (lines()[lnum("First")]:gsub("First", "Second")))
 vim.cmd("write")
 put("save_twice", shape(by_id("40").children) .. " " .. tostring(vim.bo.modified))
 
-reload()
-vim.api.nvim_win_set_cursor(0, { lnum("/34 "), 0 })
+fresh(WORK)
+at("Wiki")
 vim.api.nvim_exec_autocmds("CursorMoved", { buffer = 0 })
 put("cursor_after_id", vim.api.nvim_get_current_line():sub(vim.fn.col(".")))
-vim.cmd("normal Inew ")
-put("insert_after_id", vim.api.nvim_get_current_line())
-vim.api.nvim_win_set_cursor(0, { lnum("/34 "), 0 })
+press("Inew ")
+put("insert_after_id", vim.api.nvim_get_current_line() == row("34", "new Wiki    https://wiki.example.com/"))
+press("ccX    https://x.example/")
+put("change_keeps_id", vim.api.nvim_get_current_line() == row("34", "X    https://x.example/"))
 vim.cmd("normal! Ox")
-vim.cmd("normal Iy")
+press("Iy")
 put("insert_without_id", vim.api.nvim_get_current_line())
+press("SZ")
+put("change_without_id", vim.api.nvim_get_current_line())
 
-local function rejects(key, edit, at, message)
-  reload()
+local function rejects(key, folder, edit, at_line, message)
+  fresh(folder)
   local before = #requests("apply")
   edit()
   vim.api.nvim_win_set_cursor(0, { 1, 0 })
-  local want = type(at) == "function" and at() or lnum(at)
+  local want = lnum(at_line)
   vim.cmd("write")
-  local row = vim.api.nvim_win_get_cursor(0)[1]
-  local ok = errored(want .. " 行目: ") and errored(message) and row == want
+  local row_now = vim.api.nvim_win_get_cursor(0)[1]
+  local ok = errored(want .. " 行目: ") and errored(message) and row_now == want
   ok = ok and vim.bo.modified and #requests("apply") == before
-  put(key, ok or (last().msg .. " row=" .. row .. " want=" .. want))
+  put(key, ok or (last().msg .. " row=" .. row_now .. " want=" .. want))
 end
-rejects("err_odd", function()
-  set("/34 ", "   /34 Wiki    https://wiki.example.com/")
-end, "/34 ", "字下げは半角空白 2 個単位")
-rejects("err_tab", function()
-  set("/34 ", "\t\t/34 Wiki    https://wiki.example.com/")
-end, "/34 ", "字下げは半角空白 2 個単位")
-rejects("err_jump", function()
-  set("/34 ", "      /34 Wiki    https://wiki.example.com/")
-end, "/34 ", "2 段以上")
-rejects("err_child", function()
-  add_after("/36 ", { "    x    https://x.example/" })
-end, "x.example", "ブックマークの下")
-rejects("err_unreadable", function()
-  add_after("/36 ", { "  just words" })
+rejects("err_unreadable", BAR, function()
+  add_after("two  spaces", { "just words" })
 end, "just words", "読めない行")
-rejects("err_to_bookmark", function()
-  set("/40 ", "  /40 Empty    https://e.example/")
-end, "/40 ", "入れ替えられません")
-rejects("err_to_folder", function()
-  set("/36 ", "  /36 now folder/")
-end, "/36 ", "入れ替えられません")
-rejects("err_root_renamed", function()
-  set("/2 ", "/2 Renamed/")
-end, "/2 ", "最上位")
-rejects("err_root_added", function()
-  add_after("/40 ", { "New root/" })
-end, "New root", "最上位")
-rejects("err_root_removed", function()
-  delete("/2 ")
-end, function()
-  return #lines()
-end, "最上位")
-rejects("err_root_reordered", function()
-  local other = vim.api.nvim_buf_get_lines(0, lnum("/2 ") - 1, -1, false)
-  vim.api.nvim_buf_set_lines(0, lnum("/2 ") - 1, -1, false, {})
-  vim.api.nvim_buf_set_lines(0, 0, 0, false, other)
-end, "/2 ", "最上位")
+rejects("err_to_bookmark", OTHER, function()
+  put_lines({ "https://a.example/" })
+  set("Empty/", row("40", "Empty    https://e.example/"))
+end, "Empty", "入れ替えられません")
+rejects("err_to_folder", BAR, function()
+  set("two  spaces", row("36", "now folder/"))
+end, "now folder", "入れ替えられません")
+rejects("err_inside_itself", WORK, function()
+  add_after("Wiki", { row("12", "Work/") })
+end, "Work/", "自身の中")
+rejects("err_unknown_folder", WORK, function()
+  add_after("Wiki", { row("999", "Gone/") })
+end, "Gone/", "中身が分かりません")
+rejects("err_other_profile_folder", WORK, function()
+  add_after("Wiki", { "/12@0000 Work/" })
+end, "@0000", "中身が分かりません")
 
-reload()
-local before, kept = #requests("apply"), #backups()
+fresh(WORK)
+put_lines({ "/34@0000 Theirs    https://theirs.example/" })
+vim.cmd("write")
+put("other_profile_bookmark", shape(by_id(WORK).children):gsub("https://", ""))
+
+fresh(WORK)
+add_after("Wiki", { "just words" })
+go(EMPTY)
+local before = #requests("apply")
+vim.cmd("write")
+local reported = errored("Bookmarks bar/Work の 2 行目: ")
+vim.wait(1000, function()
+  return buf_name() == name(WORK)
+end)
+put("err_other_view", reported and buf_name() == name(WORK) and vim.fn.line(".") == 2 and #requests("apply") == before)
+
+fresh(BAR)
+local kept = #backups()
+before = #requests("apply")
 answer = 2
-delete("/34 ")
-delete("/35 ")
-delete("/12 ")
+delete("Work/")
 vim.cmd("write")
 put("confirm_no", vim.bo.modified and #requests("apply") == before and #backups() == kept)
 put("confirm_default", confirms[#confirms].default)
@@ -506,20 +644,35 @@ answer = 1
 vim.cmd("write")
 put("confirm_yes", not vim.bo.modified and #requests("apply") == before + 1 and by_id("12") == nil)
 
-reload()
-vim.api.nvim_buf_set_lines(0, lnum("/40 "), -1, false, {
-  "    1/", "    2/", "    3/", "    4/", "    5/", "    6/", "    7/", "    8/", "    9/", "    10/", "    11/",
-})
+fresh(WORK)
+go(BAR)
+delete("Work/")
+vim.cmd("vsplit " .. name(WORK))
+vim.cmd("write")
+vim.wait(1000, function()
+  return vim.fn.bufexists(name(WORK)) == 0
+end)
+put("deleted_view", vim.fn.bufexists(name(WORK)) .. " " .. tostring(buf_name() == name()) .. " " .. vim.fn.winnr("$"))
+vim.cmd("only")
+
+fresh(BAR)
+set("Work/", row("12", "Job/"))
+set("esc.example", row("38", "esc    https://esc.example/changed"))
+add_after("Job/", { "Added    https://added.example/" })
+vim.cmd("write")
+put("confirm_edits", confirms[#confirms].msg)
+
+fresh(EMPTY)
+put_lines({ "1/", "2/", "3/", "4/", "5/", "6/", "7/", "8/", "9/", "10/", "11/" })
 vim.cmd("write")
 answer = 2
-local from = lnum("/40 ")
-vim.api.nvim_buf_set_lines(0, from, -1, false, {})
+vim.api.nvim_buf_set_lines(0, 0, -1, false, {})
 vim.cmd("write")
 local msg = confirms[#confirms].msg
-put("confirm_many", msg:find("11 件", 1, true) ~= nil and msg:find("\n  10\n  ...", 1, true) ~= nil and not msg:find("\n  11\n", 1, true))
+put("confirm_many", msg:find("11 件", 1, true) ~= nil and msg:find("/10/\n  ...", 1, true) ~= nil and not msg:find("/11/", 1, true))
 answer = 1
 
-reload()
+fresh(WORK)
 local dir = vim.fn.stdpath("state") .. "/chrome-bookmarks/" .. alice
 for _, path in ipairs(backups()) do
   vim.fn.delete(path)
@@ -527,7 +680,7 @@ end
 for i = 1, 60 do
   vim.fn.writefile({}, ("%s/20000101-0000%02d.html"):format(dir, i))
 end
-set("/34 ", "    /34 W    https://wiki.example.com/")
+set("Wiki", row("34", "W    https://wiki.example.com/"))
 vim.cmd("write")
 local files = backups()
 table.sort(files)
@@ -536,29 +689,57 @@ put("backup_oldest", vim.fs.basename(files[1]))
 put("backup_name", vim.fs.basename(files[#files]):match("^%d%d%d%d%d%d%d%d%-%d%d%d%d%d%d[%-%d]*%.html$") ~= nil)
 put("backup_body", table.concat(vim.fn.readfile(files[#files]), "\n"))
 
-reload()
+fresh(WORK)
 local state = vim.env.XDG_STATE_HOME
 vim.fn.writefile({}, tmp .. "/not-a-dir")
 vim.env.XDG_STATE_HOME = tmp .. "/not-a-dir"
 before = #requests("apply")
-set("/34 ", "    /34 W    https://wiki.example.com/")
+set("Wiki", row("34", "W    https://wiki.example.com/"))
 vim.cmd("write")
 put("backup_fail", errored("backup を書けない") and vim.bo.modified and #requests("apply") == before)
 vim.env.XDG_STATE_HOME = state
 
-reload()
-set("/34 ", "    /34 mine    https://wiki.example.com/")
-vim.fn.writefile({ (table.concat(vim.fn.readfile(tmp .. "/tree.orig"), ""):gsub("Wiki", "theirs")) }, tmp .. "/tree-" .. alice .. ".json", "b")
+local function change_in_chrome()
+  vim.fn.writefile({ (table.concat(vim.fn.readfile(tmp .. "/tree.orig"), ""):gsub("Wiki", "theirs")) }, tmp .. "/tree-" .. alice .. ".json", "b")
+end
+fresh(EMPTY)
+put_lines({ "https://pending.example/" })
+go(WORK)
+set("Wiki", row("34", "mine    https://wiki.example.com/"))
+change_in_chrome()
 vim.cmd("write")
 put("conflict", errored(":w <ファイル名>") and errored(":e!") and vim.bo.modified and text():find("mine") ~= nil)
+answer = 2
 vim.cmd("edit!")
-put("conflict_reload", text():find("theirs") ~= nil and not vim.bo.modified)
+put("reload_kept", text():find("Wiki", 1, true) ~= nil and vim.bo[vim.fn.bufnr(name(EMPTY))].modified and confirms[#confirms].default == 2)
+answer = 1
+vim.cmd("edit!")
+put("conflict_reload", text():find("theirs") ~= nil and #vim.fn.getbufinfo({ bufmodified = 1 }) == 0)
 vim.cmd("silent! undo")
 put("reload_undo", text():find("theirs") ~= nil)
 
-reload()
+fresh(EMPTY)
+put_lines({ "https://pending.example/" })
+go(WORK)
+set("Wiki", row("34", "mine    https://wiki.example.com/"))
+local asked = #confirms
+vim.cmd("edit!")
+put("reload_one", text():find("Wiki", 1, true) ~= nil and vim.bo[vim.fn.bufnr(name(EMPTY))].modified and #confirms == asked)
+
+fresh(WORK)
+change_in_chrome()
+vim.cmd("ChromeBookmarks ali")
+go(WORK)
+put("reopen_fresh", text():find("theirs") ~= nil)
+set("theirs", row("34", "mine    https://wiki.example.com/"))
+restore()
+vim.cmd("ChromeBookmarks ali")
+go(WORK)
+put("reopen_keeps_edits", text():find("mine") ~= nil and vim.bo.modified)
+
+fresh(WORK)
 mode("invalid")
-set("/34 ", "    /34 x    https://wiki.example.com/")
+set("Wiki", row("34", "x    https://wiki.example.com/"))
 vim.cmd("write")
 put("invalid", errored("fake invalid") and vim.bo.modified)
 mode("")
@@ -566,9 +747,9 @@ vim.cmd("write")
 put("invalid_retry", not vim.bo.modified)
 
 local function uncertain(key, value)
-  reload()
+  fresh(WORK)
   mode(value)
-  set("/34 ", "    /34 x    https://wiki.example.com/")
+  set("Wiki", row("34", "x    https://wiki.example.com/"))
   vim.cmd("write")
   local first = errored("結果が分かりません") and errored(":e!") and vim.bo.modified
   mode("")
@@ -576,7 +757,7 @@ local function uncertain(key, value)
   vim.cmd("write")
   put(key, first and errored(":e!") and vim.bo.modified and #requests("apply") == sent_before)
   vim.cmd("edit!")
-  set("/34 ", "    /34 y    https://wiki.example.com/")
+  set("Wiki", row("34", "y    https://wiki.example.com/"))
   vim.cmd("write")
   put(key .. "_reload", not vim.bo.modified)
 end
@@ -585,23 +766,25 @@ M.config.timeout_ms = 500
 uncertain("timeout", "hang")
 M.config.timeout_ms = 30000
 
-reload()
-set("/34 ", "    /34 aside    https://wiki.example.com/")
+fresh(WORK)
+set("Wiki", row("34", "aside    https://wiki.example.com/"))
 before = #requests("apply")
 vim.cmd("write " .. tmp .. "/aside.txt")
-put("write_other", vim.fn.readfile(tmp .. "/aside.txt")[3] .. " " .. tostring(vim.bo.modified) .. " " .. #requests("apply") - before)
+put("write_other", tostring(vim.fn.readfile(tmp .. "/aside.txt")[1] == lines()[1]) .. " " .. tostring(vim.bo.modified) .. " " .. #requests("apply") - before)
 vim.cmd("silent! write! chrome-bookmarks://carol@example.com")
 put("write_alias", errored("別のプロファイル") and #requests("apply") == before)
 vim.cmd("file chrome-bookmarks://carol@example.com")
 vim.cmd("silent! write!")
 put("rename_profile", errored(":e!") and vim.bo.modified and #requests("apply") == before)
-vim.cmd("silent file chrome-bookmarks://" .. alice)
-reload()
+fresh(WORK)
 vim.cmd("saveas " .. tmp .. "/saved.txt")
-add_after("/1 ", { "plain" })
+put_lines({ "plain" })
 vim.cmd("write")
-put("saveas", vim.fn.readfile(tmp .. "/saved.txt")[2] .. " " .. tostring(vim.bo.modified) .. " " .. #requests("apply") - before)
+put("saveas", vim.fn.readfile(tmp .. "/saved.txt")[1] .. " " .. tostring(vim.bo.modified) .. " " .. #requests("apply") - before)
 
+fresh()
+vim.cmd("silent! edit chrome-bookmarks://" .. alice .. "/999")
+put("missing_folder", errored("フォルダがありません") and not vim.bo.modifiable)
 vim.cmd("enew!")
 vim.cmd("edit chrome-bookmarks://dead@example.com")
 put("dead", errored("接続できません") and not vim.bo.modifiable)
@@ -635,74 +818,101 @@ main() {
   check '前方一致が複数なら、接続中を並べてエラー' 'true' prefix_many
   check '起動していないプロファイルとも前方が重なれば、開かずにエラー' 'true' prefix_not_running
   check '前方が 1 つに決まれば開く' 'chrome-bookmarks://alan@example.com' prefix_running
-  check '引数が無ければ CHROME_PROFILE を使う' 'chrome-bookmarks://alan@example.com' env_name
-  check '引数は CHROME_PROFILE より優先する' 'chrome-bookmarks://alice@example.com' arg_name
-  check '開くと、木を字下げで出す' \
-    '/1 Bookmarks bar/\n  /12 Work/\n    /34 Wiki    https://wiki.example.com/\n    /35 https://no-title.example/\n  /36 two  spaces     https://odd.example/\n  /37 let    javascript:void 0; alert(1)\n  /38 <a & "b">    https://esc.example/?a=1&b=2\n  /39 vim: set tw=33 :    https://modeline.example/\n/2 Other bookmarks/\n  /40 Empty/' \
-    open_text
-  check 'acwrite で swapfile 無し、未変更で開く' 'acwrite chromebookmarks false false' open_state
-  check '題名の modeline は、option を変えない' '0' modeline
-  check '行を足すと、前の行と同じ字下げになる' '[    # new]' indent
-  check 'フォルダの下に行を足すと、1 段深い字下げになる' '[    # new]' indent_folder
-  check 'フォルダの直下の行の上に足すと、1 段深い字下げになる' '[  https://a.example/]' indent_above
-  check 'id を隠し、indent の fold を開いて出す' '2 nvic indent -1' window
+  check '引数の前方が一致するプロファイルを開く' 'chrome-bookmarks://alice@example.com' arg_name
+  check 'fzf があれば、fzf で選ばせる' 'alan@example.com,alice@example.com chrome-bookmarks://alice@example.com' fzf
+  check '最初に、最上位のフォルダを出す' '/1 Bookmarks bar/\n/2 Other bookmarks/' top_text
+  check '最上位は編集させない' 'false' top_locked
+  check 'acwrite で swapfile 無し、未変更で開く' 'acwrite chromebookmarks false false' top_state
+  check '最上位より上には行かない' 'true' top_up
+  check 'フォルダの行の Enter で、中に入る' 'true' enter_name
+  check 'フォルダの中身だけを、Chrome の順に出す' \
+    '/12 Work/\n/36 two  spaces     https://odd.example/\n/37 let    javascript:void 0; alert(1)\n/38 <a & "b">    https://esc.example/?a=1&b=2\n/39 vim: set tw=33 :    https://modeline.example/' \
+    bar_text
+  check '題名の modeline は、option を変えない' '0' bar_modeline
+  check '上に、開いている場所を出す' 'alice@example.com: Bookmarks bar/Work/' winbar
+  check '入れ子のフォルダに入る' '/34 Wiki    https://wiki.example.com/\n/35 https://no-title.example/' work_text
+  check 'id を隠して出す' '2 nvic false' window
   check '隠すのは id だけ' 'true' conceal
-  check 'URL だけを薄く出す' 'chromeBookmarksUrl,chromeBookmarksUrl,chromeBookmarksUrl,' url_syntax
-  check '別の buffer を出すと、window の設定を戻す' '0  manual' window_other
+  check 'URL を薄く出す' 'chromeBookmarksUrl,chromeBookmarksUrl,' url_syntax
+  check 'フォルダを色分けし、/ で終わる URL とは混ぜない' 'chromeBookmarksFolder,,chromeBookmarksUrl' folder_syntax
+  check '- で上のフォルダに戻る' 'true' up_name
+  check '戻ると、出てきたフォルダの行に cursor がある' 'Work/' up_cursor
+  check '別の buffer を出すと、window の設定を戻す' '0  true []' window_other
   check '戻ると、また id を隠す' '2' window_back
-  check '読み込みは undo できない' '/1 Bookmarks bar/' open_undo
+  check '読み込みは undo できない' 'true' open_undo
+  check 'ブックマークの行の Enter で、Chrome に開かせる' 'https://esc.example/?a=1&b=2' open_page
+  check '保存していない行も、Chrome で開ける' 'https://unsaved.example/' open_unsaved
+  check 'Chrome で開けなければ、理由を出す' 'true' open_failed
+  check '保存していないフォルダに入ろうとすると、:w を案内する' 'true' enter_unsaved
+  check 'o で足した行に、字下げ・コメント記号・改行を入れない' 'a long title that passes the text width    https://a.example/' open_line
   check '変えずに :w しても、送らない' '0 false' same
   check '空行を足しただけでは、送らない' '0 false' blank
-  check '題名を変えて送る' 'Wiki renamed|https://wiki.example.com/' edit_renamed
+  check '複数のフォルダの編集を、1 回で送る' '1' edit_once
+  check '別のフォルダで変えた題名も送る' 'Wiki renamed|https://wiki.example.com/' edit_renamed
   check '空白を含む題名の行は、URL の前で分ける' '[two  spaces]https://odd.example/new' edit_url_odd
   check '空白 1 個で区切った行も読む' 'esc|https://esc.example/changed' edit_single
   check '変えていない行は、元の値のまま' '[javascript:void 0; alert(1)][]' edit_untouched
   check '新しい行の各形式を読む' \
-    '+New/(+spaced title|https://a.example/,+single|https://b.example/,+|https://bare.example/,+tabbed|mailto:a@b.example,+let|javascript:void 0; alert(2),+|javascript:alert( 3 ),+two  words|data:text/plain,x,+Sub/()),+unknown|about:blank,Empty/()' \
+    '+New/(),+spaced title|https://a.example/,+single|https://b.example/,+|https://bare.example/,+tabbed|mailto:a@b.example,+let|javascript:void 0; alert(2),+|javascript:alert( 3 ),+two  words|data:text/plain,x,+Data: Science/(),+2024 plans/(),+/2025 plans/(),+unknown|about:blank,Empty/()' \
     edit_new
-  check '成功すると、未変更になる' 'true' edit_saved
+  check '成功すると、全部のフォルダが未変更になる' 'true' edit_saved
   check '成功すると、新しい id で描き直す' 'true' edit_ids
   check '描き直しても、cursor の行は変わらない' 'single    https://b.example/' edit_cursor
-  check '末尾に空白のある題名を描く' 'true' odd_base
-  check '行を移しても、元の題名を保つ' '[two  spaces ]' move_odd
-  check 'フォルダ内の並べ替えを送る' '|https://no-title.example/,Wiki|https://wiki.example.com/' reorder
-  check '貼り付けた行は、元の親にある方を本人にする' '34 2 nil' copy_other
-  check '貼り付けが先にあっても、元の親にある方を本人にする' 'nil 34' copy_first
-  check '同じ親に 2 行あれば、先の行を本人にする' 'Wiki|wiki.example.com/,+Wiki copy|wiki.example.com/,|no-title.example/' \
-    copy_same_parent
-  check '同じ親の本人は、先の行' 'Wiki' copy_same_parent_id
+  check '保存した新しいフォルダに入って、中身を足せる' '+Inner|https://inner.example/' new_folder_content
+  check '行の順番が、並び順になる' '|https://no-title.example/,Wiki|https://wiki.example.com/' reorder
+  check '並べ替えの確認' \
+    'alice@example.com のブックマークを変更します\n並べ替え 1 件\n  Bookmarks bar/Work/\n保存しますか?' reorder_msg
+  check '消す物が無い確認は、既定が Yes' '1' reorder_default
+  check 'dd と p で、別のフォルダへ移す。id は変わらない' 'Wiki|https://wiki.example.com/ |https://no-title.example/ 34' move
+  check '移動の確認' \
+    'alice@example.com のブックマークを変更します\n移動 1 件\n  Bookmarks bar/Work/Wiki => Other bookmarks/Empty/\n保存しますか?' move_msg
+  check '保存すると、元のフォルダの buffer も描き直す' '1' move_other_view
+  check 'フォルダは、中身ごと移る' \
+    'Empty/(Work/(Wiki|https://wiki.example.com/,|https://no-title.example/)) 12 34' move_folder
+  check 'フォルダの移動は、中身を数えない' \
+    'alice@example.com のブックマークを変更します\n移動 1 件\n  Bookmarks bar/Work/ => Other bookmarks/Empty/\n保存しますか?' move_folder_msg
+  check '移したフォルダの - は、移した先に戻る' 'true' move_folder_up
+  check '中を編集したフォルダも、編集ごと移る' 'Work/(Edited|https://wiki.example.com/,|https://no-title.example/)' move_edited_folder
+  check '複製は新規で、元の id は残る' '34 nil Wiki' copy
+  check '同じフォルダでの複製は、変えていない行を元の物にする' 'Wiki|wiki.example.com/,+Wiki copy|wiki.example.com/,|no-title.example/' \
+    copy_same_folder
+  check '複製した上の行を変えても、変えていない行を元の物にする' 'Wiki|https://wiki.example.com/' copy_edited_above
   check '複製したフォルダは、中身ごと新規' \
-    'Empty/(),+Work/(+Wiki|https://wiki.example.com/,+|https://no-title.example/)' copy_folder
-  check '複製した上の行を変えても、変えていない行を本人にする' 'Wiki|https://wiki.example.com/' copy_edited_above
+    '+Work/(+Wiki|https://wiki.example.com/,+|https://no-title.example/) 34' copy_folder
+  check '行を移しても、元の題名を保つ' '[two  spaces ]' move_odd
   check '一覧に無い scheme の bookmark も改名できる' 'Office|tel:0312345678' rename_tel
   check '知らない scheme で / で終わる URL でも改名できる' 'Custom|foo:bar/' rename_unknown_scheme
   check '題名の中の URL を、リンク先と取り違えない' \
     'MyBank    https://other.example/?|https://wiki.example.com/' rename_url_in_title
   check '題名の無いフォルダを消せる' 'true' delete_untitled_folder
-  check 'scheme に似た名前のフォルダは、フォルダのまま送る' '+Data: Science/()' folder_like_scheme
+  check '題名の % と / を、そのまま出す' 'alice@example.com: Bookmarks bar/100% a/b/' winbar_odd
+  check '題名に / があるフォルダにも入れる' 'true' slash_title
   check '保存した後の undo で、振られた id は消えない' 'true' save_undo
   check '続けて 2 回保存できる' 'Second|https://first.example/ false' save_twice
   check 'cursor は、隠れた id の後ろへ移る' 'Wiki    https://wiki.example.com/' cursor_after_id
-  check 'I は、隠れた id の後ろに入れる' '    /34 new Wiki    https://wiki.example.com/' insert_after_id
-  check 'id の無い行の I は、字下げの後ろに入れる' '    yx' insert_without_id
-  check '複製しても、元の中身は本人のまま' '34' copy_folder_original
-  check '字下げが奇数' 'true' err_odd
-  check '字下げが tab' 'true' err_tab
-  check '字下げの飛び' 'true' err_jump
-  check 'ブックマークの下の行' 'true' err_child
+  check 'I は、隠れた id の後ろに入れる' 'true' insert_after_id
+  check 'cc は、隠れた id を残す' 'true' change_keeps_id
+  check 'id の無い行の I は、行頭に入れる' 'yx' insert_without_id
+  check 'id の無い行の S は、行を書き直す' 'Z' change_without_id
   check '読めない行' 'true' err_unreadable
   check 'フォルダをブックマークに' 'true' err_to_bookmark
   check 'ブックマークをフォルダに' 'true' err_to_folder
-  check '最上位の題名の変更' 'true' err_root_renamed
-  check '最上位の追加' 'true' err_root_added
-  check '最上位の削除' 'true' err_root_removed
-  check '最上位の並べ替え' 'true' err_root_reordered
-  check '削除を断ると、送らず backup も書かない' 'true' confirm_no
-  check '削除の確認は、既定が No' '2' confirm_default
-  check '削除の確認は、中身も数えて題名を並べる' \
-    '次を含む 3 件を削除します\n  Work\n  Wiki\n  https://no-title.example/\n保存しますか?' confirm_msg
-  check '削除を認めると送る' 'true' confirm_yes
-  check '削除の一覧は、10 件で打ち切って総数を出す' 'true' confirm_many
+  check 'フォルダを自分の中に' 'true' err_inside_itself
+  check '中身の分からないフォルダは、空で作らない' 'true' err_unknown_folder
+  check '別のプロファイルのフォルダは、同じ id のフォルダと取り違えない' 'true' err_other_profile_folder
+  check '別のプロファイルのブックマークは、同じ id でも新規' \
+    '+Theirs|theirs.example/,Wiki|wiki.example.com/,|no-title.example/' other_profile_bookmark
+  check '別のフォルダの誤りは、場所を出してそこへ移る' 'true' err_other_view
+  check '確認を断ると、送らず backup も書かない' 'true' confirm_no
+  check '消す物がある確認は、既定が No' '2' confirm_default
+  check '削除の確認は、中身も並べる' \
+    'alice@example.com のブックマークを変更します\n削除 3 件\n  Bookmarks bar/Work/\n  Bookmarks bar/Work/Wiki\n  Bookmarks bar/Work/https://no-title.example/\n保存しますか?' confirm_msg
+  check '確認を認めると送る' 'true' confirm_yes
+  check '消したフォルダの buffer は閉じ、最上位を出す' '0 true 2' deleted_view
+  check '追加と変更の確認' \
+    'alice@example.com のブックマークを変更します\n追加 1 件\n  Bookmarks bar/Added\n変更 3 件\n  Bookmarks bar/Work/ => Job/\n  Bookmarks bar/<a & "b"> => esc\n  Bookmarks bar/esc: https://esc.example/?a=1&b=2 => https://esc.example/changed\n保存しますか?' \
+    confirm_edits
+  check '確認の一覧は、種類ごとに打ち切って総数を出す' 'true' confirm_many
   check 'backup は新しい 50 件を残す' '50' backup_count
   check 'backup は古い物から消す' '20000101-000012.html' backup_oldest
   check 'backup の名前は日時' 'true' backup_name
@@ -711,18 +921,23 @@ main() {
     backup_body
   check 'backup を書けなければ、送らない' 'true' backup_fail
   check 'Chrome 側が変わっていれば、退避と読み直しを案内する' 'true' conflict
+  check '読み直しで他のフォルダの編集を捨てる前に、確認する' 'true' reload_kept
   check ':e! で Chrome の内容を読み直す' 'true' conflict_reload
   check ':e! の読み直しは undo できない' 'true' reload_undo
+  check 'Chrome 側が同じなら、:e! は開いているフォルダだけを戻す' 'true' reload_one
+  check '編集が無ければ、:ChromeBookmarks で最新を読む' 'true' reopen_fresh
+  check '編集があれば、:ChromeBookmarks で捨てない' 'true' reopen_keeps_edits
   check '適用前のエラーは、出して編集を残す' 'true' invalid
   check '適用前のエラーの後は、そのまま保存し直せる' 'true' invalid_retry
   check '一部だけ適用されたら、:e! まで保存を断る' 'true' partial
   check '一部適用の後も、:e! で保存できる' 'true' partial_reload
   check '応答が無ければ、:e! まで保存を断る' 'true' timeout
   check '応答が無かった後も、:e! で保存できる' 'true' timeout_reload
-  check ':w <別のファイル> は、ただのファイルを書く' '    /34 aside    https://wiki.example.com/ true 0' write_other
+  check ':w <別のファイル> は、ただのファイルを書く' 'true true 0' write_other
   check '別のプロファイルの名前には書かない' 'true' write_alias
   check '別のプロファイルの名前に変えた buffer は、反映しない' 'true' rename_profile
   check ':saveas した後の :w は、ただのファイルを書く' 'plain false 0' saveas
+  check '無いフォルダは、編集させない' 'true' missing_folder
   check '接続できないプロファイルは、編集させない' 'true' dead
   check '開けなかった buffer は、:w! でも送らない' 'true' dead_write
 

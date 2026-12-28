@@ -104,6 +104,10 @@ async function launch(userDataDir, env) {
   return {
     evaluate,
     tree: () => evaluate('return (await chrome.bookmarks.getTree())[0].children'),
+    pages: async () => {
+      const { targetInfos } = await send('Target.getTargets');
+      return targetInfos.filter((t) => t.type === 'page').map((t) => t.url);
+    },
     profile: socket.replace(/\.sock$/, ''),
   };
 }
@@ -174,27 +178,36 @@ local function take(part)
   vim.api.nvim_buf_set_lines(0, i - 1, i, false, {})
   return line
 end
-local function add_after(part, new)
-  local i = lnum(part)
-  vim.api.nvim_buf_set_lines(0, i, i, false, new)
-end
 local function report()
-  vim.fn.writefile({ vim.json.encode({ notes = notes, modified = vim.bo.modified, lines = lines() }) }, vim.env.live_out)
+  vim.fn.writefile({ vim.json.encode({ notes = notes, modified = #vim.fn.getbufinfo({ bufmodified = 1 }) > 0, lines = lines() }) }, vim.env.live_out)
+end
+
+local function press(part, keys)
+  vim.api.nvim_win_set_cursor(0, { lnum(part), 0 })
+  vim.cmd("normal " .. vim.keycode(keys))
 end
 
 local function edit()
-  replace(" Alpha ", "Alpha", "Alpha renamed")
-  replace(" Beta ", "https://beta.example/", "https://beta.example/changed")
-  local wiki = take(" Wiki ")
-  add_after(" Personal/", { wiki, "    Added    https://added.example/", "    New folder/", "      Inner    https://inner.example/" })
-  local gamma = take(" Gamma ")
-  local at = lnum(" Alpha renamed ")
+  replace(" Alpha", "Alpha", "Alpha renamed")
+  replace(" Beta", "https://beta.example/", "https://beta.example/changed")
+  local gamma = take(" Gamma")
+  local at = lnum(" Alpha renamed")
   vim.api.nvim_buf_set_lines(0, at - 1, at - 1, false, { gamma })
-  take(" Obsolete ")
+  press(" Work/", "<CR>")
+  local wiki = take(" Wiki")
+  take(" Obsolete")
+  press(" Keep", "<CR>")
+  press(" Keep", "-")
+  press(" Personal/", "<CR>")
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { wiki, "Added    https://added.example/", "New folder/" })
+  vim.cmd("write")
+  press(" New folder/", "<CR>")
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { "Inner    https://inner.example/" })
 end
 
 local function conflict()
-  replace(" Keep ", "Keep", "Keep mine")
+  press(" Work/", "<CR>")
+  replace(" Keep", "Keep", "Keep mine")
   vim.fn.writefile({}, vim.env.live_opened)
   assert(vim.wait(20000, function()
     return vim.uv.fs_stat(vim.env.live_go) ~= nil
@@ -202,6 +215,7 @@ local function conflict()
 end
 
 vim.cmd("ChromeBookmarks " .. vim.env.live_profile)
+vim.cmd("normal " .. vim.keycode("<CR>"))
 ;({ edit = edit, conflict = conflict })[vim.env.live_scenario]()
 vim.cmd("write")
 report()
@@ -274,7 +288,7 @@ async function verify(root) {
   const tree = await edited.tree();
   const after = byPath(tree);
 
-  claim(':w succeeds and leaves the buffer unmodified', !result.modified, result.notes);
+  claim(':w succeeds and leaves every buffer unmodified', !result.modified, result.notes);
   claim('add: a bookmark is created', after.get('bar/Personal/Added')?.url === 'https://added.example/');
   claim(
     'add: a folder and its child are created',
@@ -318,16 +332,26 @@ async function verify(root) {
   claim('renamed node keeps its id', same('bar/Alpha', 'bar/Alpha renamed'));
   claim('URL-changed node keeps its id', same('bar/Beta', 'bar/Beta'));
   claim('the other profile is unchanged', isDeepStrictEqual(await other.tree(), otherBefore));
+  const [pages, otherPages] = [await edited.pages(), await other.pages()];
+  claim(
+    'Enter on a bookmark opens it only in the edited profile',
+    pages.includes('https://keep.example/') && !otherPages.includes('https://keep.example/'),
+    [pages, otherPages],
+  );
 
   const backups = join(home, '.local/state/nvim/chrome-bookmarks', profile);
-  const [backup] = existsSync(backups) ? readdirSync(backups) : [];
-  const html = backup ? readFileSync(join(backups, backup), 'utf8') : '';
+  const names = existsSync(backups) ? readdirSync(backups) : [];
   claim(
     'a backup HTML with the previous bookmarks exists',
-    html.startsWith('<!DOCTYPE NETSCAPE-Bookmark-file-1>') &&
-      html.includes('https://obsolete.example/') &&
-      html.includes('>Alpha</A>'),
-    backup,
+    names
+      .map((name) => readFileSync(join(backups, name), 'utf8'))
+      .some(
+        (html) =>
+          html.startsWith('<!DOCTYPE NETSCAPE-Bookmark-file-1>') &&
+          html.includes('https://obsolete.example/') &&
+          html.includes('>Alpha</A>'),
+      ),
+    names,
   );
 
   const pending = nvim('conflict');
