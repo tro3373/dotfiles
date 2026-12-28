@@ -216,8 +216,9 @@ local function read_line(line, at, base)
   local id, tag, body = split_marker(line)
   local entry = tag == base.tag and base.by_id[id] or nil
   local node
-  local unchanged = entry ~= nil and body == entry.body
-  if unchanged then
+  local unchanged = false
+  if entry and body == entry.body then
+    unchanged = true
     node = { title = entry.node.title, url = entry.node.url, children = entry.node.children and {} }
   end
   if not node and entry and entry.node.url then
@@ -528,11 +529,8 @@ local function adopt(profile, result)
   sessions[profile] = { rev = result.rev, base = base }
   for _, buf in ipairs(views(profile)) do
     local folder = states[buf].folder
-    if folder == TOP or base.by_id[folder] then
-      show_without_undo(buf)
-    else
-      close_removed(buf)
-    end
+    local redraw = (folder == TOP or base.by_id[folder]) and show_without_undo or close_removed
+    redraw(buf)
   end
 end
 
