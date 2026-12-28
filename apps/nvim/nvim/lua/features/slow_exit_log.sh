@@ -16,9 +16,13 @@ EOF
   exit "${rc}"
 }
 
-elapsed_ms() {
-  echo $(((${EPOCHREALTIME/./} - started_us) / 1000))
+uptime_ms() {
+  local seconds
+  read -r seconds _ </proc/uptime
+  echo $((${seconds/./} * 10))
 }
+
+elapsed_ms() { echo $(($(uptime_ms) - started_ms)); }
 
 is_running() {
   local stat
@@ -29,11 +33,11 @@ is_running() {
 any_running() { ((${#exited_ms[@]} < ${#pids[@]})); }
 
 note_exits() {
-  local pid
+  local bound="${1:-}" pid
   for pid in "${pids[@]}"; do
     [[ -n ${exited_ms[${pid}]:-} ]] && continue
     is_running "${pid}" && continue
-    exited_ms[${pid}]=$(elapsed_ms)
+    exited_ms[${pid}]="${bound}$(elapsed_ms)"
   done
 }
 
@@ -62,7 +66,8 @@ exit_summary() {
 
 main() {
   set -euo pipefail
-  local started_us="${EPOCHREALTIME/./}"
+  local started_ms
+  started_ms=$(uptime_ms)
   local threshold_s=0.5 give_up_ms=60000
 
   [[ ${1:-} == -h ]] && usage 0
@@ -76,7 +81,7 @@ main() {
 
   at=$(date '+%F %T')
   sleep "${threshold_s}"
-  note_exits
+  note_exits "<="
   any_running || return 0
 
   tree=$(process_tree)
