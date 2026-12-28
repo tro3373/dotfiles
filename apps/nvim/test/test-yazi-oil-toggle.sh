@@ -46,6 +46,18 @@ window_count_is() {
   [[ $(tmux list-windows -t s | wc -l) == "$1" ]]
 }
 
+pane_layout() {
+  tmux list-panes -t s -F '#{pane_left},#{pane_top} #{pane_width}x#{pane_height} #{pane_active}'
+}
+
+pane_layout_is() {
+  [[ $(pane_layout) == "$1" ]]
+}
+
+zoomed_is() {
+  [[ $(tmux display-message -p -t s '#{window_zoomed_flag}') == "$1" ]]
+}
+
 # yazi の window が閉じて nvim に戻り、式が期待の値になったか
 nvim_back() {
   command_is nvim && window_count_is 1 && expr_is "$1" "$2"
@@ -78,10 +90,12 @@ main() {
   keys "nvim --listen ${tmp}/nvim.sock ${tmp}/work/top.txt" Enter
   check "nvim が起動する" expr_is 'v:vim_did_enter' 1
   command sleep 1
+  local nvim_pane
+  nvim_pane=$(tmux display-message -p -t s '#{pane_id}')
 
   keys sd
   check "sd で yazi が開く" yazi_shows top.txt
-  tmux select-window -t s:0
+  tmux select-window -t "${nvim_pane}"
   keys sd
   check "開いたままの yazi があれば、2 つ目を開かずそこに移る" yazi_shows top.txt
   check "yazi の window は 1 つだけ" window_count_is 2
@@ -149,6 +163,33 @@ main() {
   keys e
   check "yazi の e でも oil が開く" nvim_back 'bufname()' "oil://${tmp}/work/"
   nvim_expr "execute('edit ${tmp}/work/top.txt')" >/dev/null
+
+  tmux split-window -d -v -t "${nvim_pane}" 'command sleep 1000'
+  nvim_expr "execute('split | resize 3')" >/dev/null
+  command sleep 0.5
+  local before splits
+  before=$(pane_layout)
+  splits=$(nvim_expr 'winrestcmd()')
+  keys sd
+  check "上下に分けた pane でも yazi が開く" yazi_shows top.txt
+  check "yazi は nvim の pane と同じ位置と大きさ" pane_layout_is "${before}"
+  command sleep 0.5
+  keys q
+  check "q で閉じると nvim に戻る" nvim_back 'expand("%:t")' top.txt
+  check "閉じた後も pane の配置は同じ" pane_layout_is "${before}"
+  check "閉じた後も nvim の中の分割は同じ" expr_is 'winrestcmd()' "${splits}"
+
+  tmux resize-pane -Z -t "${nvim_pane}"
+  keys sd
+  check "zoom した pane でも yazi が開く" yazi_shows top.txt
+  check "yazi も zoom のまま" zoomed_is 1
+  command sleep 0.5
+  keys q
+  check "zoom した nvim に戻る" nvim_back 'expand("%:t")' top.txt
+  check "nvim も zoom のまま" zoomed_is 1
+  tmux resize-pane -Z -t "${nvim_pane}"
+  tmux kill-pane -a -t "${nvim_pane}"
+  nvim_expr "execute('only')" >/dev/null
 
   keys sD
   check "sD で oil が直接開く" expr_is 'bufname()' "oil://${tmp}/work/"

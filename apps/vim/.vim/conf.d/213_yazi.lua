@@ -40,7 +40,8 @@ local function yazi_target()
 end
 
 -- nvim の :terminal は画像プロトコル (kitty graphics) を外側の端末へ通さず、画像が文字のモザイクになる。
--- 本物の画像を出すため、:terminal を挟まない tmux の window で yazi を動かす。
+-- 本物の画像を出すため、:terminal を挟まない tmux の pane で yazi を動かす。
+-- 裏に作った window の pane を nvim の pane と入れ替え、同じ位置と大きさで出す。その間 nvim は裏の window に居る。
 local tmux_yazi = nil -- { pane, win, chosen, cwd }
 
 -- yazi を終えると、選んだファイルを nvim に渡す
@@ -52,6 +53,11 @@ nvim --server "$NVIM" --remote-expr "v:lua.yazi_tmux_closed()" >/dev/null
 local function select_pane(pane)
   local selected = vim.system({ "tmux", "select-window", "-t", pane, ";", "select-pane", "-t", pane }):wait()
   return selected.code == 0
+end
+
+-- pane の位置を入れ替え、shown を表に出す。-Z は zoom を保つ
+local function swap_pane(shown, hidden)
+  return vim.system({ "tmux", "swap-pane", "-Z", "-s", shown, "-t", hidden }, { text = true }):wait()
 end
 
 local function open_in_tmux(target)
@@ -66,6 +72,7 @@ local function open_in_tmux(target)
     .system({
       "tmux",
       "new-window",
+      "-d",
       "-P",
       "-F",
       "#{pane_id}",
@@ -86,8 +93,15 @@ local function open_in_tmux(target)
     vim.notify("tmux new-window failed: " .. vim.trim(result.stderr or ""), vim.log.levels.ERROR)
     return
   end
+  local pane = vim.trim(result.stdout)
+  local swapped = swap_pane(pane, vim.env.TMUX_PANE)
+  if swapped.code ~= 0 then
+    vim.system({ "tmux", "kill-pane", "-t", pane }):wait()
+    vim.notify("tmux swap-pane failed: " .. vim.trim(swapped.stderr or ""), vim.log.levels.ERROR)
+    return
+  end
   tmux_yazi = {
-    pane = vim.trim(result.stdout),
+    pane = pane,
     win = vim.api.nvim_get_current_win(),
     chosen = chosen,
     cwd = cwd,
@@ -106,9 +120,7 @@ end
 
 local function finish_tmux_yazi(closed)
   -- 画像は nvim の window が表に出ていないと描かれないので、開く前に戻る
-  if vim.env.TMUX_PANE then
-    select_pane(vim.env.TMUX_PANE)
-  end
+  select_pane(vim.env.TMUX_PANE)
   vim.system({ "tmux", "kill-pane", "-t", closed.pane }):wait()
   if vim.api.nvim_win_is_valid(closed.win) then
     vim.api.nvim_set_current_win(closed.win)
@@ -132,6 +144,8 @@ function _G.yazi_tmux_closed()
   local closed = tmux_yazi
   tmux_yazi = nil
   if closed then
+    -- 返事をすると yazi の pane が終わり、入れ替える相手が消えるので、返す前に戻す
+    swap_pane(vim.env.TMUX_PANE, closed.pane)
     vim.schedule(function()
       finish_tmux_yazi(closed)
     end)
@@ -145,7 +159,7 @@ function _G.yazi_open()
     require("oil").open(vim.fn.isdirectory(target) == 1 and target or vim.fn.fnamemodify(target, ":h"))
     return
   end
-  if (vim.env.TMUX or "") == "" then
+  if (vim.env.TMUX or "") == "" or (vim.env.TMUX_PANE or "") == "" then
     require("yazi").yazi(nil, target)
     return
   end
