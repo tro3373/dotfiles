@@ -3,7 +3,15 @@
 
 [mgr]
 # 3 カラムの幅比 (親 | カレント | プレビュー)。プレビュー不要なら [1, 4, 0]
-ratio = [1, 4, 3]
+ratio = [1, 2, 5]
 show_hidden = true
 sort_by = "natural"
 linemode = "size"
+
+# 既定は画像を小さく縮めるので、プレビュー欄いっぱいに精細に出す。
+# 変えたら ya cache clear で、縮めた画像の cache を消す
+[preview]
+max_width = 2000
+max_height = 2000
+image_filter = "lanczos3"
+image_quality = 90

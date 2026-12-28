@@ -1,21 +1,22 @@
--- ファイラ (yazi.nvim)。oil と併用: バッファ編集は oil (sd) / プレビュー・探索は yazi (sy)。
--- setup 設定は conf.d/213_yazi.vim → 213_yazi.lua。キーは lazy 遅延読み込みの
--- トリガを兼ねるため spec 側 (keys) に置く。
+-- ファイラ (yazi.nvim)。oil と併用: 探索は yazi (sd) / バッファ編集は oil (sD)。
+-- yazi と oil は、どちらの中でも sd でもう片方に切り替わる。
+-- 設定は conf.d/213_yazi.vim → 213_yazi.lua。
 return {
   "mikavilpas/yazi.nvim",
-  keys = {
-    { "sy", "<cmd>Yazi<cr>", desc = "Open yazi at current file" },
-    -- sY: nvim 外 (tmux 新規窓) で yazi を開く。:terminal を挟まないため
-    -- 画像プレビューが Ghostty へ素通しで表示される (関数は 213_yazi.lua)。
-    {
-      "sY",
-      function()
-        ---@diagnostic disable-next-line: undefined-field
-        _G.yazi_open_in_tmux()
+  lazy = true,
+  -- 101_mapping.vim の sd は plugin の読み込みより後に source されるので、VimEnter で上書きする
+  init = function()
+    vim.api.nvim_create_autocmd("VimEnter", {
+      once = true,
+      callback = function()
+        vim.keymap.set("n", "sd", function()
+          vim.cmd("Lazy load yazi.nvim")
+          ---@diagnostic disable-next-line: undefined-field
+          _G.yazi_open()
+        end, { desc = "Open yazi at current file" })
       end,
-      desc = "Open yazi in a new tmux window (画像プレビュー可)",
-    },
-  },
+    })
+  end,
   config = function()
     _G.src("213_yazi.vim")
   end,
