@@ -23,4 +23,4 @@ require("features.mdreview") -- :MdReviewToggle (編集中の文書を LLM に�
 require("features.tasks") --:TasksAdd (index.md のブロックを tasks のタスクにする)
 require("features.review") -- :Review (ブランチの差分を使い捨て worktree の tig status で見る)
 require("features.notion") -- :Notion (Notion のページを Markdown の buffer で編集し、:w で書き戻す)
-require("features.chrome_bookmarks") -- :ChromeBookmarks (起動中の Chrome のブックマークを buffer で編集し、:w で反映する)
+require("features.chrome_bookmarks")

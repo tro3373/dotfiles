@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plan, InvalidError } from './plan.js';
 
-/** chrome.bookmarks の index の意味論を持つ in-memory の tree に操作を適用する。 */
 function apply(roots, ops) {
   const tree = structuredClone(roots);
   const nodes = new Map();
@@ -64,7 +63,6 @@ function apply(roots, ops) {
   return tree;
 }
 
-/** 新規ノードの id は実行するまで決まらないので、比較では落とす。 */
 function shape(roots, existing) {
   return roots.map(({ id, title, url, children }) => ({
     id: existing.has(id) ? id : undefined,

@@ -1,8 +1,3 @@
--- 起動中の Chrome のブックマークを buffer で編集し、:w で差分だけを反映する。
---   :ChromeBookmarks [email の前方一致]  プロファイルを指定して開く (省略時は CHROME_PROFILE)
---   :w                                   反映する。消える物があれば確認し、先に backup を書く
---   :e!                                  読み直す
--- 相手は extension/bookmark-edit の拡張と host。
 local M = {}
 local api = vim.api
 
@@ -356,6 +351,14 @@ local function show(buf, roots)
   return base
 end
 
+local function show_without_undo(buf, roots)
+  local undolevels = vim.bo[buf].undolevels
+  vim.bo[buf].undolevels = -1
+  local base = show(buf, roots)
+  vim.bo[buf].undolevels = undolevels
+  return base
+end
+
 local function read(buf, name)
   states[buf] = nil
   vim.b[buf].chrome_bookmarks = true
@@ -373,11 +376,7 @@ local function read(buf, name)
     notify("開けません: " .. err.message, "ERROR")
     return
   end
-  -- 読み込みを undo できると、空の buffer に戻して :w で全部を消せてしまう
-  local undolevels = vim.bo[buf].undolevels
-  vim.bo[buf].undolevels = -1
-  local base = show(buf, result.roots)
-  vim.bo[buf].undolevels = undolevels
+  local base = show_without_undo(buf, result.roots)
   vim.bo[buf].expandtab = true
   vim.bo[buf].shiftwidth = 2
   vim.bo[buf].filetype = FILETYPE

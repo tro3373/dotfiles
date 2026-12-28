@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Bridge between Chrome native messaging (stdio) and a per-profile unix socket."""
-
 import itertools
 import json
 import queue
@@ -19,8 +17,6 @@ OLD_HOST_WAIT_SEC = 2.0
 
 
 class Bridge:
-    """Forwards one request per client to Chrome and returns the matching reply."""
-
     def __init__(self) -> None:
         self._ids = itertools.count(1)
         self._pending: dict[int, queue.Queue[dict[str, Any]]] = {}
@@ -32,7 +28,6 @@ class Bridge:
             waiter.put(reply)
 
     def serve(self, client: socket.socket) -> None:
-        # A client may disconnect at any point; that must only end its own thread
         try:
             with client, client.makefile("rb") as reader:
                 line = reader.readline()

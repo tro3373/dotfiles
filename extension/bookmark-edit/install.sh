@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
 
-# native messaging host を Chrome に登録する。
-#   CHROME_USER_DATA_DIR を指定すると、その user data dir に登録する。
-
 user_data_dir() {
   case "$OSTYPE" in
     darwin*) echo "$HOME/Library/Application Support/Google/Chrome" ;;

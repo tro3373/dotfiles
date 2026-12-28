@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
 
-# apps/nvim/nvim/lua/features/chrome_bookmarks.lua の :ChromeBookmarks のテスト (実 nvim headless)。
-# 偽の host を unix socket で立てる。HOME と XDG_STATE_HOME は使い捨て。
-# driver が 1 回の起動で全場面を通し、結果を "名前=値" の行で probe に書く。
-
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 conf=$(cd "${script_dir}/../nvim" && pwd)
 
@@ -203,7 +199,6 @@ end
 local function backups()
   return vim.fn.glob(vim.fn.stdpath("state") .. "/chrome-bookmarks/" .. alice .. "/*.html", false, true)
 end
--- "title|url" か "title/(子,...)" の形にする。id の有無は "+" で示す
 local function shape(nodes)
   return table.concat(
     vim.tbl_map(function(n)

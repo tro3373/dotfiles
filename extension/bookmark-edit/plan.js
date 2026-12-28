@@ -64,7 +64,7 @@ export function plan(current, desired) {
   };
 
   const placeChildren = (parentId, nodes) => {
-    const stay = stationaryIds(mirror.get(parentId).childIds, nodes);
+    const stay = longestOrderedIds(mirror.get(parentId).childIds, nodes);
     const folders = [];
     let previous;
     for (const node of nodes) {
@@ -135,8 +135,7 @@ function validate(current, desired, mirror) {
   for (const root of desired) check(root);
 }
 
-/** 既に同じ親にいて並び順を保てる子。最長増加部分列を残すと、移動が最少になる。 */
-function stationaryIds(childIds, nodes) {
+function longestOrderedIds(childIds, nodes) {
   const position = new Map(childIds.map((id, i) => [id, i]));
   const present = nodes.filter((node) => position.has(node.id)).map((node) => node.id);
   const tails = [];
