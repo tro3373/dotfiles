@@ -14,7 +14,7 @@ main() {
   dir="${CHROME_USER_DATA_DIR:-$(user_data_dir)}/NativeMessagingHosts"
   target="${dir}/dot.bookmark_edit.json"
   mkdir -p "${dir}"
-  python3 - "${here}" "${target}" <<'PY'
+  python3 -I - "${here}" "${target}" <<'PY'
 import base64, hashlib, json, sys
 from pathlib import Path
 

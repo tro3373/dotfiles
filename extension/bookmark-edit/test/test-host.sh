@@ -95,6 +95,13 @@ client = connect(path)
 ask(client, {"method": "apply", "params": "x" * (1024 * 1024)})
 check("1 MB を超える要求は、送らずにエラーを返す", reply(client)["error"]["code"] == "invalid")
 
+for name, title in [("日本語の題名は、膨らませずに送る", "あ" * 300_000), ("対の無い surrogate を含む題名も送る", "\ud800")]:
+    client = connect(path)
+    ask(client, {"method": "apply", "params": title})
+    forwarded = receive(proc)
+    send(proc, {"id": forwarded["id"], "result": "ok"})
+    check(name, forwarded["params"] == title and reply(client)["result"] == "ok")
+
 rival = start("a@example.com")
 check("同じ profile の host が動いていれば、後から来た方は失敗する", rival.wait(10) != 0)
 check("後から来た host は、socket を消さない", path.exists())

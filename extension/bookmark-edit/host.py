@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+from __future__ import annotations
+
 import itertools
 import json
 import queue
@@ -45,7 +47,7 @@ class Bridge:
         if not isinstance(request, dict):
             return error("invalid", "request is not a JSON object")
         request_id = next(self._ids)
-        body = json.dumps({**request, "id": request_id}).encode()
+        body = encode({**request, "id": request_id})
         if len(body) > MAX_TO_CHROME:
             return error(
                 "invalid",
@@ -57,6 +59,13 @@ class Bridge:
             sys.stdout.buffer.write(struct.pack("=I", len(body)) + body)
             sys.stdout.buffer.flush()
         return waiter.get()
+
+
+def encode(message: dict[str, Any]) -> bytes:
+    try:
+        return json.dumps(message, ensure_ascii=False, separators=(",", ":")).encode()
+    except UnicodeEncodeError:
+        return json.dumps(message).encode()
 
 
 def error(code: str, message: str) -> dict[str, Any]:
