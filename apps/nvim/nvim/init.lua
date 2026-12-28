@@ -9,6 +9,7 @@ require("config.global") -- ヘルパ関数 (_G.map/au/aug 等) + プラット�
 require("config.compat") -- vimscript 互換 shim (g:is_* / g:plug / _G.src / leader)
 require("config.base") -- オプション・autocmd (100_base.vim の lua ネイティブ版)
 require("config.filetypes") -- 拡張子 => filetype の上書き (.gs = GAS を javascript 扱い)
+require("features.slow_exit_log") -- 終了が遅いと stdpath("log")/slow-exit.log に記録 (VimLeavePre を plugin より先に走らせるため lazy の前)
 require("config.lazy") -- lazy.nvim ブートストラップ + プラグイン spec
 
 -- 汎用 vimscript を SSoT で source (プラグイン非依存)
