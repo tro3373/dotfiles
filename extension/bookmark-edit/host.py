@@ -52,7 +52,10 @@ class Bridge:
         request_id = next(self._ids)
         body = json.dumps({**request, "id": request_id}).encode()
         if len(body) > MAX_TO_CHROME:
-            return error("invalid", f"request is {len(body)} bytes, over the {MAX_TO_CHROME} byte limit")
+            return error(
+                "invalid",
+                f"request is {len(body)} bytes, over the {MAX_TO_CHROME} byte limit",
+            )
         waiter: queue.Queue[dict[str, Any]] = queue.Queue()
         self._pending[request_id] = waiter
         with self._write_lock:
