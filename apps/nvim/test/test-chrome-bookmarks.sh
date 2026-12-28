@@ -505,6 +505,51 @@ put_lines({ wiki })
 vim.cmd("write")
 put("copy", by_id(WORK).children[1].id .. " " .. tostring(by_id(EMPTY).children[1].id) .. " " .. by_id(EMPTY).children[1].title)
 
+local before
+fresh(WORK)
+wiki = lines()[lnum("Wiki")]
+go(BAR)
+put_lines({ wiki })
+vim.cmd("write")
+put("copy_first", tostring(sent()[1].children[1].id) .. " " .. by_id(WORK).children[1].id)
+
+fresh(BAR)
+work = lines()[lnum("Work/")]
+put_lines({ work })
+at("Work/")
+press("<CR>")
+put("enter_original", buf_name() == name(WORK))
+go(BAR)
+vim.fn.cursor(2, 1)
+press("<CR>")
+put("enter_copied", last().msg:find("複製したフォルダ", 1, true) ~= nil and buf_name() == name(BAR))
+
+fresh(OTHER)
+local empty = lines()[1]
+go(BAR)
+odd = take("two  spaces")
+put_lines({ empty })
+go(EMPTY)
+put_lines({ odd })
+vim.cmd("write")
+put("copy_folder_with_moved", tostring(sent()[1].children[1].children[1].id) .. " " .. by_id(EMPTY).children[1].id)
+
+fresh(BAR)
+work = lines()[lnum("Work/")]
+add_after("Work/", { work })
+vim.cmd("write")
+put("copy_folder_twice", shape(sent()[1].children):match("^Work/%b(),%+Work/%b(),") ~= nil)
+
+fresh()
+local root = lines()[2]
+go(WORK)
+put_lines({ root })
+go(EMPTY)
+put_lines({ row("12", "Work/") })
+before = #requests("apply")
+vim.cmd("write")
+put("copy_root", errored("自身の中") and #requests("apply") == before)
+
 fresh(WORK)
 add_after("Wiki", { row("34", "Wiki copy    https://wiki.example.com/") })
 vim.cmd("write")
@@ -577,6 +622,10 @@ press("Inew ")
 put("insert_after_id", vim.api.nvim_get_current_line() == row("34", "new Wiki    https://wiki.example.com/"))
 press("ccX    https://x.example/")
 put("change_keeps_id", vim.api.nvim_get_current_line() == row("34", "X    https://x.example/"))
+press("3ccY    https://y.example/")
+put("change_with_count", vim.api.nvim_get_current_line() == row("34", "Y    https://y.example/"))
+press("2Iz")
+put("insert_with_count", vim.api.nvim_get_current_line() == row("34", "zY    https://y.example/"))
 vim.cmd("normal! Ox")
 press("Iy")
 put("insert_without_id", vim.api.nvim_get_current_line())
@@ -585,7 +634,7 @@ put("change_without_id", vim.api.nvim_get_current_line())
 
 local function rejects(key, folder, edit, at_line, message)
   fresh(folder)
-  local before = #requests("apply")
+  before = #requests("apply")
   edit()
   vim.api.nvim_win_set_cursor(0, { 1, 0 })
   local want = lnum(at_line)
@@ -615,6 +664,57 @@ rejects("err_other_profile_folder", WORK, function()
   add_after("Wiki", { "/12@0000 Work/" })
 end, "@0000", "中身が分かりません")
 
+local function change_in_chrome()
+  vim.fn.writefile({ (table.concat(vim.fn.readfile(tmp .. "/tree.orig"), ""):gsub("Wiki", "theirs")) }, tmp .. "/tree-" .. alice .. ".json", "b")
+end
+local function rejects_lost(key, edit)
+  local before_edit, asked_before = #requests("apply"), #confirms
+  edit()
+  vim.cmd("write")
+  put(key, errored("消えるフォルダの中") and #requests("apply") == before_edit and #confirms == asked_before)
+end
+fresh(BAR)
+rejects_lost("lost_moved_into_itself", function()
+  local line = take("Work/")
+  go(WORK)
+  put_lines({ line })
+end)
+fresh(BAR)
+rejects_lost("lost_added_line", function()
+  go(WORK)
+  put_lines({ "https://added.example/" })
+  go(BAR)
+  delete("Work/")
+end)
+fresh(WORK)
+local all = lines()
+vim.api.nvim_buf_set_lines(0, 0, -1, false, {})
+go(BAR)
+delete("Work/")
+add_after("two  spaces", all)
+vim.cmd("write")
+put("empty_then_delete", by_id("12") == nil and by_id("34") ~= nil and by_id("35") ~= nil)
+
+fresh(WORK)
+put_lines({ "https://discarded.example/" })
+go(BAR)
+vim.cmd("bdelete! " .. vim.fn.bufnr(name(WORK)))
+set("two  spaces", row("36", "kept    https://odd.example/"))
+vim.cmd("write")
+put("bdelete", shape(by_id(WORK).children) .. " " .. by_id("36").title)
+set("kept", row("36", "again    https://odd.example/"))
+change_in_chrome()
+local asked_count = #confirms
+go(WORK)
+put("bdelete_reopen", #confirms == asked_count and vim.api.nvim_buf_line_count(0) == 2)
+
+fresh(WORK)
+go(BAR)
+vim.cmd("bunload! " .. vim.fn.bufnr(name(WORK)))
+set("two  spaces", row("36", "kept    https://odd.example/"))
+vim.cmd("write")
+put("bunload", shape(by_id(WORK).children))
+
 fresh(WORK)
 put_lines({ "/34@0000 Theirs    https://theirs.example/" })
 vim.cmd("write")
@@ -623,7 +723,7 @@ put("other_profile_bookmark", shape(by_id(WORK).children):gsub("https://", ""))
 fresh(WORK)
 add_after("Wiki", { "just words" })
 go(EMPTY)
-local before = #requests("apply")
+before = #requests("apply")
 vim.cmd("write")
 local reported = errored("Bookmarks bar/Work の 2 行目: ")
 vim.wait(1000, function()
@@ -699,9 +799,6 @@ vim.cmd("write")
 put("backup_fail", errored("backup を書けない") and vim.bo.modified and #requests("apply") == before)
 vim.env.XDG_STATE_HOME = state
 
-local function change_in_chrome()
-  vim.fn.writefile({ (table.concat(vim.fn.readfile(tmp .. "/tree.orig"), ""):gsub("Wiki", "theirs")) }, tmp .. "/tree-" .. alice .. ".json", "b")
-end
 fresh(EMPTY)
 put_lines({ "https://pending.example/" })
 go(WORK)
@@ -874,6 +971,12 @@ main() {
   check '移したフォルダの - は、移した先に戻る' 'true' move_folder_up
   check '中を編集したフォルダも、編集ごと移る' 'Work/(Edited|https://wiki.example.com/,|https://no-title.example/)' move_edited_folder
   check '複製は新規で、元の id は残る' '34 nil Wiki' copy
+  check '複製が先に並んでいても、元のフォルダの行を元の物にする' 'nil 34' copy_first
+  check '複製したフォルダに入って、元のフォルダを編集させない' 'true' enter_copied
+  check '複製があっても、元のフォルダには入れる' 'true' enter_original
+  check '移した行を含むフォルダを複製しても、複製は id を取らない' 'nil 36' copy_folder_with_moved
+  check '同じ場所に複製したフォルダを保存できる' 'true' copy_folder_twice
+  check '最上位のフォルダも、自分の中へは複製できない' 'true' copy_root
   check '同じフォルダでの複製は、変えていない行を元の物にする' 'Wiki|wiki.example.com/,+Wiki copy|wiki.example.com/,|no-title.example/' \
     copy_same_folder
   check '複製した上の行を変えても、変えていない行を元の物にする' 'Wiki|https://wiki.example.com/' copy_edited_above
@@ -892,6 +995,8 @@ main() {
   check 'cursor は、隠れた id の後ろへ移る' 'Wiki    https://wiki.example.com/' cursor_after_id
   check 'I は、隠れた id の後ろに入れる' 'true' insert_after_id
   check 'cc は、隠れた id を残す' 'true' change_keeps_id
+  check '回数を付けた cc でも、URL の末尾を壊さない' 'true' change_with_count
+  check '回数を付けた I でも、id の後ろに 1 回だけ入れる' 'true' insert_with_count
   check 'id の無い行の I は、行頭に入れる' 'yx' insert_without_id
   check 'id の無い行の S は、行を書き直す' 'Z' change_without_id
   check '読めない行' 'true' err_unreadable
@@ -900,6 +1005,12 @@ main() {
   check 'フォルダを自分の中に' 'true' err_inside_itself
   check '中身の分からないフォルダは、空で作らない' 'true' err_unknown_folder
   check '別のプロファイルのフォルダは、同じ id のフォルダと取り違えない' 'true' err_other_profile_folder
+  check 'フォルダを自分の中へ移すと、削除にせずエラーにする' 'true' lost_moved_into_itself
+  check '消すフォルダに足した行があれば、捨てずにエラーにする' 'true' lost_added_line
+  check '中身を移してから、空のフォルダを消せる' 'true' empty_then_delete
+  check ':bdelete! したフォルダの編集は捨て、中身は残す' 'Wiki|https://wiki.example.com/,|https://no-title.example/ kept' bdelete
+  check ':bdelete したフォルダを開き直しても、他の編集を捨てるか聞かない' 'true' bdelete_reopen
+  check ':bunload したフォルダも、中身を残す' 'Wiki|https://wiki.example.com/,|https://no-title.example/' bunload
   check '別のプロファイルのブックマークは、同じ id でも新規' \
     '+Theirs|theirs.example/,Wiki|wiki.example.com/,|no-title.example/' other_profile_bookmark
   check '別のフォルダの誤りは、場所を出してそこへ移る' 'true' err_other_view

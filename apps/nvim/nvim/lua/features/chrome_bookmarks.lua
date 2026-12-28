@@ -137,9 +137,15 @@ local function lines_of(base, folder)
   end, nodes)
 end
 
-local function split_marker(line)
-  local id, tag, body = line:match("^%s*/(%d+)@(%x+) (.*)$")
-  return id, tag, body or line
+local function marker_of(line)
+  return line:match("^%s*/%d+@%x+ ") or ""
+end
+
+local function resolve_line(line, base)
+  local marker = marker_of(line)
+  local id, tag = marker:match("(%d+)@(%x+)")
+  local entry = tag == base.tag and base.by_id[id] or nil
+  return entry, line:sub(#marker + 1), marker ~= ""
 end
 
 local function name_of(profile, folder)
@@ -213,8 +219,7 @@ local function fail(at, message)
 end
 
 local function read_line(line, at, base)
-  local id, tag, body = split_marker(line)
-  local entry = tag == base.tag and base.by_id[id] or nil
+  local entry, body, marked = resolve_line(line, base)
   local node
   local unchanged = false
   if entry and body == entry.body then
@@ -228,20 +233,40 @@ local function read_line(line, at, base)
   if not node then
     fail(at, "読めない行です。フォルダは末尾に /、ブックマークは URL が要ります")
   end
-  if id and not entry and node.children then
+  if marked and not entry and node.children then
     fail(
       at,
       "このフォルダの中身が分かりません。開いているプロファイルのフォルダだけを貼り付けられます"
     )
   end
-  node.base_id = entry and id
+  node.base_id = entry and entry.id
   node.unchanged = unchanged
   node.at = at
   return node
 end
 
+local function each_line(buf, visit)
+  for lnum, line in ipairs(api.nvim_buf_get_lines(buf, 0, -1, false)) do
+    if line:find("%S") then
+      visit(line, { buf = buf, lnum = lnum })
+    end
+  end
+end
+
+local function reject_lost_lines(buf, base)
+  each_line(buf, function(line, at)
+    local entry = resolve_line(line, base)
+    if not entry or entry.parent_id ~= states[buf].folder then
+      fail(
+        at,
+        "消えるフォルダの中に、足した行か移した行があります。フォルダは自分の中へ移せません。消すなら、先にこの行を消してください"
+      )
+    end
+  end)
+end
+
 local function build(profile, base)
-  local buf_of, copies = {}, {}
+  local buf_of, copies, used = {}, {}, {}
   for _, buf in ipairs(views(profile)) do
     buf_of[states[buf].folder] = buf
   end
@@ -259,12 +284,11 @@ local function build(profile, base)
         }
       end, base.by_id[folder].node.children)
     end
+    used[buf] = true
     local nodes = {}
-    for lnum, line in ipairs(api.nvim_buf_get_lines(buf, 0, -1, false)) do
-      if line:find("%S") then
-        nodes[#nodes + 1] = read_line(line, { buf = buf, lnum = lnum }, base)
-      end
-    end
+    each_line(buf, function(line, at)
+      nodes[#nodes + 1] = read_line(line, at, base)
+    end)
     return nodes
   end
 
@@ -278,7 +302,11 @@ local function build(profile, base)
       return
     end
     if trail[id] then
-      fail(node.at, "フォルダを、そのフォルダ自身の中には置けません")
+      local written = node
+      while not written.at do
+        written = written.parent
+      end
+      fail(written.at, "フォルダを、そのフォルダ自身の中には置けません")
     end
     trail[id] = true
     node.children = children_of(id)
@@ -294,31 +322,48 @@ local function build(profile, base)
     top[i] = { title = root.title, children = {}, base_id = root.id, unchanged = true }
     expand(top[i], {})
   end
+  for folder, buf in pairs(buf_of) do
+    if folder ~= TOP and not used[buf] then
+      reject_lost_lines(buf, base)
+    end
+  end
   return top, copies
 end
 
 local function assign_ids(base, copies)
-  local missing = {}
-  for _, entry in ipairs(base.order) do
+  local visited = {}
+  local function assign(entry)
     local candidates = copies[entry.id]
-    if not candidates then
-      missing[#missing + 1] = entry
+    if visited[entry.id] or not candidates then
+      return
     end
-    if candidates then
-      local in_place = vim.tbl_filter(function(node)
-        return (node.parent and node.parent.id) == entry.parent_id
-      end, candidates)
-      local pool = #in_place > 0 and in_place or candidates
-      local original = vim.iter(pool):find(function(node)
-        return node.unchanged
-      end) or pool[1]
-      if (original.children ~= nil) ~= (entry.node.children ~= nil) then
-        fail(original.at, "フォルダとブックマークは入れ替えられません")
+    visited[entry.id] = true
+    for _, node in ipairs(candidates) do
+      if node.parent and node.parent.base_id then
+        assign(base.by_id[node.parent.base_id])
       end
-      original.id = entry.id
     end
+    local outside_copies = vim.tbl_filter(function(node)
+      return not node.parent or node.parent.id ~= nil
+    end, candidates)
+    local in_place = vim.tbl_filter(function(node)
+      return (node.parent and node.parent.id) == entry.parent_id
+    end, outside_copies)
+    local pool = vim.iter({ in_place, outside_copies, candidates }):find(function(nodes)
+      return #nodes > 0
+    end)
+    local original = vim.iter(pool):find(function(node)
+      return node.unchanged
+    end) or pool[1]
+    if (original.children ~= nil) ~= (entry.node.children ~= nil) then
+      fail(original.at, "フォルダとブックマークは入れ替えられません")
+    end
+    original.id = entry.id
   end
-  return missing
+  vim.iter(base.order):each(assign)
+  return vim.tbl_filter(function(entry)
+    return not copies[entry.id]
+  end, base.order)
 end
 
 local function to_payload(nodes)
@@ -562,7 +607,23 @@ local function load_session(profile, reloading)
 end
 
 local function id_end()
-  return #(api.nvim_get_current_line():match("^%s*/%d+@%x+ ") or "")
+  return #marker_of(api.nvim_get_current_line())
+end
+
+local function is_copy(state, id, lnum)
+  local buf = api.nvim_get_current_buf()
+  local base = sessions[state.profile].base
+  local ok, copies = pcall(function()
+    local _, copies = build(state.profile, base)
+    assign_ids(base, copies)
+    return copies
+  end)
+  if not ok then
+    return false
+  end
+  return vim.iter(copies[id] or {}):any(function(node)
+    return node.id == nil and node.at ~= nil and node.at.buf == buf and node.at.lnum == lnum
+  end)
 end
 
 local function select_line()
@@ -570,19 +631,17 @@ local function select_line()
   if not state then
     return
   end
-  local base = sessions[state.profile].base
-  local id, tag, body = split_marker(api.nvim_get_current_line())
-  local entry = tag == base.tag and base.by_id[id] or nil
-  if entry and entry.node.children then
-    edit(state.profile, id)
+  local entry, body = resolve_line(api.nvim_get_current_line(), sessions[state.profile].base)
+  if entry and entry.node.children and not is_copy(state, entry.id, vim.fn.line(".")) then
+    edit(state.profile, entry.id)
     return
   end
-  local node = entry and parse_with_known_url(body, entry.node.url) or parse_body(body)
+  local node = entry and entry.node.url and parse_with_known_url(body, entry.node.url) or parse_body(body)
   if not node then
     return
   end
   if node.children then
-    notify("新しいフォルダは、:w で保存すると開けます", "WARN")
+    notify("新しいフォルダと複製したフォルダは、:w で保存すると開けます", "WARN")
     return
   end
   local _, err = call(state.profile, "open", { url = node.url })
@@ -597,9 +656,11 @@ local function go_up()
     return
   end
   local from = state.folder
-  edit(state.profile, sessions[state.profile].base.by_id[from].parent_id or TOP)
+  local base = sessions[state.profile].base
+  edit(state.profile, base.by_id[from].parent_id or TOP)
   for lnum, line in ipairs(api.nvim_buf_get_lines(0, 0, -1, false)) do
-    if split_marker(line) == from then
+    local entry = resolve_line(line, base)
+    if entry and entry.id == from then
       api.nvim_win_set_cursor(0, { lnum, 0 })
       api.nvim_win_set_cursor(0, { lnum, id_end() })
       return
@@ -614,11 +675,11 @@ local function set_keymaps(buf)
   map("<CR>", select_line, "フォルダに入るか、ブックマークを Chrome で開く")
   map("-", go_up, "上のフォルダに戻る")
   map("I", function()
-    return "0" .. (id_end() > 0 and id_end() .. "li" or "I")
+    return "<Esc>0" .. (id_end() > 0 and id_end() .. "li" or "I")
   end, "隠れた id の後ろに挿入する", true)
   for _, lhs in ipairs({ "cc", "S" }) do
     map(lhs, function()
-      return "0" .. (id_end() > 0 and id_end() .. "l" or "") .. "C"
+      return "<Esc>0" .. (id_end() > 0 and id_end() .. "l" or "") .. "C"
     end, "隠れた id を残して書き直す", true)
   end
 end
@@ -668,6 +729,9 @@ local function report_failure(buf, bad)
     local state = states[bad.buf]
     where = folder_path(sessions[state.profile].base, state.folder) .. " の " .. where
     vim.schedule(function()
+      if not api.nvim_buf_is_loaded(bad.buf) then
+        return
+      end
       api.nvim_set_current_buf(bad.buf)
       api.nvim_win_set_cursor(0, { bad.lnum, 0 })
     end)
@@ -855,7 +919,7 @@ api.nvim_create_autocmd("BufFilePost", {
     vim.bo[ev.buf].buftype = ""
   end,
 })
-api.nvim_create_autocmd("BufWipeout", {
+api.nvim_create_autocmd({ "BufDelete", "BufWipeout" }, {
   group = group,
   pattern = SCHEME .. "*",
   callback = function(ev)
