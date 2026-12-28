@@ -2,7 +2,7 @@
 return {
   "selimacerbas/mdkite.nvim",
   ft = "markdown",
-  dependencies = { "selimacerbas/kitehost.nvim" },
+  dependencies = { { "selimacerbas/kitehost.nvim", main = "kitehost", opts = { notify = false } } },
   config = function()
     _G.src("800_markdown-preview.vim")
   end,
