@@ -9,7 +9,17 @@ M.config = {
 
 local SCHEME = "chrome-bookmarks://"
 local FILETYPE = "chromebookmarks"
-local URL_SCHEMES = { javascript = true, data = true, mailto = true, about = true, chrome = true }
+local URL_SCHEMES = {
+  javascript = true,
+  data = true,
+  mailto = true,
+  about = true,
+  chrome = true,
+  tel = true,
+  magnet = true,
+  blob = true,
+  ["view-source"] = true,
+}
 local states = {}
 
 local function notify(msg, level)
@@ -119,7 +129,7 @@ local function is_url(s)
   if s:match("^%a[%w+.-]*://") then
     return true
   end
-  return URL_SCHEMES[(s:match("^(%a+):") or ""):lower()] == true
+  return URL_SCHEMES[(s:match("^(%a[%w+.-]*):%S") or ""):lower()] == true
 end
 
 local function parse_body(body)
@@ -149,6 +159,14 @@ function M.indent(lnum)
   return #indent + (node and node.children and 2 or 0)
 end
 
+local function parse_with_known_url(body, url)
+  local text, tail = vim.trim(body), vim.trim(oneline(url))
+  local title = text:sub(1, -#tail - 1)
+  if text:sub(#title + 1) == tail and (title == "" or title:find("%s$")) then
+    return { title = vim.trim(title), url = url }
+  end
+end
+
 local function fail(lnum, message)
   error({ lnum = lnum, message = message }, 0)
 end
@@ -161,14 +179,19 @@ local function read_line(line, lnum, base)
   local id, body = rest:match("^/(%d+) (.*)$")
   local entry = id and base.by_id[id]
   local node
-  if entry and body == entry.body then
+  local unchanged = entry ~= nil and body == entry.body
+  if unchanged then
     node = { title = entry.node.title, url = entry.node.url, children = entry.node.children and {} }
+  end
+  if not node and entry and entry.node.url then
+    node = parse_with_known_url(body, entry.node.url)
   end
   node = node or parse_body(body or rest)
   if not node then
     fail(lnum, "読めない行です。フォルダは末尾に /、ブックマークは URL が要ります")
   end
   node.base_id = entry and id
+  node.unchanged = unchanged
   node.lnum = lnum
   return node, #indent / 2
 end
@@ -208,9 +231,13 @@ local function assign_ids(base, copies)
       missing[#missing + 1] = entry
     end
     if candidates then
-      local original = vim.iter(candidates):find(function(node)
+      local in_place = vim.tbl_filter(function(node)
         return (node.parent and node.parent.id) == entry.parent_id
-      end) or candidates[1]
+      end, candidates)
+      local pool = #in_place > 0 and in_place or candidates
+      local original = vim.iter(pool):find(function(node)
+        return node.unchanged
+      end) or pool[1]
       if (original.children ~= nil) ~= (entry.node.children ~= nil) then
         fail(original.lnum, "フォルダとブックマークは入れ替えられません")
       end
@@ -252,7 +279,7 @@ local function confirm_removal(missing)
   local names = {}
   for i = 1, math.min(#missing, 10) do
     local node = missing[i].node
-    names[i] = "  " .. (node.title ~= "" and node.title or node.url)
+    names[i] = "  " .. (node.title ~= "" and node.title or node.url or "(無題のフォルダ)")
   end
   if #missing > #names then
     names[#names + 1] = "  ..."
@@ -359,6 +386,10 @@ local function show_without_undo(buf, roots)
   return base
 end
 
+local function id_end()
+  return #(api.nvim_get_current_line():match("^%s*/%d+ ") or "")
+end
+
 local function read(buf, name)
   states[buf] = nil
   vim.b[buf].chrome_bookmarks = true
@@ -380,6 +411,9 @@ local function read(buf, name)
   vim.bo[buf].expandtab = true
   vim.bo[buf].shiftwidth = 2
   vim.bo[buf].filetype = FILETYPE
+  vim.keymap.set("n", "I", function()
+    return "0" .. (id_end() > 0 and id_end() .. "li" or "I")
+  end, { buffer = buf, expr = true, desc = "隠れた id の後ろに挿入する" })
   vim.bo[buf].indentexpr = "v:lua.require'features.chrome_bookmarks'.indent(v:lnum)"
   vim.bo[buf].indentkeys = "o,O"
   states[buf] = { profile = profile, rev = result.rev, base = base }
@@ -389,6 +423,10 @@ local function write(buf)
   local state = states[buf]
   if not state then
     notify("この buffer は保存できません。:e! で読み直してください", "ERROR")
+    return
+  end
+  if api.nvim_buf_get_name(buf) ~= SCHEME .. state.profile then
+    notify("buffer の名前が、開いたプロファイルと違います。:e! で読み直してください", "ERROR")
     return
   end
   if state.uncertain then
@@ -422,7 +460,7 @@ local function write(buf)
   end
   local result, err = call(state.profile, "apply", { rev = state.rev, roots = desired })
   if result then
-    state.base = show(buf, result.roots)
+    state.base = show_without_undo(buf, result.roots)
     state.rev = result.rev
     notify("保存しました")
     return
@@ -452,6 +490,14 @@ local function open(profile)
   vim.cmd.edit({ args = { SCHEME .. profile }, magic = { file = false, bar = false } })
 end
 
+local function matches_several_accounts(prefix)
+  if prefix == "" or vim.fn.executable("chrome-profile") == 0 then
+    return false
+  end
+  local found = vim.system({ "chrome-profile", prefix }, { text = true }):wait()
+  return #vim.split(vim.trim(found.stdout), "\n") > 1
+end
+
 local function pick(prefix)
   local live = live_profiles()
   if #live == 0 then
@@ -468,7 +514,7 @@ local function pick(prefix)
   local matches = vim.tbl_filter(function(profile)
     return vim.startswith(profile, prefix)
   end, live)
-  if #matches == 1 then
+  if #matches == 1 and not matches_several_accounts(prefix) then
     open(matches[1])
     return
   end
@@ -531,6 +577,16 @@ api.nvim_create_autocmd({ "BufWinEnter", "BufEnter" }, {
     wo.concealcursor = "nvic"
     wo.foldmethod = "indent"
     wo.foldlevel = 99
+  end,
+})
+api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
+  group = group,
+  pattern = SCHEME .. "*",
+  callback = function()
+    local row, col = unpack(api.nvim_win_get_cursor(0))
+    if col < id_end() then
+      api.nvim_win_set_cursor(0, { row, id_end() })
+    end
   end,
 })
 api.nvim_create_autocmd("Syntax", {

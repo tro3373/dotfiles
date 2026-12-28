@@ -112,6 +112,11 @@ def serve(home, profile):
 serve("home", "alice@example.com")
 serve("home", "alan@example.com")
 serve("solo", "solo@example.com")
+serve("partly", "alan@example.com")
+state = root / "partly" / ("Library/Application Support/Google/Chrome" if sys.platform == "darwin" else ".config/google-chrome")
+state.mkdir(parents=True)
+profiles = {"Default": {"user_name": "alan@example.com"}, "Profile 1": {"user_name": "alice@example.com"}}
+(state / "Local State").write_text(json.dumps({"profile": {"info_cache": profiles}}))
 serve("exact", "bob@example.co")
 serve("exact", "bob@example.com")
 dead = socket.socket(socket.AF_UNIX)
@@ -252,6 +257,13 @@ vim.cmd("ChromeBookmarks bob@example.co")
 put("exact_name", vim.api.nvim_buf_get_name(0))
 vim.cmd("enew!")
 
+vim.env.HOME = tmp .. "/partly"
+vim.cmd("ChromeBookmarks al")
+put("prefix_not_running", errored("alan@example.com") and vim.api.nvim_buf_get_name(0) == "")
+vim.cmd("ChromeBookmarks ala")
+put("prefix_running", vim.api.nvim_buf_get_name(0))
+vim.cmd("enew!")
+
 vim.env.HOME = home
 local offered
 local select = vim.ui.select
@@ -375,6 +387,60 @@ add_after("/40 ", work)
 vim.cmd("write")
 put("copy_folder", shape(sent()[2].children))
 put("copy_folder_original", by_id("12") ~= nil and by_id("34") ~= nil and by_id("12").children[1].id)
+
+reload()
+add_after("/12 ", { "    /34 Copy    https://copy.example/" })
+vim.cmd("write")
+put("copy_edited_above", by_id("34").title .. "|" .. by_id("34").url)
+
+local function seed(from, to)
+  reload()
+  local tree = table.concat(vim.fn.readfile(tmp .. "/tree.orig"), "")
+  local at, stop = tree:find(from, 1, true)
+  vim.fn.writefile({ tree:sub(1, at - 1) .. to .. tree:sub(stop + 1) }, tmp .. "/tree-" .. alice .. ".json", "b")
+  vim.cmd("edit!")
+end
+seed("https://wiki.example.com/", "tel:0312345678")
+set("/34 ", "    /34 Office    tel:0312345678")
+vim.cmd("write")
+put("rename_tel", by_id("34").title .. "|" .. by_id("34").url)
+seed("https://wiki.example.com/", "foo:bar/")
+set("/34 ", "    /34 Custom    foo:bar/")
+vim.cmd("write")
+put("rename_unknown_scheme", by_id("34").title .. "|" .. by_id("34").url)
+seed('"Wiki"', '"Bank    https://other.example/?"')
+set("/34 ", "    /34 MyBank    https://other.example/?    https://wiki.example.com/")
+vim.cmd("write")
+put("rename_url_in_title", by_id("34").title .. "|" .. by_id("34").url)
+seed('"Empty"', '""')
+delete("/40 ")
+vim.cmd("write")
+put("delete_untitled_folder", by_id("40") == nil and confirms[#confirms].msg:find("無題のフォルダ", 1, true) ~= nil)
+
+reload()
+add_after("/40 ", { "    Data: Science/" })
+vim.cmd("write")
+put("folder_like_scheme", shape(by_id("40").children))
+
+reload()
+add_after("/40 ", { "    First    https://first.example/" })
+vim.cmd("write")
+vim.cmd("silent! undo")
+put("save_undo", text():match("/%d+ First") ~= nil)
+set(" First ", (lines()[lnum(" First ")]:gsub("First", "Second")))
+vim.cmd("write")
+put("save_twice", shape(by_id("40").children) .. " " .. tostring(vim.bo.modified))
+
+reload()
+vim.api.nvim_win_set_cursor(0, { lnum("/34 "), 0 })
+vim.api.nvim_exec_autocmds("CursorMoved", { buffer = 0 })
+put("cursor_after_id", vim.api.nvim_get_current_line():sub(vim.fn.col(".")))
+vim.cmd("normal Inew ")
+put("insert_after_id", vim.api.nvim_get_current_line())
+vim.api.nvim_win_set_cursor(0, { lnum("/34 "), 0 })
+vim.cmd("normal! Ox")
+vim.cmd("normal Iy")
+put("insert_without_id", vim.api.nvim_get_current_line())
 
 local function rejects(key, edit, at, message)
   reload()
@@ -526,6 +592,11 @@ vim.cmd("write " .. tmp .. "/aside.txt")
 put("write_other", vim.fn.readfile(tmp .. "/aside.txt")[3] .. " " .. tostring(vim.bo.modified) .. " " .. #requests("apply") - before)
 vim.cmd("silent! write! chrome-bookmarks://carol@example.com")
 put("write_alias", errored("別のプロファイル") and #requests("apply") == before)
+vim.cmd("file chrome-bookmarks://carol@example.com")
+vim.cmd("silent! write!")
+put("rename_profile", errored(":e!") and vim.bo.modified and #requests("apply") == before)
+vim.cmd("silent file chrome-bookmarks://" .. alice)
+reload()
 vim.cmd("saveas " .. tmp .. "/saved.txt")
 add_after("/1 ", { "plain" })
 vim.cmd("write")
@@ -552,7 +623,7 @@ main() {
     sleep 0.05
   done
 
-  HOME="${tmproot}/home" XDG_STATE_HOME="${tmproot}/state" cb_conf="${conf}" cb_tmp="${tmproot}" cb_out="${probe}" \
+  PATH="${conf}/../../../bin:${PATH}" HOME="${tmproot}/home" XDG_STATE_HOME="${tmproot}/state" cb_conf="${conf}" cb_tmp="${tmproot}" cb_out="${probe}" \
     timeout 60 nvim --headless --clean -l "${driver}" >"${tmproot}/nvim.log" 2>&1 || cat "${tmproot}/nvim.log"
 
   check '接続できる Chrome が無ければ、確認先を出す' 'true' none_live
@@ -562,6 +633,8 @@ main() {
   check '選んだプロファイルを開く' 'chrome-bookmarks://alan@example.com' select_name
   check '前方一致が 0 件なら、接続中を並べてエラー' 'true' prefix_none
   check '前方一致が複数なら、接続中を並べてエラー' 'true' prefix_many
+  check '起動していないプロファイルとも前方が重なれば、開かずにエラー' 'true' prefix_not_running
+  check '前方が 1 つに決まれば開く' 'chrome-bookmarks://alan@example.com' prefix_running
   check '引数が無ければ CHROME_PROFILE を使う' 'chrome-bookmarks://alan@example.com' env_name
   check '引数は CHROME_PROFILE より優先する' 'chrome-bookmarks://alice@example.com' arg_name
   check '開くと、木を字下げで出す' \
@@ -600,6 +673,18 @@ main() {
   check '同じ親の本人は、先の行' 'Wiki' copy_same_parent_id
   check '複製したフォルダは、中身ごと新規' \
     'Empty/(),+Work/(+Wiki|https://wiki.example.com/,+|https://no-title.example/)' copy_folder
+  check '複製した上の行を変えても、変えていない行を本人にする' 'Wiki|https://wiki.example.com/' copy_edited_above
+  check '一覧に無い scheme の bookmark も改名できる' 'Office|tel:0312345678' rename_tel
+  check '知らない scheme で / で終わる URL でも改名できる' 'Custom|foo:bar/' rename_unknown_scheme
+  check '題名の中の URL を、リンク先と取り違えない' \
+    'MyBank    https://other.example/?|https://wiki.example.com/' rename_url_in_title
+  check '題名の無いフォルダを消せる' 'true' delete_untitled_folder
+  check 'scheme に似た名前のフォルダは、フォルダのまま送る' '+Data: Science/()' folder_like_scheme
+  check '保存した後の undo で、振られた id は消えない' 'true' save_undo
+  check '続けて 2 回保存できる' 'Second|https://first.example/ false' save_twice
+  check 'cursor は、隠れた id の後ろへ移る' 'Wiki    https://wiki.example.com/' cursor_after_id
+  check 'I は、隠れた id の後ろに入れる' '    /34 new Wiki    https://wiki.example.com/' insert_after_id
+  check 'id の無い行の I は、字下げの後ろに入れる' '    yx' insert_without_id
   check '複製しても、元の中身は本人のまま' '34' copy_folder_original
   check '字下げが奇数' 'true' err_odd
   check '字下げが tab' 'true' err_tab
@@ -636,6 +721,7 @@ main() {
   check '応答が無かった後も、:e! で保存できる' 'true' timeout_reload
   check ':w <別のファイル> は、ただのファイルを書く' '    /34 aside    https://wiki.example.com/ true 0' write_other
   check '別のプロファイルの名前には書かない' 'true' write_alias
+  check '別のプロファイルの名前に変えた buffer は、反映しない' 'true' rename_profile
   check ':saveas した後の :w は、ただのファイルを書く' 'plain false 0' saveas
   check '接続できないプロファイルは、編集させない' 'true' dead
   check '開けなかった buffer は、:w! でも送らない' 'true' dead_write
