@@ -26,13 +26,7 @@ is_running() {
   [[ ${stat} != Z* ]]
 }
 
-any_running() {
-  local pid
-  for pid in "${pids[@]}"; do
-    is_running "${pid}" && return 0
-  done
-  return 1
-}
+any_running() { ((${#exited_ms[@]} < ${#pids[@]})); }
 
 note_exits() {
   local pid

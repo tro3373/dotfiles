@@ -34,16 +34,6 @@ wait_log() {
   done
 }
 
-line_of() { grep -nF "require(\"$1\")" "${conf}/init.lua" | cut -d: -f1; }
-
-loaded_before_plugins() {
-  if (($(line_of features.slow_exit_log) < $(line_of config.lazy))); then
-    echo yes
-    return
-  fi
-  echo no
-}
-
 main() {
   set -euo pipefail
   if [[ $(uname) != Linux ]]; then
@@ -64,7 +54,6 @@ main() {
   exit_nvim slow "vim.fn.jobstart({'${tmp}/stubborn-child'}) vim.wait(300)" &
   wait
   wait_log slow
-  sleep 1
 
   check 'すぐ終われば何も記録しない' '' "$(log_of fast)"
 
@@ -76,7 +65,9 @@ main() {
   check '本体が消えるまでの ms が残る' yes "$(contains "${log}" 'server\([0-9]+\)=[0-9]{3,5}$')"
   check '計測する script 自身は載せない' no "$(contains "${log}" 'slow_exit_log.sh')"
 
-  check 'plugin の終了処理より先に計測が始まる順で読み込む' yes "$(loaded_before_plugins)"
+  check 'plugin の終了処理より先に計測が始まる順で読み込む' \
+    $'require("features.slow_exit_log")\nrequire("config.lazy")' \
+    "$(grep -oE 'require\("(features\.slow_exit_log|config\.lazy)"\)' "${conf}/init.lua")"
 
   return "${failed}"
 }
