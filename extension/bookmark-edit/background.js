@@ -1,0 +1,132 @@
+import { InvalidError, plan } from './plan.js';
+
+const HOST = 'dot.bookmark_edit';
+const ALARM = 'reconnect';
+
+class RequestError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+let port;
+let connecting = false;
+let queue = Promise.resolve();
+
+async function profileName() {
+  const { email } = await chrome.identity.getProfileUserInfo({ accountStatus: 'ANY' });
+  if (email) return email;
+  const { localProfile } = await chrome.storage.local.get('localProfile');
+  if (localProfile) return localProfile;
+  const hex = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0'));
+  const created = `local-${hex.join('')}`;
+  await chrome.storage.local.set({ localProfile: created });
+  return created;
+}
+
+async function connect() {
+  if (port || connecting) return;
+  connecting = true;
+  try {
+    const profile = await profileName();
+    port = chrome.runtime.connectNative(HOST);
+    port.onDisconnect.addListener(() => {
+      console.warn(`${HOST} disconnected`, chrome.runtime.lastError?.message);
+      port = undefined;
+    });
+    port.onMessage.addListener(receive);
+    port.postMessage({ type: 'hello', profile });
+  } finally {
+    connecting = false;
+  }
+}
+
+function receive(request) {
+  const replyTo = port;
+  queue = queue.then(async () => {
+    const reply = await handle(request);
+    // The port throws once the host has gone away
+    try {
+      replyTo.postMessage({ id: request.id, ...reply });
+    } catch (error) {
+      console.warn('reply not delivered', error);
+    }
+  });
+}
+
+async function handle({ method, params }) {
+  try {
+    if (method === 'tree') return { result: await snapshot() };
+    if (method === 'apply') return { result: await apply(params) };
+    throw new RequestError('invalid', `unknown method: ${method}`);
+  } catch (error) {
+    const code = error instanceof InvalidError ? 'invalid' : (error.code ?? 'internal');
+    return { error: { code, message: error.message } };
+  }
+}
+
+function toNode({ id, title, url, dateAdded, children }) {
+  if (url !== undefined) return { id, title, url, dateAdded };
+  return { id, title, dateAdded, children: (children ?? []).map(toNode) };
+}
+
+async function snapshot() {
+  const [top] = await chrome.bookmarks.getTree();
+  const roots = top.children.filter((node) => !node.unmodifiable).map(toNode);
+  return { rev: await revision(roots), roots };
+}
+
+async function revision(roots) {
+  const strip = ({ id, title, url, children }) => [id, title, url ?? null, children?.map(strip) ?? null];
+  const bytes = new TextEncoder().encode(JSON.stringify(roots.map(strip)));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function apply({ rev, roots }) {
+  const current = await snapshot();
+  if (current.rev !== rev) throw new RequestError('conflict', 'bookmarks changed since they were read');
+  const ops = plan(current.roots, roots);
+  const keys = new Map();
+  let done = 0;
+  try {
+    for (const op of ops) {
+      await execute(op, keys);
+      done++;
+    }
+    return await snapshot();
+  } catch (error) {
+    if (done === 0) throw error;
+    throw new RequestError('partial', `applied ${done} of ${ops.length} operations: ${error.message}`);
+  }
+}
+
+async function execute(op, keys) {
+  const resolve = (ref) => keys.get(ref) ?? ref;
+  switch (op.op) {
+    case 'create': {
+      const { key, parentId, index, title, url } = op;
+      const created = await chrome.bookmarks.create({ parentId: resolve(parentId), index, title, url });
+      keys.set(key, created.id);
+      return;
+    }
+    case 'move':
+      await chrome.bookmarks.move(op.id, { parentId: resolve(op.parentId), index: op.index });
+      return;
+    case 'update':
+      await chrome.bookmarks.update(op.id, op.changes);
+      return;
+    case 'remove':
+      await (op.folder ? chrome.bookmarks.removeTree(op.id) : chrome.bookmarks.remove(op.id));
+      return;
+    default:
+      throw new RequestError('internal', `unknown op: ${op.op}`);
+  }
+}
+
+chrome.alarms.create(ALARM, { periodInMinutes: 0.5 });
+chrome.alarms.onAlarm.addListener(connect);
+chrome.runtime.onStartup.addListener(connect);
+chrome.runtime.onInstalled.addListener(connect);
+connect();
