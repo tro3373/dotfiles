@@ -856,13 +856,89 @@ local function choose(profiles)
   }))
 end
 
+local function repo_root()
+  local source = vim.uv.fs_realpath(debug.getinfo(1, "S").source:sub(2))
+  return source and vim.fs.normalize(vim.fs.dirname(source) .. "/../../../../..")
+end
+
+local function env(name)
+  local value = vim.env[name]
+  return value ~= "" and value or nil
+end
+
+local function host_manifest()
+  local dir = env("CHROME_USER_DATA_DIR")
+  if not dir and vim.fn.has("mac") == 1 then
+    dir = vim.env.HOME .. "/Library/Application Support/Google/Chrome"
+  end
+  dir = dir or (env("XDG_CONFIG_HOME") or vim.env.HOME .. "/.config") .. "/google-chrome"
+  return dir .. "/NativeMessagingHosts/dot.bookmark_edit.json"
+end
+
+local function registered(host)
+  local file = io.open(host_manifest())
+  if not file then
+    return false
+  end
+  local ok, manifest = pcall(vim.json.decode, file:read("*a"))
+  file:close()
+  return ok and type(manifest) == "table" and manifest.path == host
+end
+
+local function register(root, extension)
+  local msg = "Chrome と nvim をつなぐプログラムを登録しますか?\n  " .. extension .. "/host.py"
+  local stat = vim.uv.fs_stat(root .. "/.git")
+  local worktree = stat ~= nil and stat.type == "file"
+  if worktree then
+    msg = msg .. "\nここは worktree です。消すと接続できなくなります"
+  end
+  if vim.fn.confirm(msg, "&Yes\n&No", worktree and 2 or 1) ~= 1 then
+    return false, "登録していないので、接続できません"
+  end
+  local ok, done = pcall(function()
+    return vim.system({ extension .. "/install.sh" }, { text = true }):wait()
+  end)
+  if not ok or done.code ~= 0 then
+    return false, "登録に失敗しました: " .. vim.trim(ok and done.stderr or tostring(done))
+  end
+  return true
+end
+
+local function guide(reason)
+  local root = repo_root()
+  local extension = root and root .. "/extension/bookmark-edit"
+  if not extension or not vim.uv.fs_stat(extension .. "/install.sh") then
+    notify(
+      reason .. "。そのプロファイルの Chrome を開き、拡張と install.sh を確認してください",
+      "ERROR"
+    )
+    return
+  end
+  if not registered(extension .. "/host.py") then
+    local ok, err = register(root, extension)
+    if not ok then
+      notify(err, "ERROR")
+      return
+    end
+  end
+  vim.fn.setreg("+", extension)
+  notify(
+    table.concat({
+      reason,
+      "- 拡張を読み込み済みのプロファイル: Chrome を開き、1 分ほど待ってから、もう一度 :ChromeBookmarks",
+      "- まだのプロファイル: その Chrome で次の操作をする",
+      "  1. chrome://extensions を開き、「デベロッパーモード」を ON",
+      "  2. 「パッケージ化されていない拡張機能を読み込む」で、次のディレクトリを選ぶ (パスはコピー済み)",
+      "     " .. extension,
+    }, "\n"),
+    "ERROR"
+  )
+end
+
 local function pick(prefix)
   local live = live_profiles()
   if #live == 0 then
-    notify(
-      "接続できる Chrome がありません。そのプロファイルの Chrome を開き、拡張と install.sh を確認してください",
-      "ERROR"
-    )
+    guide("接続できる Chrome がありません")
     return
   end
   if vim.list_contains(live, prefix) then
@@ -874,6 +950,10 @@ local function pick(prefix)
   end, live)
   if #matches == 1 and not matches_several_accounts(prefix) then
     open(matches[1])
+    return
+  end
+  if #matches == 0 then
+    guide(("%s は接続していません。接続中: %s"):format(prefix, table.concat(live, ", ")))
     return
   end
   if prefix ~= "" then

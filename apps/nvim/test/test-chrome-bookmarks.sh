@@ -288,9 +288,48 @@ end
 local home, solo = tmp .. "/home", tmp .. "/solo"
 vim.env.CHROME_PROFILE = nil
 
-vim.env.HOME = tmp .. "/nobody"
+vim.env.CHROME_USER_DATA_DIR = nil
+vim.env.XDG_CONFIG_HOME = nil
+local copied
+local function copy(new)
+  copied = table.concat(new, "\n")
+end
+local function paste()
+  return { copied or "" }
+end
+vim.g.clipboard = { name = "fake", copy = { ["+"] = copy, ["*"] = copy }, paste = { ["+"] = paste, ["*"] = paste } }
+local extension = vim.uv.fs_realpath(vim.env.cb_conf .. "/../../../extension/bookmark-edit")
+local function manifest_of(dir)
+  local path = dir .. "/NativeMessagingHosts/dot.bookmark_edit.json"
+  return vim.uv.fs_stat(path) and vim.json.decode(table.concat(vim.fn.readfile(path), "\n")).path
+end
+local chrome_dir = vim.fn.has("mac") == 1 and "/Library/Application Support/Google/Chrome" or "/.config/google-chrome"
+local nobody = tmp .. "/nobody"
+
+vim.env.HOME = nobody
+answer = 2
 vim.cmd("ChromeBookmarks")
-put("none_live", errored("接続できる Chrome がありません") and errored("install.sh"))
+put("setup_no", errored("登録していない") and manifest_of(nobody .. chrome_dir) == nil and copied == nil)
+answer = 1
+vim.cmd("ChromeBookmarks")
+put("setup_yes", confirms[#confirms].msg:find(extension .. "/host.py", 1, true) ~= nil and manifest_of(nobody .. chrome_dir) == extension .. "/host.py")
+put("none_live", errored("接続できる Chrome がありません") and errored("chrome://extensions") and errored(extension) and copied == extension)
+local asked_setup = #confirms
+vim.cmd("ChromeBookmarks")
+put("setup_once", #confirms == asked_setup and errored("chrome://extensions"))
+vim.fn.writefile({ '{"path": "/moved/host.py"}' }, nobody .. chrome_dir .. "/NativeMessagingHosts/dot.bookmark_edit.json")
+vim.cmd("ChromeBookmarks")
+put("setup_moved", #confirms == asked_setup + 1 and manifest_of(nobody .. chrome_dir) == extension .. "/host.py")
+vim.env.XDG_CONFIG_HOME = tmp .. "/xdg"
+vim.cmd("ChromeBookmarks")
+vim.cmd("ChromeBookmarks")
+put("setup_xdg", #confirms == asked_setup + (vim.fn.has("mac") == 1 and 1 or 2))
+vim.env.XDG_CONFIG_HOME = nil
+vim.fn.writefile({}, tmp .. "/blocked")
+vim.env.CHROME_USER_DATA_DIR = tmp .. "/blocked"
+vim.cmd("ChromeBookmarks")
+put("setup_failed", errored("登録に失敗しました: "))
+vim.env.CHROME_USER_DATA_DIR = nil
 
 vim.env.HOME = solo
 vim.cmd("ChromeBookmarks")
@@ -336,8 +375,9 @@ put("fzf", table.concat(vim.g.fzf_source, ",") .. " " .. vim.api.nvim_buf_get_na
 vim.cmd("delfunction fzf#run")
 vim.cmd("enew!")
 
+copied = nil
 vim.cmd("ChromeBookmarks zed")
-put("prefix_none", errored("alan@example.com, alice@example.com") and vim.api.nvim_buf_get_name(0) == "")
+put("prefix_none", errored("alan@example.com, alice@example.com") and errored("chrome://extensions") and copied == extension and vim.api.nvim_buf_get_name(0) == "")
 vim.cmd("ChromeBookmarks al")
 put("prefix_many", errored("alan@example.com, alice@example.com") and vim.api.nvim_buf_get_name(0) == "")
 vim.o.modeline = true
@@ -909,12 +949,18 @@ main() {
   PATH="${conf}/../../../bin:${PATH}" HOME="${tmproot}/home" XDG_STATE_HOME="${tmproot}/state" cb_conf="${conf}" cb_tmp="${tmproot}" cb_out="${probe}" \
     timeout 60 nvim --headless --clean -l "${driver}" >"${tmproot}/nvim.log" 2>&1 || cat "${tmproot}/nvim.log"
 
-  check '接続できる Chrome が無ければ、確認先を出す' 'true' none_live
+  check '登録を断ると、登録もコピーもしない' 'true' setup_no
+  check '登録を認めると、この repo の host.py を登録する' 'true' setup_yes
+  check '接続できる Chrome が無ければ、拡張の読み込み方を出してパスをコピーする' 'true' none_live
+  check '登録済みなら、もう聞かない' 'true' setup_once
+  check '別の場所の host.py が登録されていれば、登録し直す' 'true' setup_moved
+  check '登録の有無を、install.sh が書く場所で調べる' 'true' setup_xdg
+  check '登録に失敗したら、理由を出す' 'true' setup_failed
   check '接続中が 1 つなら、そのまま開く' 'chrome-bookmarks://solo@example.com' solo_name
   check '完全に一致する名前は、他の名前の前方でもそのまま開く' 'chrome-bookmarks://bob@example.co' exact_name
   check '複数なら、接続中だけを選ばせる' 'alan@example.com,alice@example.com' select_items
   check '選んだプロファイルを開く' 'chrome-bookmarks://alan@example.com' select_name
-  check '前方一致が 0 件なら、接続中を並べてエラー' 'true' prefix_none
+  check '前方一致が 0 件なら、接続中と拡張の読み込み方を出す' 'true' prefix_none
   check '前方一致が複数なら、接続中を並べてエラー' 'true' prefix_many
   check '起動していないプロファイルとも前方が重なれば、開かずにエラー' 'true' prefix_not_running
   check '前方が 1 つに決まれば開く' 'chrome-bookmarks://alan@example.com' prefix_running

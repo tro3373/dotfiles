@@ -12,10 +12,16 @@
 
 ## 入れ方
 
-1. `./install.sh` を実行 (native messaging host の登録)
+1. nvim で `:ChromeBookmarks` を実行し、登録の確認に Yes
+   - `install.sh` が動き、native messaging host (Chrome が起動する中継のプログラム) を登録
+   - このディレクトリのパスがクリップボードに入る
 2. 使うプロファイルごとに `chrome://extensions` を開く
 3. 右上の「デベロッパーモード」を ON
 4. 「パッケージ化されていない拡張機能を読み込む」で、このディレクトリを選択
+
+- 登録は PC に 1 回で、全プロファイルに効く。拡張の読み込みはプロファイルごと
+- 2 つ目以降のプロファイルを足すとき: `:ChromeBookmarks <メールアドレス>` で、パスのコピーと手順の表示
+- `chrome_bookmarks.lua` を別の nvim の設定に写して使うときは、登録の確認が出ない。`./install.sh` を実行して登録
 
 - 前提:
   - `python3`
@@ -23,9 +29,10 @@
     - 別の設定の nvim では、`apps/nvim/nvim/lua/features/chrome_bookmarks.lua` を、その設定の `lua/features/` に写して `init.lua` から `require`
       - プロファイルの選択に fzf を使うには、nvim の plugin `junegunn/fzf` と `fzf` コマンドも要る。plugin が無ければ番号で選ぶ画面になる
 - 登録されるのは、このディレクトリの `host.py` の絶対パス
-  - repo を移したら `install.sh` を再実行
+  - repo を移したら、`:ChromeBookmarks` の確認に Yes で再登録し、拡張も新しい場所から読み込み直す
+    - 確認が出るのは、接続できないときだけ。移す前からの接続が残っていれば、Chrome を再起動してから実行
   - 消す予定の checkout (worktree) からは登録しない
-- 更新したら `chrome://extensions` で拡張を再読み込み
+- `git pull` や編集でこのディレクトリのファイルが変わったら、プロファイルごとに `chrome://extensions` で拡張を再読み込み (Chrome は自動で読み直さない)
 
 ## 使い方
 
@@ -38,7 +45,7 @@
 | 操作 | 内容 |
 | --- | --- |
 | `:ChromeBookmarks` | 接続中のプロファイルから fzf で選んで開く。1 つだけならそのまま開く |
-| `:ChromeBookmarks <名前の前方>` | 前方が一致するプロファイルを開く |
+| `:ChromeBookmarks <名前の前方>` | 前方が一致するプロファイルを開く。接続していなければ、拡張の読み込み方を表示 |
 | `<CR>` | フォルダの行: 中に入る。ブックマークの行: そのプロファイルの Chrome で開く |
 | `-` | 上のフォルダに戻る |
 | `:w` | 変更の一覧を確認してから、全フォルダの編集をまとめて反映 |
@@ -95,10 +102,10 @@ https://no-title.example/
 
 | 症状 | 確認すること |
 | --- | --- |
-| 接続できる Chrome が無い | そのプロファイルの Chrome の起動、拡張の読み込み、`install.sh` の実行。拡張は定期的に接続し直すので、直後なら 1 分待つ |
+| 接続できる Chrome が無い | そのプロファイルの Chrome の起動と、`:ChromeBookmarks` が出す手順。拡張は定期的に接続し直すので、直後なら 1 分待つ |
 | 上を満たしても接続できない | `chrome://extensions` の「Service Worker」の console のエラー |
 | 「保存の結果が分かりません」 | `:e!` で現在の内容を確認し、足りなければ backup から復元 |
-| 「request is ... over the ... byte limit」 | `:w` は変更の量によらずブックマーク全件を送る。全件の量が Chrome の message の上限を超えていて、小分けにしても反映不可。Chrome の画面で減らしてから開き直す |
+| 「request is ... over the ... byte limit」 | `:w` は変更の量によらずブックマーク全件を送る。全件の量が Chrome の message の上限を超えていて、編集を何回かの `:w` に分けても反映不可。Chrome の画面で減らしてから開き直す |
 
 ## 開発
 
