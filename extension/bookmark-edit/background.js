@@ -60,6 +60,7 @@ async function handle({ method, params }) {
   try {
     if (method === 'tree') return { result: await snapshot() };
     if (method === 'apply') return { result: await apply(params) };
+    if (method === 'open') return { result: await open(params) };
     throw new RequestError('invalid', `unknown method: ${method}`);
   } catch (error) {
     const code = error instanceof InvalidError ? 'invalid' : (error.code ?? 'internal');
@@ -124,6 +125,17 @@ async function execute(op, keys) {
     default:
       throw new RequestError('internal', `unknown op: ${op.op}`);
   }
+}
+
+async function open({ url }) {
+  const windows = await chrome.windows.getAll({ windowTypes: ['normal'] });
+  if (windows.length === 0) {
+    await chrome.windows.create({ url });
+    return {};
+  }
+  const { windowId } = await chrome.tabs.create({ url });
+  await chrome.windows.update(windowId, { focused: true });
+  return {};
 }
 
 chrome.alarms.create(ALARM, { periodInMinutes: 0.5 });
