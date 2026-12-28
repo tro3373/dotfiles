@@ -1,6 +1,3 @@
--- nvim の終了が遅かったときだけ、残っていたプロセスを stdpath("log")/slow-exit.log に追記する。
--- 計測は slow_exit_log.sh が nvim の外で行う。
-
 if vim.fn.has("linux") == 0 then
   return
 end

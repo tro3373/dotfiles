@@ -43,7 +43,6 @@ note_exits() {
   done
 }
 
-# nvim とその子孫。この script 自身は除く
 process_tree() {
   ps -eo pid,ppid,stat,etimes,wchan:20,args | awk -v roots="${pids[*]}" -v self="$$" '
     BEGIN { n = split(roots, r, " "); for (i = 1; i <= n; i++) keep[r[i]] = 1 }

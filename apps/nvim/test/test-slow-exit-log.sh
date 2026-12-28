@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
 
-# apps/nvim/nvim/lua/features/slow_exit_log.lua のテスト (実 nvim headless)。
-# slow_exit_log.lua だけを --clean な nvim に読み込み、終了した後のログを見る。
-
 check() {
   local desc="$1" expected="$2" actual="$3"
   if [[ ${expected} != "${actual}" ]]; then
@@ -21,10 +18,10 @@ contains() {
   echo no
 }
 
-# $1=XDG_STATE_HOME にする名前、$2=終了の前に走らせる lua
 exit_nvim() {
-  XDG_STATE_HOME="${tmp}/$1" timeout 20 nvim --headless --clean "${tmp}/note.txt" \
-    --cmd "set rtp^=${conf}" -c 'lua require("features.slow_exit_log")' -c "lua $2" -c qa >/dev/null 2>&1
+  local state_name="$1" lua_before_quit="$2"
+  XDG_STATE_HOME="${tmp}/${state_name}" timeout 20 nvim --headless --clean "${tmp}/note.txt" \
+    --cmd "set rtp^=${conf}" -c 'lua require("features.slow_exit_log")' -c "lua ${lua_before_quit}" -c qa >/dev/null 2>&1
 }
 
 log_of() { find "${tmp}/$1" -name slow-exit.log 2>/dev/null; }
@@ -37,6 +34,16 @@ wait_log() {
   done
 }
 
+line_of() { grep -nF "require(\"$1\")" "${conf}/init.lua" | cut -d: -f1; }
+
+loaded_before_plugins() {
+  if (($(line_of features.slow_exit_log) < $(line_of config.lazy))); then
+    echo yes
+    return
+  fi
+  echo no
+}
+
 main() {
   set -euo pipefail
   if [[ $(uname) != Linux ]]; then
@@ -44,12 +51,11 @@ main() {
     return
   fi
 
-  local script_dir conf tmp failed=0
+  local script_dir conf failed=0
   script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   conf=$(cd "${script_dir}/../nvim" && pwd)
   tmp=$(mktemp -d)
-  # shellcheck disable=SC2064 # tmp は local なので、trap を張る時点で展開する
-  trap "trash '${tmp}'" EXIT
+  trap 'trash "${tmp}"' EXIT
   echo hi >"${tmp}/note.txt"
   printf '#!/usr/bin/env bash\ntrap "" TERM HUP\nfor _ in {1..50}; do sleep 0.1; done\n' >"${tmp}/stubborn-child"
   chmod +x "${tmp}/stubborn-child"
@@ -69,6 +75,8 @@ main() {
   check '開いていたファイルが残る' yes "$(contains "${log}" "file=${tmp}/note.txt")"
   check '本体が消えるまでの ms が残る' yes "$(contains "${log}" 'server\([0-9]+\)=[0-9]{3,5}$')"
   check '計測する script 自身は載せない' no "$(contains "${log}" 'slow_exit_log.sh')"
+
+  check 'plugin の終了処理より先に計測が始まる順で読み込む' yes "$(loaded_before_plugins)"
 
   return "${failed}"
 }
