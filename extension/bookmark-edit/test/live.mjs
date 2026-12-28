@@ -19,6 +19,8 @@ const CHROME =
     : 'google-chrome-stable');
 const EXTENSION_ID = 'nfghnghmjgenhjinoljbmelnampckilb';
 
+const REPLY_MS = 20000;
+
 let failed = 0;
 function claim(name, ok, detail) {
   console.log(`${ok ? 'PASS' : 'FAIL'} - ${name}`);
@@ -71,11 +73,20 @@ async function launch(userDataDir, env) {
   });
   const send = (method, params = {}, sessionId) =>
     new Promise((resolve, reject) => {
-      waiting.set(++serial, { resolve, reject });
+      const timer = setTimeout(() => reject(new Error(`no reply in ${REPLY_MS} ms: ${method}`)), REPLY_MS);
+      const settle = (done) => (value) => {
+        clearTimeout(timer);
+        done(value);
+      };
+      waiting.set(++serial, { resolve: settle(resolve), reject: settle(reject) });
       child.stdio[3].write(`${JSON.stringify({ id: serial, method, params, sessionId })}\0`);
     });
 
+  const sockets = join(env.HOME, '.cache/chrome-bookmark-edit');
+  const served = () => (existsSync(sockets) ? readdirSync(sockets) : []);
+  const others = served();
   await send('Extensions.loadUnpacked', { path: extension });
+  const socket = await until('host socket', () => served().find((name) => !others.includes(name)));
   const target = await until('service worker', async () => {
     const { targetInfos } = await send('Target.getTargets');
     return targetInfos.find((t) => t.type === 'service_worker' && t.url.includes(EXTENSION_ID));
@@ -93,8 +104,7 @@ async function launch(userDataDir, env) {
   return {
     evaluate,
     tree: () => evaluate('return (await chrome.bookmarks.getTree())[0].children'),
-    profile: () =>
-      until('profile name', () => evaluate("return (await chrome.storage.local.get('localProfile')).localProfile")),
+    profile: socket.replace(/\.sock$/, ''),
   };
 }
 
@@ -229,12 +239,7 @@ async function verify(root) {
     browsers.push(browser);
   }
   const [edited, other] = browsers;
-  const profile = await edited.profile();
-  const otherProfile = await other.profile();
-  const sockets = join(home, '.cache/chrome-bookmark-edit');
-  await until('host sockets', () =>
-    [profile, otherProfile].every((name) => existsSync(join(sockets, `${name}.sock`))),
-  );
+  const { profile } = edited;
 
   const driver = join(root, 'driver.lua');
   await writeFile(driver, DRIVER);
