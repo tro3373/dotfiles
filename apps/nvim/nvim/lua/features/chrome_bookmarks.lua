@@ -426,7 +426,10 @@ local function write(buf)
     return
   end
   if api.nvim_buf_get_name(buf) ~= SCHEME .. state.profile then
-    notify("buffer の名前が、開いたプロファイルと違います。:e! で読み直してください", "ERROR")
+    notify(
+      "buffer の名前が、開いたプロファイルと違います。:e! で読み直してください",
+      "ERROR"
+    )
     return
   end
   if state.uncertain then
@@ -583,9 +586,9 @@ api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
   group = group,
   pattern = SCHEME .. "*",
   callback = function()
-    local row, col = unpack(api.nvim_win_get_cursor(0))
-    if col < id_end() then
-      api.nvim_win_set_cursor(0, { row, id_end() })
+    local cursor = api.nvim_win_get_cursor(0)
+    if cursor[2] < id_end() then
+      api.nvim_win_set_cursor(0, { cursor[1], id_end() })
     end
   end,
 })
