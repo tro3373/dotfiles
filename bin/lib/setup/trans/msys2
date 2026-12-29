@@ -15,7 +15,7 @@ pre_setup() {
 load_update_arg_apps() {
   # shellcheck disable=SC2034
   read -r -a args < <(
-    echo "$(default_apps) ahk wt hackgen sakura vscode"
+    echo "$(default_apps) ahk wt hackgen sakura code"
   )
 }
 

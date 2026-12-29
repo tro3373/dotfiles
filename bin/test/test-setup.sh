@@ -6,6 +6,7 @@
 # - ghq の下に ~/.dot への symlink が張られるか
 # - OS 別の導入の失敗で止まるか
 # - DOT_PATH が実行ユーザーのホームの .dot を指すか
+# - 一覧の app が apps/ にあるか
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir
 bin_dir=$(cd "${script_dir}/.." && pwd) && readonly bin_dir
@@ -354,6 +355,42 @@ test_git_keeps_ssl_verification() {
   check "git: true の後に false があっても、true の 1 つにする" "0 http.sslverify true" "${status} $(git_ssl_config)"
 }
 
+# $1 (trans のファイル。空なら既定) の app の一覧を 1 行 1 件で出す
+listed_apps() {
+  # shellcheck disable=SC2016
+  PATH="${base_path}" bash -c '
+    source "$1" "" "$USER" >/dev/null || exit 1
+    if [[ -z $2 ]]; then
+      default_apps | tr " " "\n"
+      exit
+    fi
+    source "$2" >/dev/null || exit 1
+    load_update_arg_apps
+    printf "%s\n" "${args[@]}"
+  ' _ "${bin_dir}/lib/setup/funcs" "$1"
+}
+
+# $1 の一覧のうち apps/ に無い app を出す。一覧が空なら読めていないので (empty) を出す
+missing_apps() {
+  local apps app
+  apps=$(listed_apps "$1")
+  if [[ -z ${apps} ]]; then
+    echo "(empty)"
+    return
+  fi
+  while read -r app; do
+    [[ -d ${bin_dir}/../apps/${app} ]] || echo "${app}"
+  done <<<"${apps}"
+}
+
+test_listed_apps_exist() {
+  local trans
+  check "既定の app の一覧は、どれも apps/ にある" "" "$(missing_apps "" | paste -sd,)"
+  for trans in "${bin_dir}"/lib/setup/trans/*; do
+    check "trans/$(basename "${trans}") の app の一覧は、どれも apps/ にある" "" "$(missing_apps "${trans}" | paste -sd,)"
+  done
+}
+
 main() {
   local pass=0 fail=0 status=0
   local tmproot
@@ -384,6 +421,7 @@ main() {
   test_7z_unsupported_ubuntu
   test_dot_path
   test_git_keeps_ssl_verification
+  test_listed_apps_exist
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
