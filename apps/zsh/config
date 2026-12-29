@@ -1,5 +1,6 @@
 #!/bin/bash
 
+install_common() { install_via_os_default; }
 install_msys() {
   install_via_os_default
   # GNU系コマンド集のインストール（gdircolors 用）

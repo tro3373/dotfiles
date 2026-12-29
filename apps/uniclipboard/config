@@ -14,12 +14,7 @@ is_installed() {
   has uniclipboard && has uniclip
 }
 
-install_common() { not_supported; }
 install_wsl() { not_supported; }
-install_msys() { not_supported; }
-install_cygwin() { not_supported; }
-install_ubuntu() { not_supported; }
-install_redhat() { not_supported; }
 
 install_arch() {
   def_install uniclipboard-bin # GUI (installs `uniclipboard` + `uniclipd`)
@@ -52,5 +47,3 @@ _install_cli_arch() {
   exe "tar xzf uniclip-cli-${_tag}.tar.gz uniclip"
   exe sudo install -m 755 uniclip /usr/local/bin/uniclip
 }
-
-setting_common() { no_settings; }

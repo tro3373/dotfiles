@@ -1,5 +1,6 @@
 #!/bin/bash
 
+install_common() { install_via_os_default; }
 install_msys() {
   url=https://github.com/ggreer/the_silver_searcher.git
   local type=package # build/zip/package

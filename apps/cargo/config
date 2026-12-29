@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-install_common() { not_supported; }
 _install_common() {
   if ! is_dry; then
     export PATH="$HOME/.cargo/bin:$PATH"
@@ -20,8 +19,6 @@ install_arch() {
   # exe rustup default 1.85.0
   _install_common
 }
-install_msys() { not_supported; }
-install_cygwin() { not_supported; }
 install_mac() {
   # Configure rust by running rustup-init
   def_install rustup-init
@@ -29,8 +26,6 @@ install_mac() {
   exe rustup-init
   _install_common
 }
-install_ubuntu() { not_supported; }
-install_redhat() { not_supported; }
 
 setting_common() {
   # if [[ -e ~/.works.zsh ]]; then

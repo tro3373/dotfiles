@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 
+install_common() { install_via_os_default; }
 install_mac() {
   exe brew install --cask raycast
 }

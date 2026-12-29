@@ -1,16 +1,11 @@
 #!/usr/bin/env bash
 
-install_common() { not_supported; }
 install_arch() {
   install_via_os_default
 }
-install_msys() { not_supported; }
-install_cygwin() { not_supported; }
 install_mac() {
   install_via_os_default
 }
-install_ubuntu() { not_supported; }
-install_redhat() { not_supported; }
 setting_common() {
   local conf_dir="$HOME/.config/bat"
   make_dir_if_needed "$conf_dir"
@@ -18,20 +13,3 @@ setting_common() {
   make_lnk_with_bkup "$app_dir/themes" "$conf_dir/themes"
   exe bat cache --build
 }
-#is_installed
-#install_via_os_default
-#def_install
-#is_debug
-#is_dry
-#log
-#dlog
-#not_supported
-#make_link_dot2home
-#make_lnk_with_bkup
-#cd_work
-#make_work_if_needed
-#dl
-#dl_unzip
-#dl_untar
-#github
-#github_user_local

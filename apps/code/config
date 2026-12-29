@@ -1,18 +1,14 @@
 #!/usr/bin/env bash
 
-install_common() { not_supported; }
 install_arch() {
   def_install visual-studio-code-bin
 }
 install_msys() {
   exe scoop install vscode
 }
-install_cygwin() { not_supported; }
 install_mac() {
   def_install --cask visual-studio-code
 }
-install_ubuntu() { not_supported; }
-install_redhat() { not_supported; }
 
 _add_term_config() {
   local code_path="$1"
@@ -35,13 +31,11 @@ setting_common() {
   _add_term_config "$(command -p -v code || echo /bin/code)"
   make_link_to_bin code
 }
-# setting_arch() { no_settings; }
 setting_msys() {
   # _ln_jsons "$settings_d_msys"
   # _add_packages
   exe winln -q "$WINHOME/scoop/apps/vscode/current/Code.exe"
 }
-# setting_cygwin() { no_settings; }
 
 _drop_linux_setup() {
   if [[ $(readlink ~/bin/code) == */apps/code/code ]]; then
@@ -63,7 +57,6 @@ setting_mac() {
 #   # _ln_jsons "$settings_d_ubuntu"
 #   :
 # }
-# setting_redhat() { no_settings; }
 # _add_code_path() {
 #   local _code_bin="$*"
 #   local _target=$HOME/.works.zsh

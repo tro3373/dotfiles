@@ -171,11 +171,9 @@ run_hook() {
   local kind=$1 target
   for target in wsl arch msys cygwin mac ubuntu redhat; do
     "is_$target" || continue
-    default_called=0
+    declare -F "${kind}_$target" >/dev/null || continue
     "${kind}_$target"
-    if [[ $default_called -eq 0 ]]; then
-      return
-    fi
+    return
   done
   "${kind}_common"
 }

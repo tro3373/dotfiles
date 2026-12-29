@@ -9,6 +9,7 @@ is_installed() {
   return 1
 }
 
+install_common() { install_via_os_default; }
 install_msys() {
   cd_work
   dl "$(get_dl_url_win)" dl.zip

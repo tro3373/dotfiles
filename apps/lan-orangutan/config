@@ -20,7 +20,6 @@ install_mac() {
 }
 install_msys() { not_supported; }
 install_cygwin() { not_supported; }
-setting_common() { no_settings; }
 
 tips() {
   cat <<'EOF'

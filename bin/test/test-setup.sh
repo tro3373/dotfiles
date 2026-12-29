@@ -6,7 +6,7 @@
 # - ghq の下に ~/.dot への symlink が張られるか
 # - OS 別の導入の失敗で止まるか
 # - DOT_PATH が実行ユーザーのホームの .dot を指すか
-# - 偽の app を置いた bin/setup のコピーで、依存の順番と、失敗した後の続行・最後の一覧
+# - 偽の app を置いた bin/setup のコピーで、書いていない hook の扱い・依存の順番と、失敗した後の続行・最後の一覧
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir
 bin_dir=$(cd "${script_dir}/.." && pwd) && readonly bin_dir
@@ -468,6 +468,42 @@ run_sandbox() { setup_bin="${sandbox}/bin/setup" run_setup "$@"; }
 
 not_completed() { sed 's/\x1b\[[0-9;]*m//g' "${tmproot}/out" | sed -n 's/^.*  - //p' | paste -sd,; }
 
+test_undefined_hooks() {
+  local wsl_bin="${tmproot}/wsl-bin"
+  install_fake_wsl "${wsl_bin}"
+  install_fake_installer yay 0
+  mkdir -p "${tmproot}/win-user"
+
+  reset_sandbox
+  put_app mac-only <<'EOF'
+is_installed() { false; }
+install_mac() { step mac; }
+setting_common() { step setting; }
+EOF
+  run_sandbox mac-only
+  check "書いていない OS では未対応になり、OS 標準の導入も設定も走らせない" "0 " "${status} $(ran)"
+
+  mkdir -p "${sandbox}/apps/no-config"
+  run_sandbox no-config
+  check "config が無い app は未対応になる" "0 " "${status} $(ran)"
+
+  put_app arch-and-common <<'EOF'
+is_installed() { [[ -e "$HOME/done" ]]; }
+install_common() { step common; touch "$HOME/done"; }
+install_arch() { step arch; touch "$HOME/done"; }
+EOF
+  run_sandbox arch-and-common
+  check "OS 別の hook があれば、共通の hook を走らせない" "0 arch" "${status} $(ran)"
+
+  reset_home
+  FAKE_OS=ubuntu run_sandbox arch-and-common
+  check "OS 別の hook が無い OS では、共通の hook を走らせる" "0 common" "${status} $(ran)"
+
+  reset_home
+  WINHOME="${tmproot}/win-user" extra_path="${wsl_bin}" run_sandbox arch-and-common
+  check "WSL 用の hook が無ければ、ディストリビューションの hook を走らせる" "0 arch" "${status} $(ran)"
+}
+
 test_depends_of_depends() {
   reset_sandbox
   put_installing_app app-top app-mid
@@ -704,6 +740,7 @@ main() {
   test_git_keeps_ssl_verification
   test_code_on_mac_uses_bundled_cli
   test_listed_apps_exist
+  test_undefined_hooks
   test_depends_of_depends
   test_depends_already_on_path
   test_setting_depends_keep_later_settings

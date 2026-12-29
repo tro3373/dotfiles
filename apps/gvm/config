@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-install_common() { not_supported; }
 _install_common() {
   local url_gvm_installer=https://raw.githubusercontent.com/moovweb/gvm/master/binscripts/gvm-installer
   if is_dry; then
@@ -43,14 +42,3 @@ install_redhat() {
   def_install bison gcc glibc-devel
   _install_common
 }
-install_arch() { not_supported; }
-install_msys() { not_supported; }
-install_cygwin() { not_supported; }
-
-setting_common() { no_settings; }
-setting_arch() { no_settings; }
-setting_msys() { no_settings; }
-setting_cygwin() { no_settings; }
-setting_mac() { no_settings; }
-setting_ubuntu() { no_settings; }
-setting_redhat() { no_settings; }

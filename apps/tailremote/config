@@ -10,8 +10,6 @@ install_depends() {
   fi
 }
 
-install_common() { not_supported; }
-
 # Not AUR tailremote-bin: a third party maintains it, and its install script opens tailscale0 in ufw
 install_arch() {
   local _pkg=tailremote-x86_64.pkg.tar.zst
@@ -34,8 +32,6 @@ _install_release() {
   # One exe: the install command must never run after a failed verification
   exe "gh attestation verify $_file --repo $_repo && $_install_cmd"
 }
-
-setting_common() { no_settings; }
 
 tips() {
   cat <<'EOF'

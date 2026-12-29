@@ -3,6 +3,7 @@
 is_installed() {
   has localsend
 }
+install_common() { install_via_os_default; }
 install_arch() {
   def_install localsend-bin
 }
