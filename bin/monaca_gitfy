@@ -55,11 +55,11 @@ git_config_improved() {
 }
 
 log() {
+  local dst=/dev/null
   if [[ -e $_project_root/.git ]]; then
-    cat - | tee -a $_project_root/.git/___backup.log
-  else
-    cat -
+    dst=$_project_root/.git/___backup.log
   fi
+  tee -a "$dst"
 }
 
 gitfy() {
