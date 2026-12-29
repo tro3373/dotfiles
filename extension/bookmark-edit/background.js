@@ -138,6 +138,16 @@ async function open({ url }) {
   return {};
 }
 
+chrome.runtime.onMessage.addListener((message, _sender, respond) => {
+  if (message.type !== 'connect') return false;
+  connect()
+    .then(profileName)
+    .then((profile) => respond({ host: HOST, profile }));
+  return true;
+});
+chrome.action.onClicked.addListener(() =>
+  chrome.windows.create({ url: 'terminal.html', type: 'popup', width: 1100, height: 800 }),
+);
 chrome.alarms.create(ALARM, { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(connect);
 chrome.runtime.onStartup.addListener(connect);

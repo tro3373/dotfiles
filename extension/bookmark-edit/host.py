@@ -1,13 +1,21 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import base64
+import contextlib
+import fcntl
 import itertools
 import json
+import os
+import pty
 import queue
+import shutil
 import signal
 import socket
 import struct
+import subprocess
 import sys
+import termios
 import threading
 import time
 from pathlib import Path
@@ -16,6 +24,15 @@ from typing import Any
 # Chrome drops the connection when a host sends a message larger than 1 MB
 MAX_TO_CHROME = 1024 * 1024
 OLD_HOST_WAIT_SEC = 2.0
+BRIDGE_WAIT_SEC = 5.0
+NVIM_EXIT_WAIT_SEC = 5.0
+# Chrome started from the macOS Dock does not inherit the shell's PATH
+EXTRA_PATH = ("/opt/homebrew/bin", "/usr/local/bin", "~/.nix-profile/bin")
+OUTPUT_CHUNK = 64 * 1024
+UNSAVED_TITLE = (
+    "let &titlestring = "
+    "\"%{%empty(getbufinfo({'bufmodified': 1})) ? '' : '● '%}ブックマーク\" | set title"
+)
 
 
 class Bridge:
@@ -56,9 +73,13 @@ class Bridge:
         waiter: queue.Queue[dict[str, Any]] = queue.Queue()
         self._pending[request_id] = waiter
         with self._write_lock:
-            sys.stdout.buffer.write(struct.pack("=I", len(body)) + body)
-            sys.stdout.buffer.flush()
+            write_frame(body)
         return waiter.get()
+
+
+def write_frame(body: bytes) -> None:
+    sys.stdout.buffer.write(struct.pack("=I", len(body)) + body)
+    sys.stdout.buffer.flush()
 
 
 def encode(message: dict[str, Any]) -> bytes:
@@ -89,13 +110,20 @@ def accepts(path: Path) -> bool:
     return True
 
 
-def listen(profile: str) -> tuple[socket.socket, Path]:
-    if not profile or "/" in profile or profile.startswith("."):
+def socket_path(profile: str) -> Path:
+    if (
+        not profile.isprintable()
+        or not profile
+        or "/" in profile
+        or profile.startswith(".")
+    ):
         raise ValueError(f"unusable profile name: {profile!r}")
-    directory = Path.home() / ".cache" / "chrome-bookmark-edit"
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    directory.chmod(0o700)
-    path = directory / f"{profile}.sock"
+    return Path.home() / ".cache" / "chrome-bookmark-edit" / f"{profile}.sock"
+
+
+def listen(path: Path) -> socket.socket:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.parent.chmod(0o700)
     deadline = time.monotonic() + OLD_HOST_WAIT_SEC
     while accepts(path):
         if time.monotonic() > deadline:
@@ -105,7 +133,7 @@ def listen(profile: str) -> tuple[socket.socket, Path]:
     server = socket.socket(socket.AF_UNIX)
     server.bind(str(path))
     server.listen()
-    return server, path
+    return server
 
 
 def accept_loop(server: socket.socket, bridge: Bridge) -> None:
@@ -114,12 +142,8 @@ def accept_loop(server: socket.socket, bridge: Bridge) -> None:
         threading.Thread(target=bridge.serve, args=(client,), daemon=True).start()
 
 
-def main() -> None:
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    hello = read_message()
-    if hello is None or hello.get("type") != "hello":
-        raise RuntimeError("expected a hello message")
-    server, path = listen(str(hello.get("profile", "")))
+def serve_bookmarks(path: Path) -> None:
+    server = listen(path)
     inode = path.stat().st_ino
     bridge = Bridge()
     try:
@@ -129,6 +153,112 @@ def main() -> None:
     finally:
         if path.exists() and path.stat().st_ino == inode:
             path.unlink()
+
+
+def resize(terminal: int, message: dict[str, Any]) -> None:
+    size = struct.pack("HHHH", int(message["rows"]), int(message["cols"]), 0, 0)
+    fcntl.ioctl(terminal, termios.TIOCSWINSZ, size)
+
+
+def spawn_nvim(
+    nvim: str, path: str, profile: str, terminal: int
+) -> subprocess.Popen[bytes]:
+    env = {
+        **os.environ,
+        "PATH": path,
+        "TERM": "xterm-256color",
+        "COLORTERM": "truecolor",
+    }
+    for name in ("NVIM", "TMUX", "TMUX_PANE"):
+        env.pop(name, None)
+    return subprocess.Popen(
+        [nvim, "-c", UNSAVED_TITLE, "-c", f"ChromeBookmarks {profile}"],
+        stdin=terminal,
+        stdout=terminal,
+        stderr=terminal,
+        cwd=Path.home(),
+        env=env,
+        start_new_session=True,
+        preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0),  # noqa: PLW1509
+    )
+
+
+def forward_output(master: int, nvim: subprocess.Popen[bytes]) -> None:
+    # Reading a pty fails with EIO once the last process on it has gone
+    with contextlib.suppress(OSError):
+        while chunk := os.read(master, OUTPUT_CHUNK):
+            write_frame(
+                encode({"type": "output", "data": base64.b64encode(chunk).decode()})
+            )
+    code = nvim.wait()
+    with contextlib.suppress(OSError):
+        write_frame(encode({"type": "exit", "code": code}))
+
+
+def write_all(master: int, data: bytes) -> None:
+    while data:
+        data = data[os.write(master, data) :]
+
+
+def forward_input(master: int) -> None:
+    while (message := read_message()) is not None:
+        if message.get("type") == "resize":
+            resize(master, message)
+            continue
+        if message.get("type") == "input":
+            write_all(master, str(message["data"]).encode())
+
+
+def hang_up(nvim: subprocess.Popen[bytes]) -> None:
+    for sig in (signal.SIGHUP, signal.SIGKILL):
+        if nvim.poll() is not None:
+            return
+        os.killpg(nvim.pid, sig)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            nvim.wait(NVIM_EXIT_WAIT_SEC)
+
+
+def wait_for_bridge(path: Path) -> None:
+    deadline = time.monotonic() + BRIDGE_WAIT_SEC
+    while not accepts(path) and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+
+def serve_terminal(profile: str, hello: dict[str, Any]) -> None:
+    extra = [str(Path(entry).expanduser()) for entry in EXTRA_PATH]
+    path = os.pathsep.join([os.environ.get("PATH", os.defpath), *extra])
+    executable = shutil.which("nvim", path=path)
+    if executable is None:
+        write_frame(
+            encode({"type": "exit", "code": 127, "message": "nvim が見つかりません"})
+        )
+        return
+    wait_for_bridge(socket_path(profile))
+    master, slave = pty.openpty()
+    resize(master, hello)
+    nvim = spawn_nvim(executable, path, profile, slave)
+    os.close(slave)
+    try:
+        threading.Thread(
+            target=forward_output, args=(master, nvim), daemon=True
+        ).start()
+        forward_input(master)
+    finally:
+        hang_up(nvim)
+
+
+def main() -> None:
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    hello = read_message() or {}
+    profile = str(hello.get("profile", ""))
+    path = socket_path(profile)
+    if hello.get("type") == "hello":
+        serve_bookmarks(path)
+        return
+    if hello.get("type") == "terminal":
+        serve_terminal(profile, hello)
+        return
+    raise RuntimeError("expected a hello or terminal message")
 
 
 if __name__ == "__main__":

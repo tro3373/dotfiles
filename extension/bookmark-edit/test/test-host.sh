@@ -9,7 +9,7 @@ main() {
   tmproot=$(mktemp -d)
   trap 'rm -rf "${tmproot}"' EXIT
   HOME="${tmproot}" timeout 60 python3 -B - "${here}/host.py" <<'PY'
-import json, os, socket, stat, struct, subprocess, sys
+import base64, json, os, socket, stat, struct, subprocess, sys
 from pathlib import Path
 
 HOST = sys.argv[1]
@@ -125,7 +125,64 @@ proc.stdin.close()
 proc.wait(10)
 check("終わるときに、自分の socket を消す", not path.exists())
 
-for bad in ["../x", ".hidden", ""]:
+fake_bin = Path.home() / "bin"
+fake_bin.mkdir()
+fake = fake_bin / "nvim"
+fake.write_text("""#!/usr/bin/env python3
+import json, os, sys
+print(json.dumps({"argv": sys.argv[1:], "size": list(os.get_terminal_size()), "tmux": "TMUX" in os.environ}), flush=True)
+for line in sys.stdin:
+    if line == "quit\\n":
+        sys.exit(3)
+    print(json.dumps({"line": line, "size": list(os.get_terminal_size())}), flush=True)
+""")
+fake.chmod(0o755)
+
+
+def start_terminal(**extra):
+    env = {**os.environ, "PATH": f"{fake_bin}:{os.environ['PATH']}", "TMUX": "x"}
+    proc = subprocess.Popen([HOST], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+    send(proc, {"type": "terminal", "profile": "a@example.com", "cols": 91, "rows": 17, **extra})
+    return proc
+
+
+def output_until(proc, mark):
+    text = b""
+    while mark not in text:
+        message = receive(proc)
+        if message["type"] != "output":
+            return text.decode(), message
+        text += base64.b64decode(message["data"])
+    return text.decode(), None
+
+
+bridge = proc = start("a@example.com")
+connect(path).close()
+proc = start_terminal(command="sh", argv=["sh"])
+launched = json.loads(output_until(proc, b"\n")[0])
+check("端末の大きさで nvim を起動する", launched["size"] == [91, 17])
+check("起動するのは :ChromeBookmarks を開く nvim で、page の command は使わない",
+      launched["argv"][-2:] == ["-c", "ChromeBookmarks a@example.com"] and "sh" not in launched["argv"])
+check("親の tmux の環境変数を渡さない", not launched["tmux"])
+send(proc, {"type": "resize", "cols": 50, "rows": 9})
+send(proc, {"type": "input", "data": "日本語\r"})
+echoed = output_until(proc, b"}")[0]
+check("入力と大きさの変更が nvim に届く", '"size": [50, 9]' in echoed and json.dumps("日本語\n") in echoed)
+send(proc, {"type": "input", "data": "quit\r"})
+check("nvim の終了コードを page に返す", output_until(proc, b"\0")[1] == {"type": "exit", "code": 3})
+proc.stdin.close()
+check("page が閉じたら終わる", proc.wait(10) == 0)
+
+proc = start_terminal()
+output_until(proc, b"\n")
+(nvim_pid,) = subprocess.run(["pgrep", "-P", str(proc.pid)], capture_output=True, text=True).stdout.split()
+proc.stdin.close()
+proc.wait(10)
+check("page が先に閉じたら、nvim も終わらせる", subprocess.run(["kill", "-0", nvim_pid], capture_output=True).returncode != 0)
+bridge.stdin.close()
+bridge.wait(10)
+
+for bad in ["../x", ".hidden", "", "a\nb"]:
     proc = start(bad)
     check(f"使えない profile 名は拒む: {bad!r}", proc.wait(10) != 0)
 

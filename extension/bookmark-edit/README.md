@@ -9,6 +9,7 @@
 - nvim は Chrome の拡張と直接は話せないので、`host.py` が間に入る
   - nvim <=> `host.py`: unix socket
   - `host.py` <=> 拡張: Chrome の native messaging
+- Chrome の画面の中でも編集できる。拡張のページに端末を出し、`host.py` が起動した手元の nvim をつなぐ
 
 ## 入れ方
 
@@ -41,6 +42,22 @@
 - 既定とは別の user data dir で動く Chrome は対象外 (`install.sh` が登録するのは既定の場所だけ)
 - 開くと最上位のフォルダが並ぶ。フォルダごとに 1 つの buffer
   - 画面の一番上に、プロファイルの名前と今いるフォルダの場所
+
+### Chrome の中で開く
+
+| 開き方 | 画面 | `Ctrl-W` |
+| --- | --- | --- |
+| `chrome://bookmarks` を開く (`Ctrl-Shift-O` も同じ) | タブ | Chrome がタブを閉じる |
+| 拡張のアイコンを押す | 専用ウィンドウ | nvim に届く |
+
+- タブでは `Ctrl-T`・`Ctrl-N`・`Ctrl-Tab`・`Ctrl-PageUp` も Chrome が先に取る。画面の分割など `Ctrl-W` を使う編集は専用ウィンドウで行う
+- nvim を終えると、タブかウィンドウも閉じる
+- 未保存の編集があると、題名の先頭に `●` が付き、閉じる前に Chrome が確認を出す
+- `Ctrl-Shift-V` で貼り付け
+- Chrome 標準のブックマークの画面は、拡張を入れている間は開けない
+- 動くのは普段の設定の nvim。`:!` などで PC のコマンドも打てるので、Chrome を触れる人は端末も触れる
+
+### nvim で開く
 
 | 操作 | 内容 |
 | --- | --- |
@@ -95,7 +112,7 @@ https://no-title.example/
 - `:w` は反映の前に、直前の内容を HTML に保存
   - 置き場: nvim の `:echo stdpath('state')` の下の `chrome-bookmarks/<プロファイル>/`
   - 古い物から自動で削除。残す数は `chrome_bookmarks.lua` の `keep_backups`
-- 戻し方: `chrome://bookmarks` の右上のメニューから「ブックマークをインポート」で HTML を選択
+- 戻し方: `chrome://settings/importData` の読み込み元で、ブックマークの HTML ファイルを選択
   - 追加の読み込みであり、置き換えではない。必要な物を移して使用
 
 ## うまくいかないとき
@@ -104,6 +121,7 @@ https://no-title.example/
 | --- | --- |
 | 接続できる Chrome が無い | そのプロファイルの Chrome の起動と、`:ChromeBookmarks` が出す手順。拡張は定期的に接続し直すので、直後なら 1 分待つ |
 | 上を満たしても接続できない | `chrome://extensions` の「Service Worker」の console のエラー |
+| Chrome の画面に「nvim が見つかりません」 | `nvim` の場所が Chrome の `PATH` にあるか。端末と Chrome で `PATH` が違うことがある |
 | 「保存の結果が分かりません」 | `:e!` で現在の内容を確認し、足りなければ backup から復元 |
 | 「request is ... over the ... byte limit」 | `:w` は変更の量によらずブックマーク全件を送る。全件の量が Chrome の message の上限を超えていて、編集を何回かの `:w` に分けても反映不可。Chrome の画面で減らしてから開き直す |
 
@@ -119,6 +137,8 @@ https://no-title.example/
 | --- | --- |
 | `plan.js` | 現在の木と編集後の木から、操作列を作る |
 | `background.js` | `chrome.bookmarks` の読み書き、ページを開く処理、host との接続 |
-| `host.py` | 拡張と nvim の中継 |
+| `terminal.html` `terminal.css` `terminal.js` | Chrome の中の端末のページ |
+| `vendor/` | 端末を描く xterm.js の写し |
+| `host.py` | 拡張と nvim の中継。端末のページには nvim を起動してつなぐ |
 | `install.sh` | host の登録 |
 | `apps/nvim/nvim/lua/features/chrome_bookmarks.lua` | buffer の表示・解析・backup |

@@ -101,8 +101,27 @@ async function launch(userDataDir, env) {
     if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception.description);
     return reply.result.value;
   };
+  const openTab = async (url) => {
+    const { targetId } = await send('Target.createTarget', { url });
+    const page = await send('Target.attachToTarget', { targetId, flatten: true });
+    const read = async (expression) =>
+      (await send('Runtime.evaluate', { expression, returnByValue: true }, page.sessionId)).result.value;
+    return {
+      url: () => read('location.href'),
+      title: () => read('document.title'),
+      screen: () => read("document.querySelector('.xterm-rows')?.innerText ?? ''"),
+      type: (text) => send('Input.insertText', { text }, page.sessionId),
+      press: async (key, code) => {
+        const event = { key, windowsVirtualKeyCode: code };
+        await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...event }, page.sessionId);
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', ...event }, page.sessionId);
+      },
+      exists: async () => (await send('Target.getTargets')).targetInfos.some((t) => t.targetId === targetId),
+    };
+  };
   return {
     evaluate,
+    openTab,
     tree: () => evaluate('return (await chrome.bookmarks.getTree())[0].children'),
     pages: async () => {
       const { targetInfos } = await send('Target.getTargets');
@@ -369,6 +388,58 @@ async function verify(root) {
     blocked.notes,
   );
   claim('the blocked :w changes nothing in Chrome', isDeepStrictEqual(await edited.tree(), changed));
+
+  await verifyTab(edited, home);
+}
+
+async function verifyTab(browser, home) {
+  const config = join(home, '.config/nvim');
+  await mkdir(config, { recursive: true });
+  await writeFile(
+    join(config, 'init.lua'),
+    `vim.opt.rtp:prepend(${JSON.stringify(conf)})\nvim.cmd.syntax("enable")\nrequire("features.chrome_bookmarks")\n`,
+  );
+  const [ENTER, ESCAPE] = [
+    ['Enter', 13],
+    ['Escape', 27],
+  ];
+  const [{ title: bar }] = await browser.tree();
+  const tab = await browser.openTab('chrome://bookmarks/');
+  const shows = async (text) => {
+    const shown = async () => (await tab.screen()).includes(text);
+    await until(`"${text}" on the screen`, shown).catch(async (error) => {
+      throw new Error(`${error.message}\n${await tab.screen()}`);
+    });
+  };
+
+  await shows(`${bar}/`);
+  claim(
+    'chrome://bookmarks shows the nvim screen',
+    (await tab.url()) === `chrome-extension://${EXTENSION_ID}/terminal.html`,
+    await tab.url(),
+  );
+
+  await tab.press(...ENTER);
+  await shows('Alpha renamed');
+  await tab.type('GoFrom tab    https://tab.example/');
+  await tab.press(...ESCAPE);
+  await until('the unsaved mark', async () => (await tab.title()).startsWith('● '));
+  claim('the tab title marks unsaved edits', true);
+
+  await tab.type(':w');
+  await tab.press(...ENTER);
+  await shows('[Y]es');
+  await tab.type('y');
+  const saved = await until('the bookmark', async () => byPath(await browser.tree()).get('bar/From tab'));
+  claim(':w in the tab is reflected', saved.url === 'https://tab.example/', saved);
+  await tab.press(...ESCAPE);
+  await until('the unsaved mark to go', async () => !(await tab.title()).startsWith('● '));
+  claim('the mark goes away after :w', true);
+
+  await tab.type(':qa');
+  await tab.press(...ENTER);
+  await until('the tab to close', async () => !(await tab.exists()));
+  claim(':qa closes the tab', true);
 }
 
 await main();
