@@ -6,7 +6,6 @@
 # - ghq の下に ~/.dot への symlink が張られるか
 # - OS 別の導入の失敗で止まるか
 # - DOT_PATH が実行ユーザーのホームの .dot を指すか
-# - 一覧の app が apps/ にあるか
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir
 bin_dir=$(cd "${script_dir}/.." && pwd) && readonly bin_dir
@@ -355,39 +354,45 @@ test_git_keeps_ssl_verification() {
   check "git: true の後に false があっても、true の 1 つにする" "0 http.sslverify true" "${status} $(git_ssl_config)"
 }
 
-# $1 (trans のファイル。空なら既定) の app の一覧を 1 行 1 件で出す
-listed_apps() {
-  # shellcheck disable=SC2016
+default_app_list() {
   PATH="${base_path}" bash -c '
-    source "$1" "" "$USER" >/dev/null || exit 1
-    if [[ -z $2 ]]; then
-      default_apps | tr " " "\n"
-      exit
-    fi
-    source "$2" >/dev/null || exit 1
+    source "$1" "" "$USER" >/dev/null
+    default_apps | tr " " "\n"
+  ' _ "${bin_dir}/lib/setup/funcs"
+}
+
+trans_app_list() {
+  PATH="${base_path}" bash -c '
+    source "$1" "" "$USER" >/dev/null
+    source "$2" >/dev/null
     load_update_arg_apps
     printf "%s\n" "${args[@]}"
   ' _ "${bin_dir}/lib/setup/funcs" "$1"
 }
 
-# $1 の一覧のうち apps/ に無い app を出す。一覧が空なら読めていないので (empty) を出す
 missing_apps() {
   local apps app
-  apps=$(listed_apps "$1")
-  if [[ -z ${apps} ]]; then
-    echo "(empty)"
-    return
-  fi
+  apps=$("$@") || return 1
+  [[ -z ${apps} ]] && return 1
   while read -r app; do
-    [[ -d ${bin_dir}/../apps/${app} ]] || echo "${app}"
+    if [[ ! -d ${bin_dir}/../apps/${app} ]]; then
+      echo "${app}"
+    fi
   done <<<"${apps}"
+}
+
+check_listed_apps_exist() {
+  local name="$1" missing list_status=0
+  shift
+  missing=$(missing_apps "$@") || list_status=$?
+  check "${name} の app の一覧を読めて、どれも apps/ にある" "0 " "${list_status} ${missing}"
 }
 
 test_listed_apps_exist() {
   local trans
-  check "既定の app の一覧は、どれも apps/ にある" "" "$(missing_apps "" | paste -sd,)"
+  check_listed_apps_exist "既定" default_app_list
   for trans in "${bin_dir}"/lib/setup/trans/*; do
-    check "trans/$(basename "${trans}") の app の一覧は、どれも apps/ にある" "" "$(missing_apps "${trans}" | paste -sd,)"
+    check_listed_apps_exist "trans/$(basename "${trans}")" trans_app_list "${trans}"
   done
 }
 
