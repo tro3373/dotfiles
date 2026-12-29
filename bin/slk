@@ -142,11 +142,11 @@ lchannel() {
   case "${channel}" in
     @*)
       _user=$(
-        curl -k -s -X POST https://slack.com/api/users.list --data-urlencode "token=${token}" 2>&1 |
+        curl -s -X POST https://slack.com/api/users.list --data-urlencode "token=${token}" 2>&1 |
           jq -r ".members | map(select(.name == \"${channel/@/}\" or .profile.display_name == \"${channel/@/}\")) | .[0].id"
       )
       _channel=$(
-        curl -k -s -X POST https://slack.com/api/im.list --data-urlencode "token=${token}" 2>&1 |
+        curl -s -X POST https://slack.com/api/im.list --data-urlencode "token=${token}" 2>&1 |
           jq -r ".ims | map(select(.user == \"${_user}\")) | .[].id"
       )
       if [[ -z $_channel ]]; then
@@ -158,7 +158,7 @@ lchannel() {
     \#*)
       local _resp
       _resp=$(
-        curl -k -s -X POST https://slack.com/api/conversations.list \
+        curl -s -X POST https://slack.com/api/conversations.list \
           --data-urlencode "token=${token}" \
           --data-urlencode "types=public_channel" \
           --data-urlencode "limit=1000" 2>&1
@@ -182,7 +182,7 @@ upload_file_v2() {
   local _channel="${4:-}"
 
   local upload_url_resp
-  upload_url_resp=$($dummy curl -k -fSsL -X GET \
+  upload_url_resp=$($dummy curl -fSsL -X GET \
     "https://slack.com/api/files.getUploadURLExternal?filename=${filename}&length=${file_size}" \
     -H "Authorization: Bearer ${token}")
   dlog "==> getUploadURLExternal response: ${upload_url_resp}"
@@ -198,12 +198,12 @@ upload_file_v2() {
   upload_url=$(echo "${upload_url_resp}" | jq -r '.upload_url')
   file_id=$(echo "${upload_url_resp}" | jq -r '.file_id')
 
-  $dummy curl -k -fSsL -X POST "${upload_url}" \
+  $dummy curl -fSsL -X POST "${upload_url}" \
     -F "file=@${file_path}" >/dev/null
   dlog "==> Uploaded to ${upload_url}"
 
   local files_param="[{\"id\":\"${file_id}\",\"title\":\"${filename}\"}]"
-  local complete_args=(-k -fSsL -X POST "https://slack.com/api/files.completeUploadExternal"
+  local complete_args=(-fSsL -X POST "https://slack.com/api/files.completeUploadExternal"
     -H "Authorization: Bearer ${token}"
     -H "Content-Type: application/json; charset=utf-8")
 
@@ -250,7 +250,7 @@ send() {
 
   dlog "==> Sending message"
   echo -e "${message}" |
-    $dummy curl -k -fSsL -X POST https://slack.com/api/chat.postMessage \
+    $dummy curl -fSsL -X POST https://slack.com/api/chat.postMessage \
       ${channel:+ --data-urlencode "channel=$(lchannel)"} \
       ${icon:+ --data-urlencode "icon_emoji=${icon}"} \
       ${name:+ --data-urlencode "username=${name}"} \

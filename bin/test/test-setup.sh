@@ -328,6 +328,32 @@ test_dot_path() {
   check "USER が空なら実行ユーザーの DOT_PATH になる" "$(dot_path_of "${me}")" "$(dot_path_of "")"
 }
 
+git_ssl_config() { git config --file "${fake_home}/.gitconfig" --get-regexp '^http\..*sslverify$' | paste -sd,; }
+
+test_git_keeps_ssl_verification() {
+  reset_home
+  run_setup git
+  check "git: 新しい HOME では http.sslverify を設定しない" "0 " "${status} $(git_ssl_config)"
+
+  reset_home
+  git config --file "${fake_home}/.gitconfig" http.sslverify false
+  git config --file "${fake_home}/.gitconfig" http.https://self-signed.example.sslverify false
+  run_setup git
+  check "git: 全体の false を true に直し、URL ごとの設定は残す" \
+    "0 http.sslverify true,http.https://self-signed.example.sslverify false" "${status} $(git_ssl_config)"
+
+  reset_home
+  git config --file "${fake_home}/.gitconfig" http.sslverify true
+  run_setup git
+  check "git: 全体の true は残す" "0 http.sslverify true" "${status} $(git_ssl_config)"
+
+  reset_home
+  git config --file "${fake_home}/.gitconfig" http.sslverify true
+  git config --file "${fake_home}/.gitconfig" --add http.sslverify 0
+  run_setup git
+  check "git: true の後に false があっても、true の 1 つにする" "0 http.sslverify true" "${status} $(git_ssl_config)"
+}
+
 main() {
   local pass=0 fail=0 status=0
   local tmproot
@@ -357,6 +383,7 @@ main() {
   test_configs_parse
   test_7z_unsupported_ubuntu
   test_dot_path
+  test_git_keeps_ssl_verification
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
