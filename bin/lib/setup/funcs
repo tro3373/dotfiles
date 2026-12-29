@@ -58,8 +58,6 @@ ilog() { _log green "$*"; }
 elog() { _log red "$*"; }
 dlog() { if is_debug; then _log yellow "$*"; fi; }
 inki() { cat - | ink green; }
-inke() { cat - | ink red; }
-inkd() { cat - | ink yellow; }
 # stdin を tips として表示する。``` で囲んだコマンド部分は cyan、それ以外は green。
 ink_tips() {
   local line in_code=0
@@ -106,7 +104,6 @@ get_arch() {
 }
 is_arch() { [[ $DETECT_OS == "arch" ]]; }
 is_arm() { uname -m | grep -E "(arm|aarch64)" >&/dev/null; }
-is_x86_64() { uname -m | grep x86_64 >&/dev/null; }
 is_msys() { [[ $DETECT_OS == "msys" ]]; }
 is_wsl() { [[ -e /proc/version ]] && grep -qi microsoft /proc/version; }
 is_cygwin() { [[ $DETECT_OS == "cygwin" ]]; }
@@ -221,12 +218,6 @@ exe() {
   is_dry && log "   $cmd" && return
   dlog "===> Executing: $cmd"
   eval "$cmd" || (echo "===> Failed..... Executing $cmd" && exit 1)
-}
-
-exes() {
-  local cmd="$*"
-  is_dry && echo "\$($cmd)" && return
-  exe "$@"
 }
 
 make_dir_if_needed() {
@@ -446,6 +437,7 @@ set_brew_installed_pkgs_if_needed() {
   _brew_installed_pkgs=$(brew list -1 | grep -v '==' || :)
 }
 make_work_if_needed() {
+  # shellcheck disable=SC2154
   make_dir_if_needed "$workdir"
 }
 cd_work() {
@@ -640,14 +632,6 @@ dl_unzip() {
   log "==> Unzipped"
 }
 
-tool_env() {
-  set -eu
-  dry_run=0
-  debug=1
-  # shellcheck disable=SC2154
-  workdir=$script_dir/tmp
-}
-
 rm_dotpath() {
   local _target=~/.cache/zsh/path
   if [[ -e $_target ]]; then
@@ -657,6 +641,7 @@ rm_dotpath() {
 }
 
 find_trans() {
+  # shellcheck disable=SC2154
   local trans_dir=$script_dir/lib/setup/trans
   if [[ $1 == -l ]]; then
     find "$trans_dir"/ -maxdepth 1 -mindepth 1 -type f -exec basename {} \; |

@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 
 readonly key_server=keyserver.ubuntu.com
-# keyboard_layout=jp106
-readonly keyboard_layout=us
 readonly _additional_arch=(
   pacman-contrib # pacman cache clean
   # reflector      # update mirrorlist tool
@@ -14,14 +12,6 @@ readonly _additional_arch=(
   xorg-server-xvfb # for clipboard
   libxfont2        # x11 font rasterisation library
 )
-
-setup_keyboard() {
-  log "==> setupping keyboard .."
-  if localectl | grep "Keymap" | grep $keyboard_layout >/dev/null; then
-    return
-  fi
-  exe sudo localectl set-keymap $keyboard_layout
-}
 
 setup_timezone() {
   log "==> setupping timezone .."
@@ -282,11 +272,6 @@ change_passwd() {
     cat_do passwd "$_user"
 }
 
-del_user() {
-  local _username=$1
-  exe userdel -r "$_username"
-}
-
 setup_user_authorized_keys() {
   local _user=$1
   local _pubkey=$2
@@ -329,49 +314,6 @@ setup_login_shell() {
     return
   fi
   exe sudo chsh "$_user" -s /usr/bin/zsh
-}
-
-cat_netctl_static() {
-  cat <<EOF
-Description='A basic static ethernet connection'
-Interface=eth0
-Connection=ethernet
-IP=static
-Address=('$_ip/$_mask')
-#Routes=('192.168.0.0/24 via 192.168.1.2')
-Gateway='$_gw'
-DNS=($_dnses)
-
-## For IPv6 autoconfiguration
-#IP6=stateless
-
-## For IPv6 static address configuration
-#IP6=static
-#Address6=('1234:5678:9abc:def::1/64' '1234:3456::123/96')
-#Routes6=('abcd::1234')
-#Gateway6='1234:0:123::abcd'
-EOF
-}
-
-gen_netctl_static() {
-  local _ip=$1
-  local _mask=${2:-24}
-  local _if=${3:-eth0}
-  local _gw=$4
-  local _dnses=$5
-  local target=/etc/netctl/$_if
-  if [[ -e $target ]]; then
-    return
-  fi
-  local ip_prefix=${_ip%\.*}
-  if [[ -z $_gw ]]; then
-    _gw=${ip_prefix}.1
-  fi
-  if [[ -z $_dnses ]]; then
-    _dnses="'$_gw'"
-  fi
-  backup "$target"
-  cat_netctl_static | cat_tee "$target"
 }
 
 cat_network_eth0() {

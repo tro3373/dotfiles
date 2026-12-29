@@ -114,10 +114,6 @@ setup_user() {
   setup_dot $username "${args[@]}"
 
   change_passwd root "$pass"
-  # Error if alarm user used
-  # if is_arm; then
-  #   del_user alarm
-  # fi
   if is_wsl; then
     cat <<EOF >>/etc/wsl.conf
 [user]
