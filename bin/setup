@@ -73,7 +73,7 @@ initialize() {
   fi
 
   if [[ ${#args[@]} -eq 0 ]]; then
-    read -a args < <(default_apps)
+    read -ra args < <(default_apps)
   fi
 
   all_args="${args[*]}"
@@ -295,7 +295,7 @@ add_tool_dirs_to_path() {
 }
 
 main_setup() {
-  local app planned='' entry
+  local app planned='' entry app_and_depends
   local plan=()
   make_setup_dirs
   add_tool_dirs_to_path
@@ -304,7 +304,8 @@ main_setup() {
     plan_app "$app"
   done
   for entry in "${plan[@]}"; do
-    run_app $entry
+    read -ra app_and_depends <<<"$entry"
+    run_app "${app_and_depends[@]}"
   done
 }
 

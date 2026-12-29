@@ -51,7 +51,7 @@ initialize() {
 
 check() {
   if ! os arch; then
-    not_supported
+    elog "Not supported."
     exit 1
   fi
   check_has fdisk

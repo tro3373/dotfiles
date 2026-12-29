@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-set -e
 command_name=$(basename "$0") && readonly command_name
 script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd) && readonly script_dir
 readonly username=archuser
@@ -124,6 +123,7 @@ sudo() {
 }
 
 main() {
+  set -e
   initialize "$@"
   setup_pacman
   setup_locale

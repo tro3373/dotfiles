@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 
+if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
+  echo "==> Error: source して使う: ${BASH_SOURCE[0]}" >&2
+  exit 2
+fi
+
 make_work_if_needed() {
   # shellcheck disable=SC2154
   make_dir_if_needed "$workdir"
@@ -60,7 +65,7 @@ _github() {
   fi
   if [[ -n $now_branch && $now_branch != "$tag" ]]; then
     log "==> Git check outing $tag .."
-    exe_argv $_sudo git checkout -b "$tag" "$tag"
+    exe_argv ${_sudo:+"$_sudo"} git checkout -b "$tag" "$tag"
   fi
 }
 
@@ -72,15 +77,15 @@ _git_pull_or_clone() {
     exe_argv cd "$_path"
     if ! git rev-parse '@{upstream}' >&/dev/null; then
       log "==> Git fetching (the current branch has no upstream) .."
-      exe_argv $_sudo git fetch --tags
+      exe_argv ${_sudo:+"$_sudo"} git fetch --tags
       return
     fi
     log "==> Git pull rebasing .."
-    exe_argv $_sudo git pull --rebase
+    exe_argv ${_sudo:+"$_sudo"} git pull --rebase
     return
   fi
   log "==> Git cloning $url .."
-  exe_argv $_sudo git clone "$url" "$_path"
+  exe_argv ${_sudo:+"$_sudo"} git clone "$url" "$_path"
   exe_argv cd "$_path"
 }
 
@@ -136,12 +141,12 @@ dl_untar() {
   cd_work
   dl "$url" "$_fname"
   if [[ ! -e $dst ]]; then
-    exe_argv $_sudo mkdir -p "$dst"
+    exe_argv ${_sudo:+"$_sudo"} mkdir -p "$dst"
   fi
   if is_empty_dir "$dst"; then
     _tar_opts=xvfpz
     [[ $_fname =~ \.tbz$ ]] && _tar_opts=xvfpj
-    exe_argv $_sudo tar "$_tar_opts" "$_fname" -C "$dst" --strip-components "$strip"
+    exe_argv ${_sudo:+"$_sudo"} tar "$_tar_opts" "$_fname" -C "$dst" --strip-components "$strip"
   fi
 }
 

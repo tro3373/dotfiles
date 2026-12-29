@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 
+if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
+  echo "==> Error: source して使う: ${BASH_SOURCE[0]}" >&2
+  exit 2
+fi
+
 # 引数を 1 つの文字列にして eval する。パイプやリダイレクトなど、シェルの構文が要るときだけ使う。
 exe() {
   local cmd="$*"

@@ -326,7 +326,8 @@ copy_sd_files() {
     source <(sed -n "/^readonly send_files=(/,/^)/p" "$1/create_sd")
     printf "%s\n" "${send_files[@]}"
   ' _ "${ras_dir}" | while read -r file; do
-    [[ -e ${file} ]] && cp "${file}" "$1/"
+    [[ ! -e ${file} ]] && continue
+    cp "${file}" "$1/"
   done
 }
 
@@ -386,7 +387,7 @@ EOF
     "${link_status} $(readlink "${dir}/new")|$(readlink "${dir}/same")|$(readlink "${dir}/different")|$(readlink "${dir}/file")"
   check "symlink: 退避するのは、違う先への symlink とファイルだけ" "different,file" \
     "$(dir_entries "${dir}/bkup" | tr , '\n' | sed 's/^[0-9.]*_//' | sort | paste -sd,)"
-  check 'symlink: パスの中の $(...) を実行しない' "" "$(find "${tmproot}" -name pwned)"
+  check "symlink: パスの中のコマンド置換を実行しない" "" "$(find "${tmproot}" -name pwned)"
 }
 
 test_exe_argv() {
