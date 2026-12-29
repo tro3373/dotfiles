@@ -357,12 +357,22 @@ test_git_keeps_ssl_verification() {
 test_code_on_mac_uses_bundled_cli() {
   install_fake_installer brew 0
   install_fake_installer code 0
+  # shellcheck disable=SC2016
+  local shell_line='[[ $TERM_PROGRAM == "vscode" ]] && . "$("/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" --locate-shell-integration-path zsh)"'
+
   reset_home
   FAKE_OS=mac run_setup code
-  # shellcheck disable=SC2016
   check "code: mac では ~/bin に code を張らず、VS Code 付属の CLI で shell integration を読む" \
-    '0 [] [[ $TERM_PROGRAM == "vscode" ]] && . "$("/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" --locate-shell-integration-path zsh)"' \
-    "${status} [$(dir_entries "${fake_home}/bin")] $(cat "${fake_home}/.works.zsh")"
+    "0 [] ${shell_line}" "${status} [$(dir_entries "${fake_home}/bin")] $(cat "${fake_home}/.works.zsh")"
+
+  reset_home
+  mkdir -p "${fake_home}/bin"
+  ln -s "${fake_home}/.dot/apps/code/code" "${fake_home}/bin/code"
+  # shellcheck disable=SC2016
+  printf '%s\n' 'export KEPT=1' '[[ $TERM_PROGRAM == "vscode" ]] && . "$(/bin/code --locate-shell-integration-path zsh)"' >"${fake_home}/.works.zsh"
+  FAKE_OS=mac run_setup code
+  check "code: mac に残った Linux 用の symlink と行を外し、ほかの行は残す" \
+    "0 [] export KEPT=1,${shell_line}" "${status} [$(dir_entries "${fake_home}/bin")] $(paste -sd, "${fake_home}/.works.zsh")"
 }
 
 default_app_list() {

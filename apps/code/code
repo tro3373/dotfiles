@@ -6,11 +6,6 @@ find_code_bin() {
     echo "$code_bin"
     return
   fi
-  # TODO for mac
-  # if os mac; then
-  #   echo "/Applications/code.app/Contents/MacOS/code"
-  #   return
-  # fi
   # find "$HOME"/tools/ -name "code-*.AppImage" | sort -r | head -1
 }
 
