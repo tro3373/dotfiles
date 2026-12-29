@@ -10,8 +10,7 @@ class RequestError extends Error {
   }
 }
 
-let port;
-let connecting = false;
+let connection;
 let queue = Promise.resolve();
 
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -26,30 +25,33 @@ async function profileName() {
   return created;
 }
 
-async function connect() {
-  if (port || connecting) return;
-  connecting = true;
-  try {
-    const profile = await profileName();
-    port = chrome.runtime.connectNative(HOST);
-    port.onDisconnect.addListener(() => {
-      console.warn(`${HOST} disconnected`, chrome.runtime.lastError?.message);
-      port = undefined;
-    });
-    port.onMessage.addListener(receive);
-    port.postMessage({ type: 'hello', profile });
-  } finally {
-    connecting = false;
-  }
+async function openPort() {
+  const profile = await profileName();
+  const port = chrome.runtime.connectNative(HOST);
+  port.onDisconnect.addListener(() => {
+    console.warn(`${HOST} disconnected`, chrome.runtime.lastError?.message);
+    connection = undefined;
+  });
+  port.onMessage.addListener((request) => receive(port, request));
+  port.postMessage({ type: 'hello', profile });
+  return profile;
 }
 
-function receive(request) {
-  const replyTo = port;
+/** 接続中の host に名乗った profile の名前を返す */
+function connect() {
+  connection ??= openPort().catch((error) => {
+    connection = undefined;
+    throw error;
+  });
+  return connection;
+}
+
+function receive(port, request) {
   queue = queue.then(async () => {
     const reply = await handle(request);
     // The port throws once the host has gone away
     try {
-      replyTo.postMessage({ id: request.id, ...reply });
+      port.postMessage({ id: request.id, ...reply });
     } catch (error) {
       console.warn('reply not delivered', error);
     }
@@ -138,6 +140,17 @@ async function open({ url }) {
   return {};
 }
 
+chrome.runtime.onMessage.addListener((message, _sender, respond) => {
+  if (message.type !== 'connect') return false;
+  connect().then(
+    (profile) => respond({ host: HOST, profile }),
+    (error) => respond({ error: error.message }),
+  );
+  return true;
+});
+chrome.action.onClicked.addListener(() =>
+  chrome.windows.create({ url: 'terminal.html', type: 'popup', width: 1100, height: 800 }),
+);
 chrome.alarms.create(ALARM, { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(connect);
 chrome.runtime.onStartup.addListener(connect);

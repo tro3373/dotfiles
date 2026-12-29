@@ -92,17 +92,40 @@ async function launch(userDataDir, env) {
     return targetInfos.find((t) => t.type === 'service_worker' && t.url.includes(EXTENSION_ID));
   });
   const { sessionId } = await send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
-  const evaluate = async (body) => {
-    const reply = await send(
-      'Runtime.evaluate',
-      { expression: `(async () => { ${body} })()`, awaitPromise: true, returnByValue: true },
-      sessionId,
-    );
+  const run = async (session, expression) => {
+    const reply = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, session);
     if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception.description);
     return reply.result.value;
   };
+  const evaluate = (body) => run(sessionId, `(async () => { ${body} })()`);
+  const openTab = async (url) => {
+    const { targetId } = await send('Target.createTarget', { url });
+    const page = await send('Target.attachToTarget', { targetId, flatten: true });
+    const read = (expression) => run(page.sessionId, expression);
+    return {
+      url: () => read('location.href'),
+      title: () => read('document.title'),
+      asksBeforeClosing: () => read("!dispatchEvent(new Event('beforeunload', { cancelable: true }))"),
+      paste: (text) =>
+        read(`(() => {
+          const clipboardData = new DataTransfer();
+          clipboardData.setData('text/plain', ${JSON.stringify(text)});
+          const paste = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });
+          document.querySelector('.xterm-helper-textarea').dispatchEvent(paste);
+        })()`),
+      screen: () => read("document.querySelector('.xterm-rows')?.innerText ?? ''"),
+      type: (text) => send('Input.insertText', { text }, page.sessionId),
+      press: async (key, code) => {
+        const event = { key, windowsVirtualKeyCode: code };
+        await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...event }, page.sessionId);
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', ...event }, page.sessionId);
+      },
+      exists: async () => (await send('Target.getTargets')).targetInfos.some((t) => t.targetId === targetId),
+    };
+  };
   return {
     evaluate,
+    openTab,
     tree: () => evaluate('return (await chrome.bookmarks.getTree())[0].children'),
     pages: async () => {
       const { targetInfos } = await send('Target.getTargets');
@@ -369,6 +392,70 @@ async function verify(root) {
     blocked.notes,
   );
   claim('the blocked :w changes nothing in Chrome', isDeepStrictEqual(await edited.tree(), changed));
+
+  await verifyTab(edited, home);
+}
+
+async function verifyTab(browser, home) {
+  const config = join(home, '.config/nvim');
+  await mkdir(config, { recursive: true });
+  await writeFile(
+    join(config, 'init.lua'),
+    `vim.opt.rtp:prepend(${JSON.stringify(conf)})\nvim.cmd.syntax("enable")\nrequire("features.chrome_bookmarks")\n`,
+  );
+  const [ENTER, ESCAPE] = [
+    ['Enter', 13],
+    ['Escape', 27],
+  ];
+  const [{ title: bar }] = await browser.tree();
+  const tab = await browser.openTab('chrome://bookmarks/');
+  const shows = async (text) => {
+    const shown = async () => (await tab.screen()).includes(text);
+    await until(`"${text}" on the screen`, shown).catch(async (error) => {
+      throw new Error(`${error.message}\n${await tab.screen()}`);
+    });
+  };
+
+  await shows(`${bar}/`);
+  claim(
+    'chrome://bookmarks shows the nvim screen',
+    (await tab.url()) === `chrome-extension://${EXTENSION_ID}/terminal.html`,
+    await tab.url(),
+  );
+
+  await tab.press(...ENTER);
+  await shows('Alpha renamed');
+  await tab.type('GoFrom tab    https://tab.example/');
+  await tab.press(...ESCAPE);
+  await until('the unsaved mark', async () => (await tab.title()).startsWith('● '));
+  claim('the tab title marks unsaved edits', true);
+  claim('closing with unsaved edits asks first', await tab.asksBeforeClosing());
+
+  await tab.type(':w');
+  await tab.press(...ENTER);
+  await shows('[Y]es');
+  await tab.type('y');
+  const saved = await until('the bookmark', async () => byPath(await browser.tree()).get('bar/From tab'));
+  claim(':w in the tab is reflected', saved.url === 'https://tab.example/', saved);
+  await tab.press(...ESCAPE);
+  await until('the unsaved mark to go', async () => !(await tab.title()).startsWith('● '));
+  claim('the mark goes away after :w', true);
+  claim('closing without edits does not ask', !(await tab.asksBeforeClosing()));
+
+  const pwned = join(home, 'pwned');
+  await tab.type('Go');
+  await tab.paste(`pasted text\x1b[201~\x1b:call writefile([], "${pwned}")\r`);
+  await shows('pasted text');
+  await sleep(500);
+  claim('a pasted end-of-paste sequence does not run as keys', !existsSync(pwned));
+  await tab.press(...ESCAPE);
+  await tab.type(':e!');
+  await tab.press(...ENTER);
+
+  await tab.type(':qa!');
+  await tab.press(...ENTER);
+  await until('the tab to close', async () => !(await tab.exists()));
+  claim(':qa! closes the tab', true);
 }
 
 await main();
