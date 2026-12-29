@@ -11,7 +11,6 @@ install_wsl() { not_supported; }
 install_arch() {
   # not_supported;
   github https://github.com/neovide/neovide
-  exe cd neovide
   exe cargo build --release
 }
 install_msys() {
@@ -22,7 +21,6 @@ install_mac() {
   # Install CMake. Using homebrew: brew install cmake
   def_install cmake
   github https://github.com/neovide/neovide
-  exe cd neovide
 
   exe cargo build --release
   # Copy ./target/release/neovide to a known location and enjoy.

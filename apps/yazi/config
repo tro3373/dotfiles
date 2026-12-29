@@ -2,7 +2,11 @@
 
 install_common() { not_supported; }
 # keymap.toml の削除キーが bin/trash => gomi を使う
-setting_depends() { echo gomi; }
+setting_depends() {
+  if is_arch || is_mac; then
+    echo gomi
+  fi
+}
 
 install_arch() {
   def_install yazi ffmpeg 7zip jq poppler fd ripgrep fzf zoxide imagemagick resvg

@@ -22,7 +22,9 @@ _install_from_release_build() {
 _build_arch() {
   def_install base-devel alsa-lib pkgconf openssl vulkan-devel gtk3 webkit2gtk-4.1 libappindicator-gtk3 librsvg
   cd_work
-  exe git clone git@github.com:cjpais/Handy.git
+  if [[ ! -e Handy ]]; then
+    exe git clone git@github.com:cjpais/Handy.git
+  fi
   exe cd Handy
   exe bun install
 }

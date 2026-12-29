@@ -222,8 +222,8 @@ setup_app() {
     return
   fi
   if ! is_dry && ! is_installed; then
-    log "==> $app is not found after install. Skip its settings."
-    return
+    elog "==> $app is not found after install. Skip its settings."
+    return 1
   fi
   for_setting=1
   run_hook setting
@@ -238,32 +238,33 @@ print_depends() (
   setting_depends
 )
 
-is_requested() { [[ " ${args[*]} " == *" $1 "* ]]; }
+has_word() { [[ " $1 " == *" $2 "* ]]; }
 
+# 依存を先に並べて plan に積む。1 件は「app 依存 依存...」
 plan_app() {
-  local app=$1 trail="${2:-}$1" dep
-  if [[ ${visits[$app]:-} == visiting ]]; then
-    elog "==> Error: circular dependency: $trail"
+  local app=$1 trail="${2:+$2 }$1" dep depends
+  if has_word "${2:-}" "$app"; then
+    elog "==> Error: circular dependency: ${trail// / => }"
     exit 1
   fi
-  if [[ ${visits[$app]:-} == planned ]]; then
+  if has_word "$planned" "$app"; then
     return
   fi
   if [[ ! -e $apps_dir/$app ]]; then
-    log "=> No such app $app"
-    visits[$app]=planned
+    planned+=" $app"
+    add_problem "$app" "no such app"
     return
   fi
-  visits[$app]=visiting
-  depends[$app]=$(print_depends "$app" 2>/dev/null) || depends[$app]=
-  for dep in ${depends[$app]}; do
-    if has "$dep" && ! is_requested "$dep"; then
+  depends=$(print_depends "$app" 2>/dev/null) || depends=
+  depends=${depends//$'\n'/ }
+  for dep in $depends; do
+    if has "$dep" && ! has_word "${args[*]}" "$dep"; then
       continue
     fi
-    plan_app "$dep" "$trail => "
+    plan_app "$dep" "$trail"
   done
-  visits[$app]=planned
-  plan+=("$app")
+  planned+=" $app"
+  plan+=("$app $depends")
 }
 
 save_env() {
@@ -294,9 +295,6 @@ run_isolated() {
   )
   step_rc=$?
   set -e
-  if [[ $step_rc -eq 130 ]]; then
-    exit 130
-  fi
   if [[ $step_rc -eq 0 ]]; then
     load_env
   fi
@@ -304,15 +302,16 @@ run_isolated() {
 
 add_problem() {
   local name=$1 reason=$2
-  problems[$name]=$reason
-  problem_names+=("$name")
+  problem_names+=" $name"
+  problems+=("$name: $reason")
   elog "==> $name: $reason"
 }
 
 run_app() {
   local app=$1 dep
-  for dep in ${depends[$app]}; do
-    if [[ -n ${problems[$dep]:-} ]]; then
+  shift
+  for dep in "$@"; do
+    if has_word "$problem_names" "$dep"; then
       add_problem "$app" "skipped (depends on $dep)"
       return
     fi
@@ -323,17 +322,24 @@ run_app() {
   fi
 }
 
+# 導入したばかりのコマンドを、新しい shell を開かずに見つけられるようにする
+add_tool_dirs_to_path() {
+  # lint-ignore: uppercase PATH は環境変数
+  export PATH="$PATH:$HOME/bin:$HOME/.local/bin:$HOME/go/bin:$HOME/.cargo/bin:$HOME/.npm-global/bin:/usr/local/go/bin"
+}
+
 main_setup() {
-  local app
-  declare -A visits=() depends=()
+  local app planned='' entry
   local plan=()
   make_setup_dirs
+  add_tool_dirs_to_path
   set_brew_installed_pkgs_if_needed
   for app in "${args[@]}"; do
     plan_app "$app"
   done
-  for app in "${plan[@]}"; do
-    run_app "$app"
+  for entry in "${plan[@]}"; do
+    # shellcheck disable=SC2086 # app と依存に分ける
+    run_app $entry
   done
 }
 
@@ -356,13 +362,13 @@ start_setup() {
 }
 
 exit_if_problems() {
-  if [[ ${#problem_names[@]} -eq 0 ]]; then
+  if [[ ${#problems[@]} -eq 0 ]]; then
     return
   fi
-  local name
+  local problem
   elog "==> Not completed:"
-  for name in "${problem_names[@]}"; do
-    elog "  - $name: ${problems[$name]}"
+  for problem in "${problems[@]}"; do
+    elog "  - $problem"
   done
   exit 1
 }
@@ -370,11 +376,11 @@ exit_if_problems() {
 main() {
   initialize "$@"
   debug_options
-  declare -A problems=()
-  local problem_names=() step_rc=0 env_file
+  local problems=() problem_names='' step_rc=0 env_file
   env_file=$(mktemp)
   # shellcheck disable=SC2064
   trap "rm -f '$env_file'" EXIT
+  trap 'exit 130' INT
   start_setup
   show_dummy_warn_if_needed
   exit_if_problems

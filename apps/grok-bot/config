@@ -25,7 +25,7 @@ install_arch() {
   exe git clone --depth 1 https://aur.archlinux.org/grok-bot-bin.git
   exe cd grok-bot-bin
   local aur_ver
-  aur_ver=$(sed -n 's/^\s*pkgver = //p' .SRCINFO 2>/dev/null)
+  aur_ver=$(sed -n 's/^\s*pkgver = //p' .SRCINFO 2>/dev/null) || aur_ver=
   # AUR は公式リリースに遅れ、古い版はアプリが起動時に更新を要求して使えない。
   # 遅れている間は、公式の最新 deb を指すように PKGBUILD を書き換えて自前でビルドする。
   if [[ -n $aur_ver ]] && [[ $(vercmp "$aur_ver" "$ver") -ge 0 ]]; then

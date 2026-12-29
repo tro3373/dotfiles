@@ -40,6 +40,10 @@ EOF
   cat >"${FAKE_NIX_BIN}/nix" <<'EOF'
 #!/usr/bin/env bash
 echo "nix $1" >>"${FAKE_LOG}"
+[[ $1 == run ]] || exit 0
+mkdir -p "$HOME/bin"
+touch "$HOME/bin/home-manager"
+chmod +x "$HOME/bin/home-manager"
 EOF
   chmod +x "${fake_bin}"/* "${FAKE_NIX_BIN}"/*
 }
@@ -235,6 +239,7 @@ install_fake_installer() {
 
 test_os_install_failure() {
   install_fake_installer gh 1
+  install_fake_installer rustnet 0
 
   reset_home
   install_fake_installer yay 1
@@ -254,6 +259,7 @@ install_fake_sudo() {
 }
 
 test_go_install() {
+  install_fake_installer go 0
   install_fake_sudo 0
   reset_home
   FAKE_OS=redhat run_setup -f go
@@ -283,6 +289,7 @@ EOF
 test_wsl_ubuntu_runs_os_hook_only() {
   local wsl_bin="${tmproot}/wsl-bin"
   install_fake_wsl "${wsl_bin}"
+  install_fake_installer ctags 0
   install_fake_sudo 0
   reset_home
   mkdir -p "${fake_home}/win-user"
@@ -542,6 +549,49 @@ EOF
     "1 broken-1,other broken: failed" "${status} $(ran) $(not_completed)"
 }
 
+test_not_found_after_install() {
+  reset_sandbox
+  put_app silent <<'EOF'
+is_installed() { false; }
+install_common() { step silent; }
+setting_common() { step silent-setting; }
+EOF
+  put_installing_app child silent
+  put_installing_app other
+  run_sandbox child other no-such-app
+  check "導入が成功で終わっても見つからない app は失敗にし、依存する app を飛ばす" \
+    "1 silent,other" "${status} $(ran)"
+  check "見つからない app と、存在しない app 名も一覧に出す" \
+    "no-such-app: no such app,silent: failed,child: skipped (depends on silent)" "$(not_completed)"
+}
+
+test_force_installs_depends() {
+  reset_sandbox
+  put_installing_app app-top app-leaf
+  put_installing_app app-leaf
+  touch "${fake_home}/app-top.installed"
+  run_sandbox -f app-top
+  check "-f なら導入済みの app の依存も入れる" "0 app-leaf,app-top" "${status} $(ran)"
+}
+
+test_interrupt_stops_all() {
+  reset_sandbox
+  put_app interrupted <<'EOF'
+is_installed() { true; }
+setting_common() {
+  kill -INT $$
+  exit 1
+}
+EOF
+  put_installing_app other
+  # background で始まった test は SIGINT を無視する設定を受け継ぎ、bash はそれを trap で戻せない
+  local wrapper="${sandbox}/setup-with-sigint"
+  printf '#!/usr/bin/env bash\nexec env --default-signal=INT "%s" "$@"\n' "${sandbox}/bin/setup" >"${wrapper}"
+  chmod +x "${wrapper}"
+  setup_bin="${wrapper}" run_setup interrupted other
+  check "Ctrl-C を受けたら、次の app へ進まずに終わる" "130 " "${status} $(ran)"
+}
+
 test_circular_depends() {
   reset_sandbox
   put_installing_app a b
@@ -570,9 +620,16 @@ setting_common() { step "${shared} [${EXPORTED}] [$(type -t helper)] [${PWD##/}]
 EOF
   local dot_path
   dot_path=$(dot_path_of "$(id -un)")
-  run_sandbox first second
-  check "app の変数・関数・cwd は次の app に残らず、export した環境変数は残る" \
-    "0 second [a b] [] [${dot_path##/}]" "${status} $(ran)"
+  put_app broken <<'EOF'
+is_installed() { true; }
+setting_common() {
+  export EXPORTED=broken
+  exe false
+}
+EOF
+  run_sandbox first broken second
+  check "app の変数・関数・cwd は次の app に残らず、成功した app が export した環境変数だけ残る" \
+    "1 second [a b] [] [${dot_path##/}]" "${status} $(ran)"
 }
 
 test_tran_keeps_requested_apps() {
@@ -590,6 +647,29 @@ EOF
   : >"${FAKE_LOG}"
   run_sandbox faketran
   check "app が失敗しても trans の post_setup は走る" "1 listed-1,post" "${status} $(ran)"
+
+  put_installing_app listed
+  echo 'post_setup() { exe false; }' >>"${sandbox}/bin/lib/setup/trans/faketran"
+  run_sandbox faketran
+  check "trans の post_setup の失敗も一覧に出す" "1 post_setup: failed" "${status} $(not_completed)"
+}
+
+test_github_updates_tag_checkout() {
+  reset_sandbox
+  local origin="${tmproot}/origin.git"
+  git init -q "${origin}"
+  git -C "${origin}" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
+  git -C "${origin}" tag v1
+  put_app cloned <<EOF
+is_installed() { true; }
+setting_arch() {
+  github "${origin}"
+  step "\$(git branch --show-current)"
+}
+EOF
+  run_sandbox cloned
+  run_sandbox cloned
+  check "github: tag を checkout した clone があっても、もう一度流せる" "0 v1,v1" "${status} $(ran)"
 }
 
 main() {
@@ -628,9 +708,13 @@ main() {
   test_depends_already_on_path
   test_setting_depends_keep_later_settings
   test_continue_after_failure
+  test_not_found_after_install
+  test_force_installs_depends
+  test_interrupt_stops_all
   test_circular_depends
   test_app_isolation
   test_tran_keeps_requested_apps
+  test_github_updates_tag_checkout
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]

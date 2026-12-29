@@ -4,12 +4,14 @@ install_common() { not_supported; }
 install_arch() {
   # https://wiki.archlinux.jp/index.php/Snap
   cd_work
-  exe git clone https://aur.archlinux.org/snapd.git
+  if [[ ! -e snapd ]]; then
+    exe git clone https://aur.archlinux.org/snapd.git
+  fi
   exe cd snapd
   exe makepkg -si --noconfirm
   exe sudo systemctl start --now snapd.socket
   exe sudo systemctl enable --now snapd.socket
-  exe sudo ln -s /var/lib/snapd/snap /snap
+  exe sudo ln -sfn /var/lib/snapd/snap /snap
 }
 install_msys() { not_supported; }
 install_cygwin() { not_supported; }
