@@ -414,6 +414,37 @@ EOF
   check "exe_argv: dry-run では、貼ってそのまま打てる形で表示する" 'touch a\ b \$x c\\nd plain' "${out}"
 }
 
+test_dry_run_without_log() {
+  with_funcs "${tmproot}" >/dev/null 2>&1 <<'EOF'
+set +e
+dry_run=1
+ink() { return 1; }
+exe 'touch dry-run-exe'
+exe_argv touch dry-run-exe-argv
+EOF
+  check "dry-run でログを出せなくても、コマンドを実行しない" "" "$(find "${tmproot}" -name 'dry-run-exe*')"
+}
+
+test_bootstrap_user() {
+  local out
+  out=$(with_funcs "${tmproot}" 2>/dev/null <<'EOF'
+source "$_setup_lib_dir/funcs_arch"
+sudo() {
+  [[ $1 == test ]] && return 1
+  [[ $3 == tee ]] && printf '%s <= %s\n' "$*" "$(cat)" >&3
+  return 0
+}
+env() { printf '%s <= %s\n' "$*" "$(cat)" >&3; }
+chmod() { :; }
+exec 3>&1
+setup_sudoers nobody-here
+setup_user_authorized_keys nobody-here 'ssh-ed25519 KEY me@pc'
+EOF
+  )
+  check "bootstrap: visudo に追記する行を、tee に公開鍵を渡す" \
+    "EDITOR=tee -a visudo <= nobody-here ALL=(ALL) NOPASSWD: ALL"$'\n'"-u nobody-here tee /home/nobody-here/.ssh/authorized_keys <= ssh-ed25519 KEY me@pc" "${out}"
+}
+
 test_setup_dot_splits_args() {
   local out
   out=$(with_funcs "${tmproot}" 2>&1 <<'EOF'
@@ -851,6 +882,8 @@ main() {
   test_open_stdin
   test_make_link_with_backup
   test_exe_argv
+  test_dry_run_without_log
+  test_bootstrap_user
   test_setup_dot_splits_args
   test_dot_path
   test_funcs_on_sd_card

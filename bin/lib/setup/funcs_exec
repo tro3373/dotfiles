@@ -8,7 +8,10 @@ fi
 # 引数を 1 つの文字列にして eval する。パイプやリダイレクトなど、シェルの構文が要るときだけ使う。
 exe() {
   local cmd="$*"
-  is_dry && log "   $cmd" && return
+  if is_dry; then
+    log "   $cmd"
+    return
+  fi
   dlog "===> Executing: $cmd"
   eval "$cmd" || (echo "===> Failed..... Executing $cmd" && exit 1)
 }
@@ -18,7 +21,10 @@ exe_argv() {
   local cmd
   printf -v cmd '%q ' "$@"
   cmd=${cmd% }
-  is_dry && log "   $cmd" && return
+  if is_dry; then
+    log "   $cmd"
+    return
+  fi
   dlog "===> Executing: $cmd"
   "$@" || (echo "===> Failed..... Executing $cmd" && exit 1)
 }
