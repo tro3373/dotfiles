@@ -15,25 +15,24 @@ install_ubuntu() { not_supported; }
 install_redhat() { not_supported; }
 
 _add_term_config() {
+  local code_path="$1"
   local target="$HOME/.works.zsh"
   if grep -q 'TERM_PROGRAM == "vscode"' "$target"; then
     log "==> $target already setupped"
     return
   fi
   is_dry && return
-  local code_path=/bin/code
-  command -p -v code &>/dev/null && code_path=$(command -p -v code)
   _cat_term_config >>"$target"
 }
 
 _cat_term_config() {
   cat <<EOF
-[[ \$TERM_PROGRAM == "vscode" ]] && . "\$($code_path --locate-shell-integration-path zsh)"
+[[ \$TERM_PROGRAM == "vscode" ]] && . "\$("$code_path" --locate-shell-integration-path zsh)"
 EOF
 }
 
 setting_common() {
-  _add_term_config
+  _add_term_config "$(command -p -v code || echo /bin/code)"
   make_link_to_bin code
 }
 # setting_arch() { no_settings; }
@@ -43,11 +42,9 @@ setting_msys() {
   exe winln -q "$WINHOME/scoop/apps/vscode/current/Code.exe"
 }
 # setting_cygwin() { no_settings; }
-# setting_mac() {
-#   # _ln_jsons "$settings_d_mac"
-#   # _add_code_path "/Applications/Visual Studio Code.app/Contents/Resources/app/bin"
-#   :
-# }
+setting_mac() {
+  _add_term_config "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"
+}
 # setting_ubuntu() {
 #   # _ln_jsons "$settings_d_ubuntu"
 #   :

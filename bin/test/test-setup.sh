@@ -354,6 +354,17 @@ test_git_keeps_ssl_verification() {
   check "git: true の後に false があっても、true の 1 つにする" "0 http.sslverify true" "${status} $(git_ssl_config)"
 }
 
+test_code_on_mac_uses_bundled_cli() {
+  install_fake_installer brew 0
+  install_fake_installer code 0
+  reset_home
+  FAKE_OS=mac run_setup code
+  # shellcheck disable=SC2016
+  check "code: mac では ~/bin に code を張らず、VS Code 付属の CLI で shell integration を読む" \
+    '0 [] [[ $TERM_PROGRAM == "vscode" ]] && . "$("/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" --locate-shell-integration-path zsh)"' \
+    "${status} [$(dir_entries "${fake_home}/bin")] $(cat "${fake_home}/.works.zsh")"
+}
+
 default_app_list() {
   PATH="${base_path}" bash -c '
     source "$1" "" "$USER" >/dev/null
@@ -426,6 +437,7 @@ main() {
   test_7z_unsupported_ubuntu
   test_dot_path
   test_git_keeps_ssl_verification
+  test_code_on_mac_uses_bundled_cli
   test_listed_apps_exist
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
