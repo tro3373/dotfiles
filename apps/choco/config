@@ -1,6 +1,3 @@
 #!/usr/bin/env bash
 
-install_arch() {
-  # TODO start ./setup.bat
-  not_supported
-}
+# TODO start ./setup.bat

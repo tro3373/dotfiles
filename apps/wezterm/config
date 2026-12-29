@@ -18,7 +18,7 @@ install_ubuntu() {
 }
 setting_common() {
   if os orb; then
-    not_supported
+    no_settings
     return
   fi
   # shellcheck disable=SC2154

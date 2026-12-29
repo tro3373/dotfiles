@@ -180,18 +180,13 @@ run_hook() {
 
 not_supported() {
   # shellcheck disable=SC2317
-  local _message="==> No setting exist."
+  log "==> Not supported."
   # shellcheck disable=SC2317
-  if [[ $for_setting -ne 1 ]]; then
-    _message="==> Not supported."
-    not_supported=1
-  fi
-  # shellcheck disable=SC2317
-  log "$_message"
+  not_supported=1
 }
 
 no_settings() {
-  not_supported
+  log "==> No setting exist."
 }
 
 # ディレクトリ名＝アプリ名の前提
@@ -213,7 +208,6 @@ setup_app() {
 
   not_supported=0
   if is_force || ! is_installed; then
-    for_setting=0
     run_hook install
   fi
   if [[ $not_supported -eq 1 ]]; then
@@ -223,7 +217,6 @@ setup_app() {
     elog "==> $app is not found after install. Skip its settings."
     return 1
   fi
-  for_setting=1
   run_hook setting
   tips | ink_tips
 }
