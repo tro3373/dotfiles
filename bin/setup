@@ -350,7 +350,7 @@ main() {
   start_setup
   show_dummy_warn_if_needed
   exit_if_problems
-  echo "Done!" | ink green
+  ink green "Done!"
   echo
 }
 main "$@"

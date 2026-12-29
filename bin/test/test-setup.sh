@@ -317,6 +317,8 @@ dot_path_of() {
   USER="$1" PATH="${base_path}" bash -c 'source "$1" "" "$USER" >/dev/null && echo "$DOT_PATH"' _ "${bin_dir}/lib/setup/funcs"
 }
 
+log_messages() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9-]+ [0-9:]+ +//'; }
+
 copy_sd_files() {
   local ras_dir="${bin_dir}/lib/bootstrap/arch/ras" file
   mkdir -p "$1"
@@ -341,7 +343,7 @@ test_funcs_on_sd_card() {
     source "$1/funcs_arch"
     log "a b" 2>&1
     exe false x 2>&1
-  ' _ "${sd_dir}" | sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9-]+ [0-9:]+ +//' | paste -sd,) || sd_status=$?
+  ' _ "${sd_dir}" | log_messages | paste -sd,) || sd_status=$?
   check "SD カードへ送るファイルだけで共通関数を読めて、ログも出る" "0 a b,false x" "${sd_status} ${out}"
 }
 
@@ -407,7 +409,7 @@ dry_run=1
 exe_argv touch 'a b' '$x' 'c\nd' plain
 EOF
   )
-  out=$(sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9-]+ [0-9:]+ +//' <<<"${out}")
+  out=$(log_messages <<<"${out}")
   # shellcheck disable=SC2016
   check "exe_argv: dry-run では、貼ってそのまま打てる形で表示する" 'touch a\ b \$x c\\nd plain' "${out}"
 }

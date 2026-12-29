@@ -4,7 +4,7 @@ _setup_lib_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) && readonly _set
 source "$_setup_lib_dir/funcs_log"
 source "$_setup_lib_dir/funcs_os"
 source "$_setup_lib_dir/funcs_exec"
-source "$_setup_lib_dir/funcs_link"
+source "$_setup_lib_dir/funcs_file"
 source "$_setup_lib_dir/funcs_package"
 source "$_setup_lib_dir/funcs_download"
 source "$_setup_lib_dir/funcs_zsh"
@@ -80,8 +80,7 @@ initialize_args() {
 find_trans() {
   local trans_dir=$_setup_lib_dir/trans
   if [[ $1 == -l ]]; then
-    find "$trans_dir"/ -maxdepth 1 -mindepth 1 -type f -exec basename {} \; |
-      grep -v -E "^funcs.*"
+    find "$trans_dir"/ -maxdepth 1 -mindepth 1 -type f -exec basename {} \;
     return
   fi
   for arg in "$@"; do

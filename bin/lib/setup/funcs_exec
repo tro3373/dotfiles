@@ -16,10 +16,10 @@ exe() {
 # 引数を解釈し直さず、渡されたまま実行する。
 exe_argv() {
   local cmd
-  cmd=$(printf '%q ' "$@")
+  printf -v cmd '%q ' "$@"
   cmd=${cmd% }
-  is_dry && log "   ${cmd//\\/\\\\}" && return
-  dlog "===> Executing: ${cmd//\\/\\\\}"
+  is_dry && log "   $cmd" && return
+  dlog "===> Executing: $cmd"
   "$@" || (echo "===> Failed..... Executing $cmd" && exit 1)
 }
 

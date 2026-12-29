@@ -126,7 +126,7 @@ install_common() {
 
 ## ヘルパー早見表
 
-定義は `bin/lib/setup/funcs_{役割}` にある（例: symlink は `funcs_link`、ダウンロードは `funcs_download`）。`funcs` がまとめて読み込むので、config で source しない。
+定義は `bin/lib/setup/funcs_{役割}` にある（例: symlink とバックアップは `funcs_file`、ダウンロードは `funcs_download`）。`funcs` がまとめて読み込むので、config で source しない。
 
 | ヘルパー | 用途 |
 |---|---|
