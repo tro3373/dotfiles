@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 
-ANDROID_SDK_HOME=$HOME/Android/Sdk
-ANDROID_PLATFOME_TOOLS=$ANDROID_SDK_HOME/platform-tools
+android_sdk_home=$HOME/Android/Sdk
+android_platform_tools=$android_sdk_home/platform-tools
 
 is_installed() {
-  if has sdkmanager && test -e $ANDROID_PLATFOME_TOOLS; then
+  if has sdkmanager && test -e $android_platform_tools; then
     return 0
   fi
   return 1
@@ -18,11 +18,11 @@ install_mac() { not_supported; }
 setting_common() {
   local target
   target=$HOME/.works.zsh
-  if grep $ANDROID_PLATFOME_TOOLS $target >&/dev/null; then
+  if grep $android_platform_tools $target >&/dev/null; then
     return
   fi
   cat <<EOF | cat_tee -a $target
-add_path $ANDROID_PLATFOME_TOOLS
+add_path $android_platform_tools
 EOF
   rm_dotpath
 }

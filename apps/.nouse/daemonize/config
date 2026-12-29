@@ -36,13 +36,7 @@ setup_wsl_conf() {
     log "Already $target exist."
     return
   fi
-  cat_wsl_conf |
-    if is_dry; then
-      log "==> Below settings will be generated to $target"
-      cat -
-    else
-      cat - | sudo tee $target >&/dev/null
-    fi
+  cat_wsl_conf | sudo_tee $target
 }
 
 cat_systemd_script() {
@@ -91,13 +85,7 @@ setup_systemd_script() {
     log "Already $target exist."
     return
   fi
-  cat_systemd_script |
-    if is_dry; then
-      log "==> Below settings will be generated to $target"
-      cat -
-    else
-      cat - | sudo tee $target >&/dev/null
-    fi
+  cat_systemd_script | sudo_tee $target
 }
 setting_wsl() {
   setup_wsl_conf
