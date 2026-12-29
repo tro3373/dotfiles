@@ -380,7 +380,8 @@ with_funcs() {
 }
 
 test_make_link_with_backup() {
-  local dir="${tmproot}/links dir"
+  # shellcheck disable=SC2016
+  local dir="${tmproot}/"'links $(touch pwned) "q"'
   mkdir -p "${dir}/src" "${dir}/other"
   ln -s "${dir}/src/" "${dir}/same"
   ln -s "${dir}/other" "${dir}/different"
@@ -397,6 +398,44 @@ EOF
     "${link_status} $(readlink "${dir}/new")|$(readlink "${dir}/same")|$(readlink "${dir}/different")|$(readlink "${dir}/file")"
   check "symlink: 退避するのは、違う先への symlink とファイルだけ" "different,file" \
     "$(dir_entries "${dir}/bkup" | tr , '\n' | sed 's/^[0-9.]*_//' | sort | paste -sd,)"
+  check "symlink: パスの中の \$(...) を実行しない" "" "$(find "${tmproot}" -name pwned)"
+}
+
+test_exe_argv() {
+  local out
+  # shellcheck disable=SC2016
+  out=$(with_funcs "${tmproot}" 2>&1 <<'EOF'
+exe_argv printf '[%s]' 'a  b' '$HOME' '*' "it's" ''
+exe_argv export KEPT='x y'
+printf '%s\n' "${KEPT}"
+EOF
+  )
+  check "exe_argv: 引数を渡されたまま実行し、export は今の shell に残る" "[a  b][\$HOME][*][it's][]x y" "${out}"
+
+  # shellcheck disable=SC2016
+  out=$(with_funcs "${tmproot}" 2>&1 <<'EOF'
+dry_run=1
+exe_argv touch 'a b' '$x' 'c\nd' plain
+EOF
+  )
+  out=$(sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9-]+ [0-9:]+ +//' <<<"${out}")
+  # shellcheck disable=SC2016
+  check "exe_argv: dry-run では、貼ってそのまま打てる形で表示する" 'touch a\ b \$x c\\nd plain' "${out}"
+}
+
+test_setup_dot_splits_args() {
+  local out
+  out=$(with_funcs "${tmproot}" 2>&1 <<'EOF'
+sudo() {
+  [[ $3 == git ]] && return
+  printf 'sudo %s %s %s' "${@:1:3}"
+  printf ' <%s>' "${@:4}"
+}
+setup_dot nobody-here '-m -e'
+EOF
+  )
+  check "setup_dot: 1 つにまとめて渡した setup の引数を分ける" \
+    "sudo -u nobody-here /home/nobody-here/.dot/bin/setup <-m> <-e>" "${out}"
 }
 
 test_dot_path() {
@@ -821,6 +860,8 @@ main() {
   test_7z_unsupported_ubuntu
   test_open_stdin
   test_make_link_with_backup
+  test_exe_argv
+  test_setup_dot_splits_args
   test_dot_path
   test_funcs_on_sd_card
   test_git_keeps_ssl_verification
