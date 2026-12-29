@@ -2,15 +2,14 @@
 
 readonly key_server=keyserver.ubuntu.com
 readonly _additional_arch=(
-  pacman-contrib # pacman cache clean
-  # reflector      # update mirrorlist tool
-  net-tools # deplicated. ifconfig, route, arp, netstat...
+  pacman-contrib
+  net-tools
   traceroute
   openbsd-netcat
-  inetutils # ifconfig, hostname, ping...
+  inetutils
   xsel
-  xorg-server-xvfb # for clipboard
-  libxfont2        # x11 font rasterisation library
+  xorg-server-xvfb
+  libxfont2
 )
 
 setup_timezone() {
@@ -19,14 +18,10 @@ setup_timezone() {
   if timedatectl | grep "Time zone" | grep "$val" >/dev/null; then
     return
   fi
-  exe_argv sudo timedatectl set-timezone $val # タイムゾーン設定
+  exe_argv sudo timedatectl set-timezone $val
 }
 
 cat_locale_conf() {
-  # LC_NUMERIC=en_US.UTF8
-  # LC_MONETARY=en_US.UTF8
-  # LC_PAPER=en_US.UTF8
-  # LC_MEASUREMENT=en_US.UTF8
   cat <<'EOF'
 LANG=en_US.UTF8
 LANGUAGE=en_US.UTF8
@@ -123,8 +118,6 @@ Server = https://ftp.halifax.rwth-aachen.de/archlinux/$repo/os/$arch
 EOF
 }
 
-# Mirrors | Arch Linux ARM
-# https://archlinuxarm.org/about/mirrors
 cat_pacman_mirrorlist_arm() {
   cat <<'EOF'
 ###########################
@@ -164,12 +157,9 @@ improve_pacman_millerlist() {
 }
 
 setup_pac_key() {
-  # システムに必要な鍵リングと、その鍵の一部を取得するためのサーバーの設定初期化
   exe_argv sudo pacman-key --init
   local populate_key=archlinux
   is_arm && populate_key=archlinuxarm
-  # Pacmanのキーリングを初期化
-  # Pacmanが使用する公開鍵の一覧をリポジトリから取得し、ローカルの鍵リングに追加
   exe_argv sudo pacman-key --populate $populate_key
 }
 
@@ -209,23 +199,16 @@ setup_gnupg() {
   exe_argv sudo pacman -Sy --noconfirm gnupg $keyring
   [[ $1 == norefresh ]] && return
   exe_argv sudo rm -f /var/lib/pacman/sync/*
-  # exe pacman-mirrors --continent Japan
   exe_argv sudo pacman -Syyu
   exe_argv sudo pacman-key --refresh-keys --keyserver $key_server
 }
-
-# refresh_pacman_keys() {
-#   exe sudo rm -r /etc/pacman.d/gnupg
-#   setup_pac_key
-#   setup_gnupg
-# }
 
 update_and_add_pacman_packages() {
   exe_argv sudo pacman -Syyu --noconfirm
   if [[ $# -ne 0 ]]; then
     exe_argv sudo pacman -S "$@" --noconfirm
   fi
-  exe_argv sudo pacman -Sc --noconfirm # delete all packages that not installed
+  exe_argv sudo pacman -Sc --noconfirm
 }
 
 improve_pacman_conf() {
@@ -246,7 +229,6 @@ improve_pacman_aria2() {
     return
   fi
   log "==> improving pacman conf to use aria2 .."
-  # fast pacman install
   exe_argv sudo pacman -S aria2 --noconfirm
   local settings_aria2c='XferCommand = /usr/bin/aria2c --allow-overwrite=true --continue=true --file-allocation=none --log-level=error --max-tries=2 --max-connection-per-server=2 --max-file-not-found=5 --min-split-size=5M --no-conf --remote-time=true --summary-interval=60 --timeout=5 --dir=/ --out %o %u'
   exe_argv sudo sed -i -e "s,^\(HoldPkg.*\),\1\n$settings_aria2c,g" /etc/pacman.conf
@@ -334,7 +316,6 @@ gen_network_eth0() {
   local _if=${3:-eth0}
   local _gw=$4
   local _dnses=$5
-  # local target=/etc/netctl/$_if
   local target=/etc/systemd/network/$_if.network
   if [[ -e $target ]] && grep "$_ip" "$target" >&/dev/null; then
     return
@@ -377,7 +358,6 @@ gen_network_wlan0() {
   local _if=${3:-wlan0}
   local _gw=$4
   local _dnses=$5
-  # local target=/etc/netctl/$_if
   local target=/etc/systemd/network/$_if.network
   if [[ -e $target ]] && grep "$_ip" "$target" >&/dev/null; then
     return

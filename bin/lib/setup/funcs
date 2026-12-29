@@ -14,35 +14,24 @@ bootstrapped_path=/etc/bootstrapped && readonly bootstrapped_path
 readonly _core_apps=(
   git curl bc lsof ssh tree rg zsh vim tmux tig
 )
-# ag pt anyenv nkf
 readonly _core_apps_additional=(
   nvim fzf gh home-manager npm go cargo docker
   sheldon ghq mmv jq yq
   bat exa unbuffer
   fastfetch htop gclip gomi ctags cwebp his
-  # apps for shell
   shellcheck shfmt
-  # apps for go
   gup goimports gosec staticcheck golangci-lint govulncheck
-  # apps for node
   ncu claude gemini codex
-  # apps for py
   ruff uv
-  # apps for lua
   stylua luarocks luacheck
-  # apps for yaml
   yamlfmt
-  # apps for terraform
   tfsec tflint
-  # apps for docker
   hadolint dockerfmt
-  # apps for tmux
   lazy-tmux
 )
 readonly _core_apps_additional_arch=(
   yay
 )
-# Dynamic Variables
 export debug=0
 export dry_run=1
 export tran=0
@@ -76,8 +65,6 @@ initialize_args() {
     [[ -z $1 ]] && break
     case "$1" in
       -h | --help) _usage && exit 0 ;;
-      #-f*|--file*) file=${1#*=} ;;
-      #-f|--file) shift && file=$1 ;;
       -e | --exec) dry_run=0 ;;
       -v | --view) view=1 ;;
       -f | --force) force=1 ;;
@@ -94,7 +81,7 @@ find_trans() {
   local trans_dir=$_setup_lib_dir/trans
   if [[ $1 == -l ]]; then
     find "$trans_dir"/ -maxdepth 1 -mindepth 1 -type f -exec basename {} \; |
-      grep -v -E "^funcs.*" # noneeded
+      grep -v -E "^funcs.*"
     return
   fi
   for arg in "$@"; do
@@ -109,7 +96,6 @@ setup_dot() {
   local _user=$1
   local _dstd=/home/$_user/.dot
   local _setup_args=()
-  # bootstrap は setup の引数を、空白で区切った 1 つの引数で受け取る
   read -ra _setup_args <<<"${*:2}"
   if [[ ! -e $_dstd ]]; then
     exe_argv sudo -u "$_user" git clone https://github.com/tro3373/dotfiles.git "$_dstd"
@@ -139,13 +125,8 @@ post_setup() {
 
 load_update_arg_apps() {
   dlog "=> No load_update_arg_apps defined."
-  # shellcheck disable=SC2034
   args=()
 }
-
-# not_supported() {
-#   log "=> Not supported"
-# }
 
 is_bootstrapped() { test -e $bootstrapped_path; }
 bootstrapped() { date | cat_tee $bootstrapped_path; }
@@ -159,8 +140,6 @@ show_dummy_warn_if_needed() {
   ilog "===================================================="
 }
 
-# log が使う ink の置き場を PATH に足す。
-# repo の中では bin、SD カードへ 1 つのディレクトリにコピーしたときは funcs の隣にある。
 init_export_path_if_possible() {
   local _dir
   for _dir in "$_setup_lib_dir/../.." "$_setup_lib_dir"; do
@@ -177,19 +156,16 @@ init_export_path_if_possible() {
 init_funcs() {
   set -e
   local _os=$1
-  # コンテナなど USER が無い環境では実行ユーザーから補う
   local _user=${2:-${USER:-$(id -un)}}
   [[ $_funcs_initialized -eq 1 ]] && return
   _funcs_initialized=1
 
   local _home=/home/$_user
   [[ $(uname) == "Darwin" ]] && _home=/Users/$_user
-  # root のホームは /home の下に無い
   [[ $_user == root ]] && _home=~root
   # lint-ignore: uppercase 子プロセスへ渡す環境変数
   export DOT_PATH=$_home/.dot
   export _backup_root="${DOT_PATH}/bkup/setup"
-  # 関数ロード
   init_export_path_if_possible
   init_detect_os
   set_default_install_command
@@ -197,9 +173,6 @@ init_funcs() {
 init_funcs "$@"
 
 _test() {
-  # default_apps
-  # default_apps |mapfile args
-  # args+=($(default_apps))
   read -r -a args < <(default_apps)
   for arg in "${args[@]}"; do
     echo "$arg"

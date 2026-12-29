@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
 
-# bin/setup のユニットテスト。
-# curl・nix・ghq を偽物に差し替え、一時 HOME で bin/setup を実行する。
-# - nix の installer と home-manager の bootstrap が何回走るか
-# - ghq の下に ~/.dot への symlink が張られるか
-# - OS 別の導入の失敗で止まるか
-# - DOT_PATH が実行ユーザーのホームの .dot を指すか
-# - 偽の app を置いた bin/setup のコピーで、依存の順番と、失敗した後の続行・最後の一覧
-
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir
 bin_dir=$(cd "${script_dir}/.." && pwd) && readonly bin_dir
 
@@ -320,13 +312,11 @@ test_7z_unsupported_ubuntu() {
   check "7z: 16.04 でない ubuntu では何も実行しない" "0 " "${status} $(ran)"
 }
 
-# $1 を USER にして funcs を読み込み、決まった DOT_PATH を出す
 dot_path_of() {
   # shellcheck disable=SC2016
   USER="$1" PATH="${base_path}" bash -c 'source "$1" "" "$USER" >/dev/null && echo "$DOT_PATH"' _ "${bin_dir}/lib/setup/funcs"
 }
 
-# create_sd が SD カードへ送るファイルを、同じように 1 つのディレクトリへ並べる
 copy_sd_files() {
   local ras_dir="${bin_dir}/lib/bootstrap/arch/ras" file
   mkdir -p "$1"
@@ -336,7 +326,6 @@ copy_sd_files() {
     source <(sed -n "/^readonly send_files=(/,/^)/p" "$1/create_sd")
     printf "%s\n" "${send_files[@]}"
   ' _ "${ras_dir}" | while read -r file; do
-    # pub と bootstrap.conf は使う人が置く
     [[ -e ${file} ]] && cp "${file}" "$1/"
   done
 }
@@ -367,7 +356,6 @@ sys.exit(subprocess.run(sys.argv[1:], stdin=theirs, timeout=20).returncode)
   check "stdin が閉じない socket でも、入力を待たずに終わる" "0" "${setup_status}"
 }
 
-# funcs を読み込んだ shell で、バックアップ先を $1 の下にして stdin の script を流す
 with_funcs() {
   # shellcheck disable=SC2016
   PATH="${base_path}" bash -c '
@@ -398,7 +386,7 @@ EOF
     "${link_status} $(readlink "${dir}/new")|$(readlink "${dir}/same")|$(readlink "${dir}/different")|$(readlink "${dir}/file")"
   check "symlink: 退避するのは、違う先への symlink とファイルだけ" "different,file" \
     "$(dir_entries "${dir}/bkup" | tr , '\n' | sed 's/^[0-9.]*_//' | sort | paste -sd,)"
-  check "symlink: パスの中の \$(...) を実行しない" "" "$(find "${tmproot}" -name pwned)"
+  check 'symlink: パスの中の $(...) を実行しない' "" "$(find "${tmproot}" -name pwned)"
 }
 
 test_exe_argv() {
@@ -544,7 +532,6 @@ reset_sandbox() {
   cp -R "${bin_dir}/setup" "${bin_dir}/lib" "${sandbox}/bin/"
 }
 
-# stdin を app $1 の config にする。step は FAKE_LOG に名前を書く
 put_app() {
   mkdir -p "${sandbox}/apps/$1"
   {

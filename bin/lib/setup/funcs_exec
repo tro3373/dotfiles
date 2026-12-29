@@ -19,7 +19,6 @@ exe_argv() {
 }
 
 # bin/gset を dry_run 設定を反映して実行する。
-# exe(eval) を経由しないので値のクォートをエスケープしなくてよい。
 gset_() {
   local _opts=()
   is_dry && _opts+=(-n)
@@ -36,11 +35,6 @@ cat_do() {
     log "===> the output will be pass to '$*'"
     return
   fi
-  # MEMO: This debug log not work
-  # log ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>"
-  # printf "> Executing: %s\n" "$*"
-  # log ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>"
-  # shellcheck disable=SC2294
   cat - | "$@" >/dev/null
 }
 
