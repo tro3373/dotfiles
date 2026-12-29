@@ -11,19 +11,11 @@ readonly _banner_top_end=2
 
 is_installed() { [[ -d $_ext_dir ]]; }
 
-install_common() { not_supported; }
 install_wsl() { not_supported; }
-install_msys() { not_supported; }
-install_cygwin() { not_supported; }
-install_mac() { not_supported; }
-install_ubuntu() { not_supported; }
-install_redhat() { not_supported; }
 
 install_arch() {
   def_install gnome-shell-extension-just-perfection-desktop
 }
-
-setting_common() { no_settings; }
 
 # Wayland の GNOME Shell は導入直後の拡張を再ログインまで認識せず、
 # gnome-extensions enable が失敗する。enabled-extensions へ直接足して次回ログインで有効にする。

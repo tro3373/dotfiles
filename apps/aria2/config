@@ -4,6 +4,7 @@ is_installed() {
   has aria2c
 }
 
+install_common() { install_via_os_default; }
 install_redhat() {
   def_install epel-release
   def_install aria2

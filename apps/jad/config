@@ -13,6 +13,7 @@ _install_common() {
     exe mv -v $f $HOME/bin
   done
 }
+install_common() { install_via_os_default; }
 install_arch() {
   install_via_os_default
 }

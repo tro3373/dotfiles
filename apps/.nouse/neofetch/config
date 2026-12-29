@@ -1,14 +1,8 @@
 #!/usr/bin/env bash
 
-install_common() { not_supported; }
 install_arch() {
   install_via_os_default
 }
-install_msys() { not_supported; }
-install_cygwin() { not_supported; }
-install_mac() { not_supported; }
-install_ubuntu() { not_supported; }
-install_redhat() { not_supported; }
 
 cat_neofetch_shell() {
   cat <<'EOF'
@@ -34,7 +28,6 @@ main() {
 main "$@"
 EOF
 }
-setting_common() { no_settings; }
 setting_arch() {
   local dst=/etc/profile.d/neofetch.sh
   [[ -e $dst ]] && return
@@ -42,25 +35,3 @@ setting_arch() {
   cat_neofetch_shell | sudo_tee "$dst"
   exe sudo chmod 775 "$dst"
 }
-setting_msys() { no_settings; }
-setting_cygwin() { no_settings; }
-setting_mac() { no_settings; }
-setting_ubuntu() { no_settings; }
-setting_redhat() { no_settings; }
-#is_installed
-#install_via_os_default
-#def_install
-#is_debug
-#is_dry
-#log
-#dlog
-#not_supported
-#make_link_dot2home
-#make_lnk_with_bkup
-#cd_work
-#make_work_if_needed
-#dl
-#dl_unzip
-#dl_untar
-#github
-#github_user_local

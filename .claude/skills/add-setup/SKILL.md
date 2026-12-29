@@ -22,8 +22,9 @@ bin/setup {name}       # デフォルトは dry-run。何が起きるか表示�
 bin/setup -e {name}    # -e/--exec で実際に実行
 ```
 
-雛形を手で作る場合も同じ構造でよい。
-`bin/newapp` は全 OS 関数を `not_supported` / `no_settings` で埋めた雛形を出すだけなので、必須ではない。
+`bin/newapp` を使わず、config を手で作ってもよい。
+雛形の中身は、OS 標準の pkg manager で入れる `install_common` の 1 行だけ。
+一部の OS にだけ対応する app では、この行を消して `install_{os}` を書く。
 
 ## config の仕組み
 
@@ -31,29 +32,39 @@ bin/setup -e {name}    # -e/--exec で実際に実行
   - 単体実行スクリプトではない。
 - 中身は `#!/usr/bin/env bash` + 関数定義のみ。**`main()` は書かない**。
   - editor/lint hook が「main が無い」と警告することがあるが、この形式では無視する（既存の全 config が同じ形）。
-- `bin/newapp` の雛形は全 OS 関数を `not_supported` / `no_settings` で埋めた状態。
-  - **やりたい所だけ中身を書く**。
-  - 未定義の関数は `bin/lib/setup/default` のデフォルトにフォールバックする。
+- **対応する OS の関数だけ書く**。`install_{os}` も `install_common` も無い OS は、未対応になる。
 
 ## 定義する関数
 
 | 関数 | 役割 |
 |---|---|
-| `install_common` | 全OS共通のインストール。まずこれを書く |
-| `install_arch` / `install_mac` / `install_ubuntu` / `install_wsl` / `install_msys` / `install_cygwin` / `install_redhat` | OS別に挙動を変えたいときだけ上書き |
+| `install_common` | `install_{os}` を書いていない OS のインストール。OS 標準の pkg manager に app 名と同じ名前のパッケージがあるなら `install_common() { install_via_os_default; }`。名前が違うなら `def_install {pkg}` |
+| `install_arch` / `install_mac` / `install_ubuntu` / `install_wsl` / `install_msys` / `install_cygwin` / `install_redhat` | その OS だけのインストール。1 つの OS にだけ対応する app は、`install_common` を書かずにこれだけ書く |
 | `setting_common` / `setting_{os}` | インストール後の設定（configファイル配置など） |
 | `install_depends` | 導入の前に要る app の名前を `echo` する。この config の app が導入済みなら、依存先を入れない |
 | `setting_depends` | 設定と実行時に要る app の名前を `echo` する。この config の app が導入済みでも、依存先を入れる |
 | `is_installed` | スキップ判定（default: `has_or_local_package "$app"`）。**install名 ≠ 実行コマンド名なら上書き**（後述） |
 
-非対応を明示するとき: `install_common() { not_supported; }` / `setting_common() { no_settings; }`
+対応しない OS を関数で書くのは、書かないと別の関数が走る OS だけ:
+
+- `install_common` があるのに、対応しない OS: `install_msys() { not_supported; }`
+  - `not_supported` は、未対応と表示し、その app の設定も飛ばす
+- `setting_common` があるのに、設定しない OS: `setting_msys() { no_settings; }`
+  - `no_settings` は、設定が無いと表示するだけ
+- `install_arch` などがあるのに、その OS の WSL では対応しないとき: `install_wsl() { not_supported; }`
 
 ### dispatch の挙動（重要）
 
-`bin/setup` は現在の OS に対応する関数を先に呼び、未定義なら共通版に落とす:
+`bin/setup` は、次の順で最初に見つかった関数を 1 つだけ呼ぶ:
 
-- install: `install_{os}` を試し、未定義（default にフォールバック）なら `install_common` を呼ぶ
-- setting: `setting_{os}` を試し、未定義なら `setting_common` を呼ぶ
+1. `install_{os}`
+   - WSL では `install_wsl`、無ければディストリビューションの関数 (`install_arch` など)
+2. `install_common`
+3. どちらも無ければ、未対応として何も入れず、設定もしない
+
+導入済みの app では、`-f` を付けない限り `install_*` を探さず、設定だけを行う。
+
+`setting_*` も同じ順で探す。どちらも無ければ何もしない。
 
 つまり **arch/mac だけ `install_*` を書き、共通の設定配置は `setting_common` に置く**のが定番（`setting_arch` を書かなくても `setting_common` が走る）。
 
@@ -146,7 +157,7 @@ config 内で `$app_dir`（= `apps/{name}`）を参照するときは shellcheck
 - `apps/ghq/config` … `go_install` 1行 + gitconfig 追記
 - `apps/wezterm/config` … arch=`def_install` / mac=`brew --cask` / `make_lnk_with_bkup` で `~/.config/wezterm` に配置。config を `~/.config` へ symlink する app の手本
 - `apps/sops/config` … `install_depends` で go と age を先に入れてから `go_install`
-- `apps/debtap/config` … arch 専用（他OSは `not_supported`）
+- `apps/debtap/config` … arch 専用（`install_arch` だけを書く）
 - `apps/nix/config` … `has` でべき等化 + `exe 'curl … | sh …'`
 
 ## 落とし穴

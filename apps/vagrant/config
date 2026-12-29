@@ -12,17 +12,12 @@ is_installed() {
     return 1
   fi
 }
-install_common() { not_supported; }
-install_arch() { not_supported; }
 install_msys() {
   exe scoop install vagrant
 }
-install_cygwin() { not_supported; }
 install_mac() {
   def_install --cask virtualbox vagrant
 }
-install_ubuntu() { not_supported; }
-install_redhat() { not_supported; }
 setting_common() {
   # check & upgrade virtualbox guest-tools auto
   # exe vagrant plugin install vagrant-vbguest
@@ -39,19 +34,3 @@ setting_cygwin() { no_settings; }
 setting_mac() { no_settings; }
 setting_ubuntu() { no_settings; }
 setting_redhat() { no_settings; }
-#install_via_os_default
-#def_install
-#is_debug
-#is_dry
-#log
-#dlog
-#not_supported
-#make_link_dot2home
-#make_lnk_with_bkup
-#cd_work
-#make_work_if_needed
-#dl
-#dl_unzip
-#dl_untar
-#github
-#github_user_local

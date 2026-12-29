@@ -4,17 +4,10 @@
 # redroid(bin/ad) のような H264 encode/decode の往復が無い。
 # 画面表示・アプリ起動は bin/wad 経由。
 
-install_common() { not_supported; }
 install_wsl() { not_supported; }
 install_arch() {
   install_via_os_default
 }
-install_msys() { not_supported; }
-install_cygwin() { not_supported; }
-install_mac() { not_supported; }
-install_ubuntu() { not_supported; }
-install_redhat() { not_supported; }
-setting_common() { no_settings; }
 setting_arch() {
   # 常駐させる。wad が起動の度に sudo systemctl start しなくて済む
   exe sudo systemctl enable --now waydroid-container.service

@@ -3,6 +3,7 @@
 readonly chrom_rdp_path=$HOME/.config/chrome-remote-desktop
 
 is_installed() { test -e "$chrom_rdp_path"; }
+install_common() { install_via_os_default; }
 install_arch() {
   def_install chrome-remote-desktop
 }

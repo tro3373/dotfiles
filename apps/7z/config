@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
 
-install_common() { not_supported; }
-install_arch() { not_supported; }
 install_msys() {
   exe scoop install 7zip
 }
-install_cygwin() { not_supported; }
-install_mac() { not_supported; }
 install_ubuntu() {
   local _ver
   _ver=$(lsb_release -r -s)
@@ -24,11 +20,3 @@ install_ubuntu() {
   exe sudo apt update
   exe sudo apt upgrade
 }
-install_redhat() { not_supported; }
-setting_common() { no_settings; }
-setting_arch() { no_settings; }
-setting_msys() { no_settings; }
-setting_cygwin() { no_settings; }
-setting_mac() { no_settings; }
-setting_ubuntu() { no_settings; }
-setting_redhat() { no_settings; }

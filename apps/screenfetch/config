@@ -23,4 +23,3 @@ install_common() {
 setting_common() {
   gen_profiled
 }
-

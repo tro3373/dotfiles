@@ -15,5 +15,3 @@ install_common() {
   #       home-manager switch --impure -b bak --flake ${DOT_PATH}/apps/home-manager#default
   exe "NIX_CONFIG='experimental-features = nix-command flakes' nix run github:nix-community/home-manager -- switch --impure -b bak --flake ${DOT_PATH}/apps/home-manager#default"
 }
-
-setting_common() { no_settings; }

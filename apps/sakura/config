@@ -4,8 +4,6 @@ is_installed() {
   # has sakura.exe
   has_scoop sakura-editor
 }
-install_common() { not_supported; }
-install_arch() { not_supported; }
 install_msys() {
   if ! has_scoop_bucket iyokan-jp; then
     ## For sakura-editor,winmerge-jp
@@ -13,32 +11,6 @@ install_msys() {
   fi
   exe scoop install sakura-editor
 }
-install_cygwin() { not_supported; }
-install_mac() { not_supported; }
-install_ubuntu() { not_supported; }
-install_redhat() { not_supported; }
-setting_common() { no_settings; }
-setting_arch() { no_settings; }
 setting_msys() {
   exe winln -q $WINHOME/scoop/apps/sakura-editor/current/sakura.exe
 }
-setting_cygwin() { no_settings; }
-setting_mac() { no_settings; }
-setting_ubuntu() { no_settings; }
-setting_redhat() { no_settings; }
-#install_via_os_default
-#def_install
-#is_debug
-#is_dry
-#log
-#dlog
-#not_supported
-#make_link_dot2home
-#make_lnk_with_bkup
-#cd_work
-#make_work_if_needed
-#dl
-#dl_unzip
-#dl_untar
-#github
-#github_user_local

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-install_common() { not_supported; }
 # keymap.toml の削除キーが bin/trash => gomi を使う
 setting_depends() {
   if is_arch || is_mac; then

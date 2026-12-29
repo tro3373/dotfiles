@@ -6,6 +6,7 @@ install_depends() {
   fi
 }
 
+install_common() { install_via_os_default; }
 install_arch() {
   _build_arch
   # _install_from_release_build

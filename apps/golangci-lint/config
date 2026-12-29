@@ -11,11 +11,3 @@ install_common() {
   # install_via_os_default
   go_install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
 }
-setting_common() { no_settings; }
-setting_wsl() { no_settings; }
-setting_arch() { no_settings; }
-setting_msys() { no_settings; }
-setting_cygwin() { no_settings; }
-setting_mac() { no_settings; }
-setting_ubuntu() { no_settings; }
-setting_redhat() { no_settings; }

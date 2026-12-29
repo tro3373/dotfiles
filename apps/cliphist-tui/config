@@ -7,19 +7,11 @@ readonly _watch_service=cliphist-x11-watch.service
 readonly _key_name="Clipboard History"
 readonly _key_binding="<Super>v"
 
-install_common() { not_supported; }
 install_wsl() { not_supported; }
-install_msys() { not_supported; }
-install_cygwin() { not_supported; }
-install_mac() { not_supported; }
-install_ubuntu() { not_supported; }
-install_redhat() { not_supported; }
 
 install_arch() {
   def_install cliphist cliphist-tui-git chafa wl-clipboard xclip clipnotify-git
 }
-
-setting_common() { no_settings; }
 
 setting_arch() {
   make_link_to_bin cliphist-x11-watch

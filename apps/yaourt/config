@@ -10,7 +10,6 @@ Server = http://repo.archlinux.fr/$endpoint_part
 
 EOF
 }
-install_common() { not_supported; }
 install_arch() {
   if ! cat </etc/pacman.conf | grep repo.archlinux.fr >&/dev/null; then
     cat_aur_pac_conf |
@@ -45,16 +44,3 @@ install_arch() {
 #   fi
 #   yaourt -Syua --noconfirm
 # }
-
-install_msys() { not_supported; }
-install_cygwin() { not_supported; }
-install_mac() { not_supported; }
-install_ubuntu() { not_supported; }
-install_redhat() { not_supported; }
-setting_common() { no_settings; }
-setting_arch() { no_settings; }
-setting_msys() { no_settings; }
-setting_cygwin() { no_settings; }
-setting_mac() { no_settings; }
-setting_ubuntu() { no_settings; }
-setting_redhat() { no_settings; }
