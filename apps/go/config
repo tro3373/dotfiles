@@ -91,6 +91,7 @@ EOF
 # setting_mac()    { not_supported; }
 setting_ubuntu() {
   if ! is_dry && ! has go; then
+    # lint-ignore: uppercase PATH は環境変数
     export PATH="$usr_local_go/bin:$PATH"
   fi
   exe "echo 'add_path $usr_local_go/bin' >> ~/.works.zsh"

@@ -14,9 +14,9 @@ install_depends() {
 is_installed() {
   if is_mac; then
     test -e "$HOME/$mac_cmd"
-  else
-    test -e "$HOME/$def_cmd"
+    return
   fi
+  test -e "$HOME/$def_cmd"
 }
 
 install_common() {
@@ -57,15 +57,18 @@ cat_bin_cmd() {
   cat <<EOF
 #!/bin/bash
 
-set -e
-
-_cmd="\$HOME/$def_cmd"
-if os mac; then
-  _cmd="\$HOME/$mac_cmd"
-elif os orb; then
-  _cmd="\$HOME/mac/$mac_cmd"
-fi
-nohup "\$_cmd" "\$@" >&/tmp/$app.log &
+main() {
+  set -e
+  local _cmd="\$HOME/$def_cmd"
+  if os mac; then
+    _cmd="\$HOME/$mac_cmd"
+  fi
+  if os orb; then
+    _cmd="\$HOME/mac/$mac_cmd"
+  fi
+  nohup "\$_cmd" "\$@" >&/tmp/$app.log &
+}
+main "\$@"
 EOF
 }
 

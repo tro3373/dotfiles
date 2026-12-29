@@ -38,9 +38,11 @@ cat_bin_cmd() {
   cat <<EOF
 #!/bin/bash
 
-set -e
-
-nohup "$_cmd" "\$@" >&/tmp/$app.log &
+main() {
+  set -e
+  nohup "$_cmd" "\$@" >&/tmp/$app.log &
+}
+main "\$@"
 EOF
 }
 

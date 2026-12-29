@@ -240,7 +240,6 @@ print_depends() (
 
 is_requested() { [[ " ${args[*]} " == *" $1 "* ]]; }
 
-# 依存を先に並べた順で plan に積む
 plan_app() {
   local app=$1 trail="${2:-}$1" dep
   if [[ ${visits[$app]:-} == visiting ]]; then
