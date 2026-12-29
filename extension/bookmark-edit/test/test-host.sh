@@ -34,10 +34,14 @@ def receive(proc):
     return json.loads(proc.stdout.read(size))
 
 
-def start(profile):
-    proc = subprocess.Popen([HOST], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    send(proc, {"type": "hello", "profile": profile})
+def launch(first, env=None):
+    proc = subprocess.Popen([HOST], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
+    send(proc, first)
     return proc
+
+
+def start(profile):
+    return launch({"type": "hello", "profile": profile})
 
 
 def connect(path):
@@ -141,9 +145,7 @@ fake.chmod(0o755)
 
 def start_terminal(**extra):
     env = {**os.environ, "PATH": f"{fake_bin}:{os.environ['PATH']}", "TMUX": "x"}
-    proc = subprocess.Popen([HOST], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
-    send(proc, {"type": "terminal", "profile": "a@example.com", "cols": 91, "rows": 17, **extra})
-    return proc
+    return launch({"type": "terminal", "profile": "a@example.com", "cols": 91, "rows": 17, **extra}, env)
 
 
 def output_until(proc, mark):

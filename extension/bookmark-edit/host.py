@@ -224,7 +224,7 @@ def wait_for_bridge(path: Path) -> None:
         time.sleep(0.05)
 
 
-def serve_terminal(profile: str, hello: dict[str, Any]) -> None:
+def serve_terminal(profile: str, bridge: Path, hello: dict[str, Any]) -> None:
     extra = [str(Path(entry).expanduser()) for entry in EXTRA_PATH]
     path = os.pathsep.join([os.environ.get("PATH", os.defpath), *extra])
     executable = shutil.which("nvim", path=path)
@@ -233,7 +233,7 @@ def serve_terminal(profile: str, hello: dict[str, Any]) -> None:
             encode({"type": "exit", "code": 127, "message": "nvim が見つかりません"})
         )
         return
-    wait_for_bridge(socket_path(profile))
+    wait_for_bridge(bridge)
     master, slave = pty.openpty()
     resize(master, hello)
     nvim = spawn_nvim(executable, path, profile, slave)
@@ -256,7 +256,7 @@ def main() -> None:
         serve_bookmarks(path)
         return
     if hello.get("type") == "terminal":
-        serve_terminal(profile, hello)
+        serve_terminal(profile, path, hello)
         return
     raise RuntimeError("expected a hello or terminal message")
 

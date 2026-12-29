@@ -92,20 +92,16 @@ async function launch(userDataDir, env) {
     return targetInfos.find((t) => t.type === 'service_worker' && t.url.includes(EXTENSION_ID));
   });
   const { sessionId } = await send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
-  const evaluate = async (body) => {
-    const reply = await send(
-      'Runtime.evaluate',
-      { expression: `(async () => { ${body} })()`, awaitPromise: true, returnByValue: true },
-      sessionId,
-    );
+  const run = async (session, expression) => {
+    const reply = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, session);
     if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception.description);
     return reply.result.value;
   };
+  const evaluate = (body) => run(sessionId, `(async () => { ${body} })()`);
   const openTab = async (url) => {
     const { targetId } = await send('Target.createTarget', { url });
     const page = await send('Target.attachToTarget', { targetId, flatten: true });
-    const read = async (expression) =>
-      (await send('Runtime.evaluate', { expression, returnByValue: true }, page.sessionId)).result.value;
+    const read = (expression) => run(page.sessionId, expression);
     return {
       url: () => read('location.href'),
       title: () => read('document.title'),

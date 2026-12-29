@@ -56,14 +56,12 @@ function receive(message) {
 async function start() {
   const { host, profile } = await chrome.runtime.sendMessage({ type: 'connect' });
   const port = chrome.runtime.connectNative(host);
-  let exited = false;
   port.onMessage.addListener((message) => {
-    exited ||= message.type === 'exit';
     receive(message);
+    if (message.type === 'exit') port.disconnect();
   });
   port.onDisconnect.addListener(() => {
     const reason = chrome.runtime.lastError?.message ?? '';
-    if (exited) return;
     stop(`nvim につながりません: ${reason}\n端末の nvim で :ChromeBookmarks を実行し、登録を確認してください`);
   });
   port.postMessage({ type: 'terminal', profile, cols: terminal.cols, rows: terminal.rows });

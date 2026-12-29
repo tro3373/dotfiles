@@ -123,7 +123,7 @@ https://no-title.example/
 | 上を満たしても接続できない | `chrome://extensions` の「Service Worker」の console のエラー |
 | Chrome の画面に「nvim が見つかりません」 | `nvim` の場所が Chrome の `PATH` にあるか。端末と Chrome で `PATH` が違うことがある |
 | 「保存の結果が分かりません」 | `:e!` で現在の内容を確認し、足りなければ backup から復元 |
-| 「request is ... over the ... byte limit」 | `:w` は変更の量によらずブックマーク全件を送る。全件の量が Chrome の message の上限を超えていて、編集を何回かの `:w` に分けても反映不可。Chrome の画面で減らしてから開き直す |
+| 「request is ... over the ... byte limit」 | `:w` は変更の量によらずブックマーク全件を送る。全件の量が Chrome の message の上限を超えていて、編集を何回かの `:w` に分けても反映不可。`chrome://extensions` で拡張を無効にし、`chrome://bookmarks` で減らしてから有効に戻す |
 
 ## 開発
 
