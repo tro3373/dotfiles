@@ -54,7 +54,6 @@ git config --global core.fscache true
 git config --global core.filemode true
 git config --global core.autocrlf false
 git config --global color.ui auto
-git config --global http.sslverify false
 git config --global push.default simple
 git config --global pull.rebase true
 git config --global rerere.enabled true
@@ -89,10 +88,18 @@ git config --global alias.sync-head "remote set-head origin --auto"
 EOF
 }
 
+enable_ssl_verification() {
+  if [[ $(git config --global --type=bool --get http.sslverify) == false ]]; then
+    exe git config --global --unset-all http.sslverify
+  fi
+}
+
 setting_common() {
+  make_dir_if_needed "${HOME}/.config"
   # shellcheck disable=SC2154
   make_lnk_with_bkup "$app_dir/git" "${HOME}/.config/git"
   make_link_dot2home
+  enable_ssl_verification
   local usrn=0 mail=0
   # Read from fd 3: log reads stdin when it is a pipe and would swallow the remaining lines
   while read -r line <&3; do

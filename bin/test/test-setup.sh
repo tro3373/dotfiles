@@ -6,6 +6,7 @@
 # - ghq の下に ~/.dot への symlink が張られるか
 # - OS 別の導入の失敗で止まるか
 # - DOT_PATH が実行ユーザーのホームの .dot を指すか
+# - git の証明書の検証を無効にする設定が残らないか
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir
 bin_dir=$(cd "${script_dir}/.." && pwd) && readonly bin_dir
@@ -328,6 +329,26 @@ test_dot_path() {
   check "USER が空なら実行ユーザーの DOT_PATH になる" "$(dot_path_of "${me}")" "$(dot_path_of "")"
 }
 
+git_ssl_config() { git config --file "${fake_home}/.gitconfig" --get-regexp '^http\..*sslverify$' | paste -sd,; }
+
+test_git_keeps_ssl_verification() {
+  reset_home
+  run_setup git
+  check "git: 新しい HOME では http.sslverify を設定しない" "0 " "${status} $(git_ssl_config)"
+
+  reset_home
+  git config --file "${fake_home}/.gitconfig" http.sslverify false
+  git config --file "${fake_home}/.gitconfig" http.https://self-signed.example.sslverify false
+  run_setup git
+  check "git: 全体の false だけを外し、URL ごとの設定は残す" \
+    "0 http.https://self-signed.example.sslverify false" "${status} $(git_ssl_config)"
+
+  reset_home
+  git config --file "${fake_home}/.gitconfig" http.sslverify true
+  run_setup git
+  check "git: 全体の true は残す" "0 http.sslverify true" "${status} $(git_ssl_config)"
+}
+
 main() {
   local pass=0 fail=0 status=0
   local tmproot
@@ -357,6 +378,7 @@ main() {
   test_configs_parse
   test_7z_unsupported_ubuntu
   test_dot_path
+  test_git_keeps_ssl_verification
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
