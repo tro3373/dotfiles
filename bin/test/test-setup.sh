@@ -6,7 +6,7 @@
 # - ghq の下に ~/.dot への symlink が張られるか
 # - OS 別の導入の失敗で止まるか
 # - DOT_PATH が実行ユーザーのホームの .dot を指すか
-# - 偽の app を置いた bin/setup のコピーで、書いていない hook の扱い・依存の順番と、失敗した後の続行・最後の一覧
+# - 偽の app を置いた bin/setup のコピーで、依存の順番と、失敗した後の続行・最後の一覧
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir
 bin_dir=$(cd "${script_dir}/.." && pwd) && readonly bin_dir
