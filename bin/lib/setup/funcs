@@ -117,39 +117,6 @@ check_root() {
   elog "Permission denied."
   exit 1
 }
-ink() {
-  local stdin=
-  if [[ -p /dev/stdin || -f /dev/stdin ]]; then
-    stdin="$(cat <&0)"
-  fi
-  if [[ $# -eq 0 && -z $stdin ]]; then
-    return
-  fi
-
-  local open="\033["
-  local close="${open}0m"
-  export black="0;30m"
-  export red="1;31m"
-  export green="1;32m"
-  export yellow="1;33m"
-  export blue="1;34m"
-  export purple="1;35m"
-  export cyan="1;36m"
-  export gray="0;37m"
-  export white="0m"
-
-  local text="$stdin$*"
-  local color="0m"
-
-  case $1 in
-    black | red | green | yellow | blue | purple | cyan | gray | white)
-      eval color="\$$1"
-      text="$stdin${*:2}"
-      ;;
-  esac
-
-  printf "%b%b%s%b\n" "${open}" "${color}" "${text}" "${close}" 1>&2
-}
 _usage() {
   if type -t usage; then
     usage 0
@@ -784,22 +751,20 @@ show_dummy_warn_if_needed() {
   ilog "===================================================="
 }
 
+# log が使う ink の置き場を PATH に足す。
+# repo の中では bin、SD カードへ 1 つのディレクトリにコピーしたときは funcs の隣にある。
 init_export_path_if_possible() {
-  local _script_dir
-  _script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd)
-  # カレントではなく funcs 自身の位置で git repo 判定する(.dot 外から起動されても PATH を通す)
-  local _git_root
-  _git_root=$(cd "$_script_dir" && git rev-parse --show-toplevel 2>/dev/null) || _git_root=
-  if [[ -n $_git_root ]]; then
-    local _com_script_dir=$_git_root/bin
-    if [[ -e $_com_script_dir ]]; then
-      if ! echo ":$PATH:" | grep ":$_com_script_dir:" >&/dev/null; then
-        ilog "=> init_funcs Exporting PATH env the path $_com_script_dir.."
-        # lint-ignore: uppercase PATH は環境変数
-        export PATH=$_com_script_dir:$PATH
-      fi
-    fi
-  fi
+  local _script_dir _dir
+  _script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+  for _dir in "$_script_dir/../.." "$_script_dir"; do
+    [[ ! -x $_dir/ink ]] && continue
+    _dir=$(cd "$_dir" && pwd)
+    [[ ":$PATH:" == *":$_dir:"* ]] && return
+    # lint-ignore: uppercase PATH は環境変数
+    export PATH=$_dir:$PATH
+    ilog "=> init_funcs Exporting PATH env the path $_dir.."
+    return
+  done
 }
 
 init_detect_os() {

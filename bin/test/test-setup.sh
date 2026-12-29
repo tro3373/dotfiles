@@ -326,6 +326,47 @@ dot_path_of() {
   USER="$1" PATH="${base_path}" bash -c 'source "$1" "" "$USER" >/dev/null && echo "$DOT_PATH"' _ "${bin_dir}/lib/setup/funcs"
 }
 
+# create_sd が SD カードへ送るファイルを、同じように 1 つのディレクトリへ並べる
+copy_sd_files() {
+  local ras_dir="${bin_dir}/lib/bootstrap/arch/ras" file
+  mkdir -p "$1"
+  # shellcheck disable=SC2016
+  bash -c '
+    script_dir=$1
+    source <(sed -n "/^readonly send_files=(/,/^)/p" "$1/create_sd")
+    printf "%s\n" "${send_files[@]}"
+  ' _ "${ras_dir}" | while read -r file; do
+    # pub と bootstrap.conf は使う人が置く
+    [[ -e ${file} ]] && cp "${file}" "$1/"
+  done
+}
+
+test_funcs_on_sd_card() {
+  local sd_dir="${tmproot}/sd card"
+  copy_sd_files "${sd_dir}"
+  local out sd_status=0
+  # shellcheck disable=SC2016
+  out=$(PATH=/usr/bin:/bin bash -c '
+    source "$1/funcs" arch archuser >/dev/null 2>&1
+    source "$1/funcs_arch"
+    log "a b" 2>&1
+    exe false x 2>&1
+  ' _ "${sd_dir}" | sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9-]+ [0-9:]+ +//' | paste -sd,) || sd_status=$?
+  check "SD カードへ送るファイルだけで共通関数を読めて、ログも出る" "0 a b,false x" "${sd_status} ${out}"
+}
+
+test_open_stdin() {
+  reset_sandbox
+  put_installing_app app-leaf
+  local setup_status=0
+  HOME="${fake_home}" PATH="${base_path}" python3 -c '
+import socket, subprocess, sys
+ours, theirs = socket.socketpair()
+sys.exit(subprocess.run(sys.argv[1:], stdin=theirs, timeout=20).returncode)
+  ' "${sandbox}/bin/setup" -e app-leaf >/dev/null 2>&1 || setup_status=$?
+  check "stdin が閉じない socket でも、入力を待たずに終わる" "0" "${setup_status}"
+}
+
 test_dot_path() {
   local home_base=/home me
   [[ $(uname) == "Darwin" ]] && home_base=/Users
@@ -746,7 +787,9 @@ main() {
   test_wsl_ubuntu_runs_os_hook_only
   test_configs_parse
   test_7z_unsupported_ubuntu
+  test_open_stdin
   test_dot_path
+  test_funcs_on_sd_card
   test_git_keeps_ssl_verification
   test_code_on_mac_uses_bundled_cli
   test_listed_apps_exist

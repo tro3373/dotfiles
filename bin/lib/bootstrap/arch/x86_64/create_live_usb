@@ -92,6 +92,6 @@ main() {
   write_to_usb "$@"
 
   show_dummy_warn_if_needed
-  ink green "Done!"
+  echo "Done!" | ink green
 }
 main "$@"

@@ -12,6 +12,7 @@ readonly send_files=(
   "$script_dir/../bootstrap"
   "$script_dir/../../../setup/funcs"
   "$script_dir/../../../setup/funcs_arch"
+  "$script_dir/../../../../ink"
   "$script_dir/pub"
   "$script_dir/start_bootstrap"
   "$script_dir/bootstrap.conf"
