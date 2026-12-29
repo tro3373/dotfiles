@@ -367,6 +367,38 @@ sys.exit(subprocess.run(sys.argv[1:], stdin=theirs, timeout=20).returncode)
   check "stdin が閉じない socket でも、入力を待たずに終わる" "0" "${setup_status}"
 }
 
+# funcs を読み込んだ shell で、バックアップ先を $1 の下にして stdin の script を流す
+with_funcs() {
+  # shellcheck disable=SC2016
+  PATH="${base_path}" bash -c '
+    source "$1" "" "$USER" >/dev/null
+    dry_run=0
+    _backup_root=$2/bkup
+    cd "$2"
+    source /dev/stdin
+  ' _ "${bin_dir}/lib/setup/funcs" "$1"
+}
+
+test_make_link_with_backup() {
+  local dir="${tmproot}/links dir"
+  mkdir -p "${dir}/src" "${dir}/other"
+  ln -s "${dir}/src/" "${dir}/same"
+  ln -s "${dir}/other" "${dir}/different"
+  echo old >"${dir}/file"
+  local link_status=0
+  with_funcs "${dir}" >/dev/null 2>&1 <<'EOF' || link_status=$?
+make_lnk_with_bkup "$PWD/src" "$PWD/new"
+make_lnk_with_bkup "$PWD/src" "$PWD/same"
+make_lnk_with_bkup "$PWD/src" "$PWD/different"
+make_lnk_with_bkup "$PWD/src" "$PWD/file"
+EOF
+  check "symlink: 無ければ張り、同じ先なら残し、違う先とファイルは張り直す" \
+    "0 ${dir}/src|${dir}/src/|${dir}/src|${dir}/src" \
+    "${link_status} $(readlink "${dir}/new")|$(readlink "${dir}/same")|$(readlink "${dir}/different")|$(readlink "${dir}/file")"
+  check "symlink: 退避するのは、違う先への symlink とファイルだけ" "different,file" \
+    "$(dir_entries "${dir}/bkup" | tr , '\n' | sed 's/^[0-9.]*_//' | sort | paste -sd,)"
+}
+
 test_dot_path() {
   local home_base=/home me
   [[ $(uname) == "Darwin" ]] && home_base=/Users
@@ -788,6 +820,7 @@ main() {
   test_configs_parse
   test_7z_unsupported_ubuntu
   test_open_stdin
+  test_make_link_with_backup
   test_dot_path
   test_funcs_on_sd_card
   test_git_keeps_ssl_verification

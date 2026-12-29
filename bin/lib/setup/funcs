@@ -244,21 +244,7 @@ make_link_to_bin() {
   make_lnk_with_bkup "$app_dir/$name" "$target"
 }
 
-# 同じリンクかどうか
-is_same_link() {
-  local src1=$1
-  local src2=$2
-  if [ "$src1" = "$src2" ]; then
-    return 1
-  fi
-  if [ "$src1/" = "$src2" ]; then
-    return 1
-  fi
-  if [ "$src1" = "$src2/" ]; then
-    return 1
-  fi
-  return 0
-}
+is_same_link() { [[ ${1%/} == "${2%/}" ]]; }
 
 # $1のファイルを$2へリンクを作成する
 make_lnk_with_bkup() {
@@ -296,8 +282,10 @@ need_backup_lnk() {
     # dlog "  => Already linked. Skip it. path=${lnk}"
     # 他ファイルへのリンクなのでバックアップする
     # dlog "  => Not match link. backup it. old link is ${fullpath_lnk} => new link is ${fullpath_src}"
-    is_same_link "$fullpath_lnk" "$fullpath_src"
-    return
+    if is_same_link "$fullpath_lnk" "$fullpath_src"; then
+      return 1
+    fi
+    return 0
   fi
   if [ -d "${lnk}" ]; then
     # ディレクトリはバックアップする
