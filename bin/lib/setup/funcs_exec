@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+
+# 引数を 1 つの文字列にして eval する。パイプやリダイレクトなど、シェルの構文が要るときだけ使う。
+exe() {
+  local cmd="$*"
+  is_dry && log "   $cmd" && return
+  dlog "===> Executing: $cmd"
+  eval "$cmd" || (echo "===> Failed..... Executing $cmd" && exit 1)
+}
+
+# 引数を解釈し直さず、渡されたまま実行する。
+exe_argv() {
+  local cmd
+  cmd=$(printf '%q ' "$@")
+  cmd=${cmd% }
+  is_dry && log "   ${cmd//\\/\\\\}" && return
+  dlog "===> Executing: ${cmd//\\/\\\\}"
+  "$@" || (echo "===> Failed..... Executing $cmd" && exit 1)
+}
+
+# bin/gset を dry_run 設定を反映して実行する。
+# exe(eval) を経由しないので値のクォートをエスケープしなくてよい。
+gset_() {
+  local _opts=()
+  is_dry && _opts+=(-n)
+  gset "${_opts[@]}" "$@"
+}
+
+gsettings_if_needed() {
+  gset_ set "$@"
+}
+
+cat_do() {
+  if is_dry; then
+    cat -
+    log "===> the output will be pass to '$*'"
+    return
+  fi
+  # MEMO: This debug log not work
+  # log ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>"
+  # printf "> Executing: %s\n" "$*"
+  # log ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>"
+  # shellcheck disable=SC2294
+  cat - | "$@" >/dev/null
+}
+
+cat_you_need_to() {
+  log "===> Add below to '$*' if needed"
+  cat -
+  log "------------------------------------"
+}
+
+cat_tee() {
+  cat_do tee "$@"
+}
+
+sudo_tee() {
+  cat_do sudo tee "$@"
+}

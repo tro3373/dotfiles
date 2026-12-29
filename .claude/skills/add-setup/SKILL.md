@@ -124,11 +124,14 @@ install_common() {
 }
 ```
 
-## ヘルパー早見表（定義は `bin/lib/setup/funcs`）
+## ヘルパー早見表
+
+定義は `bin/lib/setup/funcs_{役割}` にある（例: symlink は `funcs_link`、ダウンロードは `funcs_download`）。`funcs` がまとめて読み込むので、config で source しない。
 
 | ヘルパー | 用途 |
 |---|---|
 | `exe 'cmd'` | 実行ラッパー。中身は `eval "$*"`。dry-run 時はログ表示のみで実行しない。パイプ可。`exe export FOO=1` も可（eval なので現在シェルに残る） |
+| `exe_argv cmd args...` | 引数を渡されたまま実行する。dry-run 時はログ表示のみ。パスや URL など、空白や記号を含みうる値を渡すときに使う。パイプ・リダイレクト・`&&` は使えない |
 | `has {cmd}` | `command -v`。べき等判定に使う |
 | `is_dry` `is_arch` `is_mac` `is_wsl` `is_ubuntu` `is_redhat` `is_win` `is_arm` | 環境判定 |
 | `def_install {pkg}` / `install_via_os_default` | OS標準の pkg manager で入れる（pacman/yay / brew / apt…） |

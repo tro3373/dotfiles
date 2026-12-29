@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+
+make_work_if_needed() {
+  # shellcheck disable=SC2154
+  make_dir_if_needed "$workdir"
+}
+
+cd_work() {
+  make_work_if_needed
+  exe_argv cd "$workdir"
+}
+
+github_latest_release_tag() {
+  local _repo="$1"
+  # curl -fsSL "https://github.com/$_repo/tags" |
+  #   grep -E "href=\"/$_repo/releases/tag/" |
+  #   grep /tag/v |
+  #   head -1 |
+  #   sed -e 's,^.*href=,,g' |
+  #   cut -d\" -f2 |
+  #   sed -e "s,/$_repo/releases/tag/,,g"
+  gh release view --repo "$_repo" --json tagName -q .tagName
+}
+
+dl_gh_release() {
+  local _repo="$1"
+  local _ver="$2"
+  local _def_filter
+  _def_filter="*$(get_platform)_$(get_arch).tar.gz"
+  local _filter="${3:-$_def_filter}"
+  if [[ $_ver == latest ]]; then
+    _ver=$(github_latest_release_tag "$_repo")
+  fi
+  cd_work
+  # 最新リリースのアーカイブ（例: asdf.tar.gz）をダウンロード
+  exe_argv gh release download --clobber "$_ver" --repo "$_repo" --pattern "$_filter"
+}
+
+# TODO: gh release download -R suzuki-shunsuke/tfcmt v4.14.4 -p tfcmt_linux_amd64.tar.gz
+_github() {
+  local dst="$1"
+  local url="$2"
+  local tag="$3"
+  local _sudo=""
+  if ! is_win && [[ $dst =~ /usr/local/?.* ]]; then
+    _sudo="sudo"
+  fi
+  local repo_name="${url##*/}"
+  repo_name="${repo_name%%\.git}"
+  local _path="$dst/$repo_name"
+  if [[ -n $_sudo ]]; then
+    if ! git config --global --get-all safe.directory | grep -e "^$_path$" >&/dev/null; then
+      exe_argv git config --global --add safe.directory "$_path"
+    fi
+  fi
+  _git_pull_or_clone "$_sudo" "$url" "$_path"
+  if [[ -z $tag ]]; then
+    if ! is_dry; then
+      local tag
+      tag=$(git tag --list | tail -1 2>/dev/null)
+    fi
+    if [[ -z $tag ]]; then
+      return
+    fi
+  fi
+  if ! is_dry; then
+    local now_branch
+    now_branch=$(git branch | grep -E "\*" | tr -d "*" | tr -d " ")
+  fi
+  if [[ -n $now_branch && $now_branch != "$tag" ]]; then
+    log "==> Git check outing $tag .."
+    exe_argv $_sudo git checkout -b "$tag" "$tag"
+  fi
+}
+
+# shellcheck disable=SC2086 # _sudo は空のとき引数から消すため unquoted
+_git_pull_or_clone() {
+  local _sudo=$1
+  local url=$2
+  local _path=$3
+  if [[ -e $_path ]]; then
+    exe_argv cd "$_path"
+    if ! git rev-parse '@{upstream}' >&/dev/null; then
+      log "==> Git fetching (the current branch has no upstream) .."
+      exe_argv $_sudo git fetch --tags
+      return
+    fi
+    log "==> Git pull rebasing .."
+    exe_argv $_sudo git pull --rebase
+    return
+  fi
+  # ignore depth 1 option because tag info not readable
+  # exe $_sudo git clone --depth 1 "$url" $_path
+  log "==> Git cloning $url .."
+  exe_argv $_sudo git clone "$url" "$_path"
+  exe_argv cd "$_path"
+}
+
+github_user_local() {
+  _github /usr/local/src "$@"
+}
+
+github() {
+  _github "$workdir" "$@"
+}
+
+dl() {
+  local _url="$1"
+  local _dst="$2"
+  if [[ -e $_dst ]] && [[ ! -d $_dst ]]; then
+    dlog "Already exists file $_dst"
+    return
+  fi
+  if [[ $# -eq 1 ]]; then
+    ! is_dry && log "===> Downloading from $_url"
+    if has curl; then
+      exe_argv curl -fLO "$_url"
+      return
+    fi
+    exe_argv wget "$_url"
+    return
+  fi
+  ! is_dry && log "===> Downloading from $_url to $_dst"
+  if has curl; then
+    exe_argv curl -fL "$_url" -o "$_dst"
+    return
+  fi
+  exe_argv wget "$_url" -O "$_dst"
+}
+
+is_empty_dir() {
+  local _count
+  _count=$(find "$1"/ -type d -empty 2>/dev/null | wc -l)
+  test "$_count" -eq 1
+}
+
+dl_untar() {
+  local url dst strip _fname _sudo _tar_opts
+  url="$1"
+  _fname="${url##*/}"
+  dst="${2:-$workdir/${_fname%%.*}}"
+  _sudo=""
+  if ! is_win && [[ $dst =~ /usr/local/?.* ]]; then
+    _sudo="sudo"
+  fi
+  strip=${3:-1}
+  [[ -z $_fname ]] && _fname=dl.tgz
+  cd_work
+  dl "$url" "$_fname"
+  if [[ ! -e $dst ]]; then
+    exe_argv $_sudo mkdir -p "$dst"
+  fi
+  if is_empty_dir "$dst"; then
+    _tar_opts=xvfpz
+    [[ $_fname =~ \.tbz$ ]] && _tar_opts=xvfpj
+    # [[ $_fname =~ \.tgz$ ]] && _tar_opts=xvfpz
+    # [[ $_fname =~ \.tar$ ]] && _tar_opts=xvf
+    # [[ $_fname =~ \.tar\.gz$ ]] && _tar_opts=xvfpz
+    # [[ $_fname =~ \.tar\.bz2$ ]] && _tar_opts=xvjfp
+    # [[ $_fname =~ \.tar\.xz$ ]] && _tar_opts=xvJfp
+    # [[ $_fname =~ \.tar\.Z$ ]] && _tar_opts=xvZfp
+    # [[ $_fname =~ \.zip$ ]] && _tar_opts=xvfp
+    # shellcheck disable=SC2086 # _sudo は空のとき引数から消す
+    exe_argv $_sudo tar "$_tar_opts" "$_fname" -C "$dst" --strip-components "$strip"
+  fi
+}
+
+dl_unzip() {
+  local url="$1"
+  local to="${2:-$workdir}"
+  cd_work
+  dl "$url" dl.zip
+  exe_argv unzip dl.zip -d "$to"
+  log "==> Unzipped"
+}

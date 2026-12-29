@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+
+# _log() { echo -e "$(date +"%Y-%m-%d %H:%M:%S") ${*:2}" | ink "$1" 1>&2; }
+# shellcheck disable=SC2145
+_log() { echo -e "$(date +"%Y-%m-%d %H:%M:%S") $(test -p /dev/stdin && cat -) ${@:2}" | ink "$1" 1>&2; }
+
+log() { _log white "$*"; }
+ilog() { _log green "$*"; }
+elog() { _log red "$*"; }
+dlog() { if is_debug; then _log yellow "$*"; fi; }
+inki() { cat - | ink green; }
+
+# stdin を tips として表示する。``` で囲んだコマンド部分は cyan、それ以外は green。
+ink_tips() {
+  local line in_code=0
+  while IFS= read -r line; do
+    local color=green
+    if [[ $line =~ ^[[:space:]]*\`\`\` ]]; then
+      in_code=$((1 - in_code))
+      color=cyan
+    fi
+    ((in_code)) && color=cyan
+    # ink は stdin が pipe だと読み込むので、ループの残りの行を食べさせない
+    ink "$color" "$line" </dev/null
+  done
+}
