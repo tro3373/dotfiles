@@ -687,6 +687,18 @@ local function set_keymaps(buf)
   end
 end
 
+local function highlight(buf)
+  local schemes = table.concat(vim.tbl_keys(URL_SCHEMES), "|")
+  local url = [[%(\a[[:alnum:]+.-]*://|%(]] .. schemes .. [[):\S).*$]]
+  api.nvim_buf_call(buf, function()
+    vim.cmd([[syntax match chromeBookmarksId "^\s*\zs/\d\+@\x\+ " conceal]])
+    vim.cmd([[syntax match chromeBookmarksFolder "\v^%(.*]] .. url .. [[)@!.*/\s*$" contains=chromeBookmarksId]])
+    vim.cmd([[syntax match chromeBookmarksUrl "\v%(^\s*%(/\d+\@\x+ )?|    )@<=]] .. url .. [["]])
+    vim.cmd("highlight default link chromeBookmarksFolder Directory")
+    vim.cmd("highlight default link chromeBookmarksUrl Comment")
+  end)
+end
+
 local function read(buf, name)
   local reloading = states[buf] ~= nil
   states[buf] = nil
@@ -710,6 +722,7 @@ local function read(buf, name)
   states[buf] = { profile = profile, folder = folder }
   show_without_undo(buf)
   vim.bo[buf].filetype = FILETYPE
+  highlight(buf)
   -- 既定の comments は、URL の // をコメントの始まりとして次の行に写す
   vim.bo[buf].comments = ""
   vim.bo[buf].textwidth = 0
@@ -1030,18 +1043,4 @@ api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
     end
   end,
 })
-api.nvim_create_autocmd("Syntax", {
-  group = group,
-  pattern = FILETYPE,
-  callback = function()
-    local schemes = table.concat(vim.tbl_keys(URL_SCHEMES), "|")
-    local url = [[%(\a[[:alnum:]+.-]*://|%(]] .. schemes .. [[):\S).*$]]
-    vim.cmd([[syntax match chromeBookmarksId "^\s*\zs/\d\+@\x\+ " conceal]])
-    vim.cmd([[syntax match chromeBookmarksFolder "\v^%(.*]] .. url .. [[)@!.*/\s*$" contains=chromeBookmarksId]])
-    vim.cmd([[syntax match chromeBookmarksUrl "\v%(^\s*%(/\d+\@\x+ )?|    )@<=]] .. url .. [["]])
-    vim.cmd("highlight default link chromeBookmarksFolder Directory")
-    vim.cmd("highlight default link chromeBookmarksUrl Comment")
-  end,
-})
-
 return M

@@ -138,7 +138,6 @@ PY
 driver="${tmproot}/driver.lua"
 cat >"${driver}" <<'LUA'
 vim.opt.rtp:prepend(vim.env.cb_conf)
-vim.cmd("syntax on")
 local notes = {}
 vim.notify = function(msg, level)
   notes[#notes + 1] = { msg = msg, level = level }
@@ -149,6 +148,7 @@ vim.fn.confirm = function(msg, _, default)
   return answer
 end
 local M = require("features.chrome_bookmarks")
+vim.cmd("syntax on")
 
 local tmp = vim.env.cb_tmp
 local alice = "alice@example.com"
