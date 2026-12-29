@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 
+if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
+  echo "==> Error: source して使う: ${BASH_SOURCE[0]}" >&2
+  exit 2
+fi
+
 pre_setup() {
   # log "=> pre setting up"
   setup_brew
