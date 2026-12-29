@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 
+if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
+  echo "==> Error: source して使う: ${BASH_SOURCE[0]}" >&2
+  exit 2
+fi
+
 export minimal=1
 # readonly _script_dir=$(
 #   cd "$(dirname ${BASH_SOURCE:-$0})"
@@ -15,7 +20,7 @@ pre_setup() {
 load_update_arg_apps() {
   # shellcheck disable=SC2034
   read -r -a args < <(
-    echo "$(default_apps) ahk wt hackgen sakura vscode"
+    echo "$(default_apps) ahk wt hackgen sakura code"
   )
 }
 

@@ -354,6 +354,69 @@ test_git_keeps_ssl_verification() {
   check "git: true の後に false があっても、true の 1 つにする" "0 http.sslverify true" "${status} $(git_ssl_config)"
 }
 
+test_code_on_mac_uses_bundled_cli() {
+  install_fake_installer brew 0
+  install_fake_installer code 0
+  # shellcheck disable=SC2016
+  local shell_line='[[ $TERM_PROGRAM == "vscode" ]] && . "$("/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" --locate-shell-integration-path zsh)"'
+
+  reset_home
+  FAKE_OS=mac run_setup code
+  check "code: mac では ~/bin に code を張らず、VS Code 付属の CLI で shell integration を読む" \
+    "0 [] ${shell_line}" "${status} [$(dir_entries "${fake_home}/bin")] $(cat "${fake_home}/.works.zsh")"
+
+  reset_home
+  mkdir -p "${fake_home}/bin"
+  ln -s "${fake_home}/.dot/apps/code/code" "${fake_home}/bin/code"
+  # shellcheck disable=SC2016
+  printf '%s\n' 'export KEPT=1' '[[ $TERM_PROGRAM == "vscode" ]] && . "$(/bin/code --locate-shell-integration-path zsh)"' >"${fake_home}/.works.zsh"
+  FAKE_OS=mac run_setup code
+  check "code: mac に残った Linux 用の symlink と行を外し、ほかの行は残す" \
+    "0 [] export KEPT=1,${shell_line}" "${status} [$(dir_entries "${fake_home}/bin")] $(paste -sd, "${fake_home}/.works.zsh")"
+}
+
+default_app_list() {
+  PATH="${base_path}" bash -c '
+    source "$1" "" "$USER" >/dev/null
+    default_apps | tr " " "\n"
+  ' _ "${bin_dir}/lib/setup/funcs"
+}
+
+trans_app_list() {
+  PATH="${base_path}" bash -c '
+    source "$1" "" "$USER" >/dev/null
+    source "$2" >/dev/null
+    load_update_arg_apps
+    printf "%s\n" "${args[@]}"
+  ' _ "${bin_dir}/lib/setup/funcs" "$1"
+}
+
+missing_apps() {
+  local apps app
+  apps=$("$@") || return 1
+  [[ -z ${apps} ]] && return 1
+  while read -r app; do
+    if [[ ! -d ${bin_dir}/../apps/${app} ]]; then
+      echo "${app}"
+    fi
+  done <<<"${apps}"
+}
+
+check_listed_apps_exist() {
+  local name="$1" missing list_status=0
+  shift
+  missing=$(missing_apps "$@") || list_status=$?
+  check "${name} の app の一覧を読めて、どれも apps/ にある" "0 " "${list_status} ${missing}"
+}
+
+test_listed_apps_exist() {
+  local trans
+  check_listed_apps_exist "既定" default_app_list
+  for trans in "${bin_dir}"/lib/setup/trans/*; do
+    check_listed_apps_exist "trans/$(basename "${trans}")" trans_app_list "${trans}"
+  done
+}
+
 main() {
   local pass=0 fail=0 status=0
   local tmproot
@@ -384,6 +447,8 @@ main() {
   test_7z_unsupported_ubuntu
   test_dot_path
   test_git_keeps_ssl_verification
+  test_code_on_mac_uses_bundled_cli
+  test_listed_apps_exist
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]

@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 
+if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
+  echo "==> Error: source して使う: ${BASH_SOURCE[0]}" >&2
+  exit 2
+fi
+
 pre_setup() {
   # log "=> pre setting up"
   setup_brew
@@ -32,7 +37,7 @@ load_update_arg_apps() {
   # XtraFinder
   # shellcheck disable=SC2034
   read -r -a args < <(
-    echo "$(default_apps) wezterm raycast iterm2 vscode scroll-reverser karabiner-elements alt-tab utm orb wezterm"
+    echo "$(default_apps) wezterm raycast iterm2 code scroll-reverser karabiner-elements alt-tab utm orb"
   )
 }
 

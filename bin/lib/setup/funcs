@@ -4,7 +4,7 @@ bootstrapped_path=/etc/bootstrapped && readonly bootstrapped_path
 _timestamp=$(date +%Y%m%d.%H%M%S) && readonly _timestamp
 
 readonly _core_apps=(
-  git curl bc lsof netcat ssh tree rg zsh vim tmux tig
+  git curl bc lsof ssh tree rg zsh vim tmux tig
 )
 # ag pt anyenv nkf
 readonly _core_apps_additional=(
