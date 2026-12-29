@@ -5,20 +5,22 @@ def_cmd=".local/share/JetBrains/Toolbox/scripts/idea"
 # mac_cmd="/Applications/IntelliJ IDEA CE.app/Contents/MacOS/idea"
 mac_cmd="Applications/IntelliJ IDEA Community Edition.app/Contents/MacOS/idea"
 
+install_depends() {
+  if is_wsl || is_arch || is_mac; then
+    echo jetbrains-toolbox
+  fi
+}
+
 is_installed() {
   if is_mac; then
     test -e "$HOME/$mac_cmd"
-  else
-    test -e "$HOME/$def_cmd"
+    return
   fi
+  test -e "$HOME/$def_cmd"
 }
 
 install_common() {
   # def_install intellij-idea-community-edition
-  if ! has jetbrains-toolbox; then
-    add_dependency_args jetbrains-toolbox
-    return
-  fi
   log "==> Install via jetbrains-toolbox"
   exe jetbrains-toolbox
 }
@@ -55,15 +57,18 @@ cat_bin_cmd() {
   cat <<EOF
 #!/bin/bash
 
-set -e
-
-_cmd="\$HOME/$def_cmd"
-if os mac; then
-  _cmd="\$HOME/$mac_cmd"
-elif os orb; then
-  _cmd="\$HOME/mac/$mac_cmd"
-fi
-nohup "\$_cmd" "\$@" >&/tmp/$app.log &
+main() {
+  set -e
+  local _cmd="\$HOME/$def_cmd"
+  if os mac; then
+    _cmd="\$HOME/$mac_cmd"
+  fi
+  if os orb; then
+    _cmd="\$HOME/mac/$mac_cmd"
+  fi
+  nohup "\$_cmd" "\$@" >&/tmp/$app.log &
+}
+main "\$@"
 EOF
 }
 

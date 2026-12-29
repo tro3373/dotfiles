@@ -69,7 +69,7 @@ initialize() {
     tran=1
     # shellcheck disable=SC1090
     source "$tran_srouce"
-    load_update_arg_apps
+    load_tran_apps "$(basename "$tran_srouce")"
   fi
 
   if [[ ${#args[@]} -eq 0 ]]; then
@@ -87,6 +87,17 @@ initialize() {
       args=(brew "${args[@]}")
     fi
   fi
+}
+
+load_tran_apps() {
+  local tran_name=$1 arg
+  local requested=()
+  for arg in "${args[@]}"; do
+    [[ $arg == "$tran_name" ]] && continue
+    requested+=("$arg")
+  done
+  load_update_arg_apps
+  args+=("${requested[@]}")
 }
 
 handle_view_if_needed() {
@@ -156,33 +167,17 @@ debug_options() {
   dlog "===================================================="
 }
 
-install_app() {
-  local _target
-  for _target in wsl arch msys cygwin mac ubuntu redhat; do
-    "is_$_target" || continue
+run_hook() {
+  local kind=$1 target
+  for target in wsl arch msys cygwin mac ubuntu redhat; do
+    "is_$target" || continue
     default_called=0
-    if ! "install_$_target"; then
-      elog "==> Failed to install $app"
-      exit 1
-    fi
+    "${kind}_$target"
     if [[ $default_called -eq 0 ]]; then
       return
     fi
   done
-  install_common
-}
-
-setting_app() {
-  local _target
-  for _target in wsl arch msys cygwin mac ubuntu redhat; do
-    "is_$_target" || continue
-    default_called=0
-    "setting_$_target" || continue
-    if [[ $default_called -eq 0 ]]; then
-      return
-    fi
-  done
-  setting_common
+  "${kind}_common"
 }
 
 not_supported() {
@@ -201,57 +196,150 @@ no_settings() {
   not_supported
 }
 
-setup_for_app() {
+# ディレクトリ名＝アプリ名の前提
+load_app() {
+  app=$1
+  app_dir=$apps_dir/$app
+  source "$script_dir"/lib/setup/default
+  local script_path=$app_dir/config
+  if [[ -e $script_path ]]; then
+    # shellcheck disable=SC1090
+    source "$script_path"
+  fi
+}
+
+setup_app() {
+  load_app "$1"
   dlog "================================================"
   ilog "=> $app"
 
   not_supported=0
-  before_dependency_args_count=${#dependency_args[@]}
-  if [[ $force -eq 1 ]] || ! is_installed; then
+  if is_force || ! is_installed; then
     for_setting=0
-    install_app
-    after_dependency_args_count=${#dependency_args[@]}
+    run_hook install
   fi
   if [[ $not_supported -eq 1 ]]; then
     return
   fi
+  if ! is_dry && ! is_installed; then
+    elog "==> $app is not found after install. Skip its settings."
+    return 1
+  fi
+  for_setting=1
+  run_hook setting
+  tips | ink_tips
+}
 
-  if [[ $before_dependency_args_count -ne $after_dependency_args_count ]]; then
+print_depends() (
+  load_app "$1"
+  if is_force || ! is_installed >/dev/null; then
+    install_depends
+  fi
+  setting_depends
+)
+
+has_word() { [[ " $1 " == *" $2 "* ]]; }
+
+# 依存を先に並べて plan に積む。1 件は「app 依存 依存...」
+plan_app() {
+  local app=$1 trail="${2:+$2 }$1" dep depends
+  if has_word "${2:-}" "$app"; then
+    elog "==> Error: circular dependency: ${trail// / => }"
+    exit 1
+  fi
+  if has_word "$planned" "$app"; then
     return
   fi
-
-  if is_dry || is_installed; then
-    for_setting=1
-    setting_app
-    tips | ink_tips
+  if [[ ! -e $apps_dir/$app ]]; then
+    planned+=" $app"
+    add_problem "$app" "no such app"
+    return
   fi
+  depends=$(print_depends "$app" 2>/dev/null) || depends=
+  depends=${depends//$'\n'/ }
+  for dep in $depends; do
+    if has "$dep" && ! has_word "${args[*]}" "$dep"; then
+      continue
+    fi
+    plan_app "$dep" "$trail"
+  done
+  planned+=" $app"
+  plan+=("$app $depends")
+}
+
+save_env() {
+  local name
+  for name in $(compgen -e); do
+    case $name in
+      _ | PWD | OLDPWD | SHLVL | SHELLOPTS | BASHOPTS) continue ;;
+    esac
+    printf '%s=%s\0' "$name" "${!name}"
+  done >"$env_file"
+}
+
+load_env() {
+  local pair
+  while IFS= read -r -d '' pair; do
+    export "${pair?}"
+  done <"$env_file"
+}
+
+# 渡した関数を subshell で動かし、成功したら export した環境変数だけを引き継ぐ。
+# 終了コードは step_rc に入れる。if や || の中で呼ぶと、bash は subshell の中の set -e も無効にする。
+run_isolated() {
+  set +e
+  (
+    set -e
+    "$@"
+    save_env
+  )
+  step_rc=$?
+  set -e
+  if [[ $step_rc -eq 0 ]]; then
+    load_env
+  fi
+}
+
+add_problem() {
+  local name=$1 reason=$2
+  problem_names+=" $name"
+  problems+=("$name: $reason")
+  elog "==> $name: $reason"
+}
+
+run_app() {
+  local app=$1 dep
+  shift
+  for dep in "$@"; do
+    if has_word "$problem_names" "$dep"; then
+      add_problem "$app" "skipped (depends on $dep)"
+      return
+    fi
+  done
+  run_isolated setup_app "$app"
+  if [[ $step_rc -ne 0 ]]; then
+    add_problem "$app" "failed"
+  fi
+}
+
+# 導入したばかりのコマンドを、新しい shell を開かずに見つけられるようにする
+add_tool_dirs_to_path() {
+  # lint-ignore: uppercase PATH は環境変数
+  export PATH="$PATH:$HOME/bin:$HOME/.local/bin:$HOME/go/bin:$HOME/.cargo/bin:$HOME/.npm-global/bin:/usr/local/go/bin"
 }
 
 main_setup() {
+  local app planned='' entry
+  local plan=()
   make_setup_dirs
-  setup_args "${args[@]}"
-  if [[ ${#dependency_args} -eq 0 ]]; then
-    return
-  fi
-  log "> Start setup depencency apps.."
-  setup_args "${dependency_args[@]}"
-}
-
-setup_args() {
-  # ディレクトリ名＝アプリ名の前提
-  for app in "$@"; do
-    app_dir=$apps_dir/$app
-    if [[ ! -e $app_dir ]]; then
-      log "=> No such app $app"
-      continue
-    fi
-    source "$script_dir"/lib/setup/default
-    local script_path=$app_dir/config
-    if [[ -e $script_path ]]; then
-      # shellcheck disable=SC1090
-      source "$script_path"
-    fi
-    setup_for_app
+  add_tool_dirs_to_path
+  set_brew_installed_pkgs_if_needed
+  for app in "${args[@]}"; do
+    plan_app "$app"
+  done
+  for entry in "${plan[@]}"; do
+    # shellcheck disable=SC2086 # app と依存に分ける
+    run_app $entry
   done
 }
 
@@ -266,15 +354,36 @@ start_setup() {
   main_setup
   if [[ $tran -eq 1 ]]; then
     ilog "> Post Setup"
-    post_setup
+    run_isolated post_setup
+    if [[ $step_rc -ne 0 ]]; then
+      add_problem post_setup "failed"
+    fi
   fi
+}
+
+exit_if_problems() {
+  if [[ ${#problems[@]} -eq 0 ]]; then
+    return
+  fi
+  local problem
+  elog "==> Not completed:"
+  for problem in "${problems[@]}"; do
+    elog "  - $problem"
+  done
+  exit 1
 }
 
 main() {
   initialize "$@"
   debug_options
+  local problems=() problem_names='' step_rc=0 env_file
+  env_file=$(mktemp)
+  # shellcheck disable=SC2064
+  trap "rm -f '$env_file'" EXIT
+  trap 'exit 130' INT
   start_setup
   show_dummy_warn_if_needed
+  exit_if_problems
   ink green "Done!"
   echo
 }

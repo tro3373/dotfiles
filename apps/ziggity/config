@@ -19,7 +19,6 @@ install_mac() {
 install_ubuntu() { install_common; }
 install_redhat() { install_common; }
 setting_common() { no_settings; }
-#add_dependency_args
 #is_installed
 #install_via_os_default
 #def_install

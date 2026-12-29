@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 
-install_common() {
-  add_dependency_args home-manager
-}
+install_depends() { echo home-manager; }
+
+install_common() { log "==> uv comes from home-manager"; }

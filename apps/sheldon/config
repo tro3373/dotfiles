@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 
+install_depends() { echo cargo; }
+
 install_common() {
-  if ! has cargo; then
-    add_dependency_args cargo
-    return
-  fi
   # exe cargo binstall sheldon
   exe cargo install sheldon --locked
 }

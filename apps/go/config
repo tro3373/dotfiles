@@ -24,9 +24,8 @@ install_common() {
 }
 
 install_arch() {
-  _install_go_arch || return 1
+  _install_go_arch
   exe export GOPATH="$HOME"/go
-  exe export PATH="$GOPATH/bin:$PATH"
 }
 
 install_mac() {

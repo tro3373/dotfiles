@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 
+install_depends() { echo luarocks; }
+
 install_common() {
-  if ! has luarocks; then
-    add_dependency_args luarocks
-    return
-  fi
   exe sudo luarocks install luacheck
 }
 setting_common() { no_settings; }

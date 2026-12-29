@@ -4,15 +4,9 @@
 # git diff が読める。ファイル丸ごと暗号化する git-crypt との違いはここ。
 # 鍵は age を使う (KMS/PGP も使えるが、ローカル完結なら age が一番軽い)。
 
+install_depends() { echo go age; }
+
 install_common() {
-  if ! has go; then
-    add_dependency_args go
-    return
-  fi
-  if ! has age; then
-    add_dependency_args age
-    return
-  fi
   go_install github.com/getsops/sops/v3/cmd/sops@latest
 }
 

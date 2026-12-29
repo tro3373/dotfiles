@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 
+install_depends() { echo docker; }
+
 install_common() {
-  if ! has docker; then
-    add_dependency_args docker
-    return
-  fi
   # shellcheck disable=SC2154
   make_lnk_with_bkup "$app_dir/itp" "$HOME/bin/itp"
 }

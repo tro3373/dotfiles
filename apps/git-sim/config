@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 
+install_depends() { echo uv; }
+
 install_common() {
-  if ! has uv; then
-    add_dependency_args uv
-    return
-  fi
   exe uv tool install git-sim
 }

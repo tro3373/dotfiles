@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 
+install_depends() {
+  if is_arch || is_mac; then
+    echo cargo
+  fi
+}
+
 install_common() { not_supported; }
 install_wsl() { not_supported; }
 install_arch() {
-  if ! has cargo; then
-    add_dependency_args cargo
-    return
-  fi
   # not_supported;
   github https://github.com/neovide/neovide
-  exe cd neovide
   exe cargo build --release
 }
 install_msys() {
@@ -17,14 +18,9 @@ install_msys() {
 }
 install_cygwin() { not_supported; }
 install_mac() {
-  if ! has cargo; then
-    echo "No cargo exist. install it." 1>&2
-    return
-  fi
   # Install CMake. Using homebrew: brew install cmake
   def_install cmake
   github https://github.com/neovide/neovide
-  exe cd neovide
 
   exe cargo build --release
   # Copy ./target/release/neovide to a known location and enjoy.

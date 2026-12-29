@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 
+install_depends() { echo uv; }
+
 install_common() {
-  if ! has uv; then
-    add_dependency_args uv
-    return
-  fi
   # PyPI package is 'graphifyy'(double y), CLI command is 'graphify'
   exe uv tool install graphifyy
 }

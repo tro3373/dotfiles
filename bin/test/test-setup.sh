@@ -6,6 +6,7 @@
 # - ghq の下に ~/.dot への symlink が張られるか
 # - OS 別の導入の失敗で止まるか
 # - DOT_PATH が実行ユーザーのホームの .dot を指すか
+# - 偽の app を置いた bin/setup のコピーで、依存の順番と、失敗した後の続行・最後の一覧
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir
 bin_dir=$(cd "${script_dir}/.." && pwd) && readonly bin_dir
@@ -39,6 +40,10 @@ EOF
   cat >"${FAKE_NIX_BIN}/nix" <<'EOF'
 #!/usr/bin/env bash
 echo "nix $1" >>"${FAKE_LOG}"
+[[ $1 == run ]] || exit 0
+mkdir -p "$HOME/bin"
+touch "$HOME/bin/home-manager"
+chmod +x "$HOME/bin/home-manager"
 EOF
   chmod +x "${fake_bin}"/* "${FAKE_NIX_BIN}"/*
 }
@@ -55,7 +60,7 @@ place_nix_sh() {
 
 run_setup() {
   status=0
-  HOME="${fake_home}" PATH="${extra_path:+${extra_path}:}${base_path}" "${bin_dir}/setup" -e "$@" >"${tmproot}/out" 2>&1 || status=$?
+  HOME="${fake_home}" PATH="${extra_path:+${extra_path}:}${base_path}" "${setup_bin:-${bin_dir}/setup}" -e "$@" >"${tmproot}/out" 2>&1 || status=$?
 }
 
 ran() { paste -sd, "${FAKE_LOG}"; }
@@ -234,6 +239,7 @@ install_fake_installer() {
 
 test_os_install_failure() {
   install_fake_installer gh 1
+  install_fake_installer rustnet 0
 
   reset_home
   install_fake_installer yay 1
@@ -253,6 +259,7 @@ install_fake_sudo() {
 }
 
 test_go_install() {
+  install_fake_installer go 0
   install_fake_sudo 0
   reset_home
   FAKE_OS=redhat run_setup -f go
@@ -282,6 +289,7 @@ EOF
 test_wsl_ubuntu_runs_os_hook_only() {
   local wsl_bin="${tmproot}/wsl-bin"
   install_fake_wsl "${wsl_bin}"
+  install_fake_installer ctags 0
   install_fake_sudo 0
   reset_home
   mkdir -p "${fake_home}/win-user"
@@ -417,13 +425,260 @@ test_listed_apps_exist() {
   done
 }
 
+reset_sandbox() {
+  reset_home
+  rm -rf "${sandbox}"
+  mkdir -p "${sandbox}/bin" "${sandbox}/apps"
+  cp -R "${bin_dir}/setup" "${bin_dir}/lib" "${sandbox}/bin/"
+}
+
+# stdin を app $1 の config にする。step は FAKE_LOG に名前を書く
+put_app() {
+  mkdir -p "${sandbox}/apps/$1"
+  {
+    # shellcheck disable=SC2016
+    echo 'step() { echo "$1" >>"${FAKE_LOG}"; }'
+    cat
+  } >"${sandbox}/apps/$1/config"
+}
+
+put_installing_app() {
+  put_app "$1" <<EOF
+is_installed() { [[ -e "\$HOME/$1.installed" ]]; }
+install_depends() { echo ${2:-}; }
+install_common() {
+  step $1
+  touch "\$HOME/$1.installed"
+}
+EOF
+}
+
+put_failing_app() {
+  put_app "$1" <<EOF
+is_installed() { false; }
+install_arch() {
+  step $1-1
+  exe false
+  step $1-2
+}
+EOF
+}
+
+run_sandbox() { setup_bin="${sandbox}/bin/setup" run_setup "$@"; }
+
+not_completed() { sed 's/\x1b\[[0-9;]*m//g' "${tmproot}/out" | sed -n 's/^.*  - //p' | paste -sd,; }
+
+test_depends_of_depends() {
+  reset_sandbox
+  put_installing_app app-top app-mid
+  put_installing_app app-mid app-leaf
+  put_installing_app app-leaf
+  run_sandbox app-top
+  check "依存の依存まで、依存される側から順に入れる" "0 app-leaf,app-mid,app-top" "${status} $(ran)"
+
+  reset_sandbox
+  put_installing_app app-top app-leaf
+  put_installing_app app-leaf
+  run_sandbox app-top app-leaf app-top
+  check "依存と引数に同じ app があっても 1 回だけ処理する" "0 app-leaf,app-top" "${status} $(ran)"
+}
+
+test_depends_already_on_path() {
+  reset_sandbox
+  put_installing_app app-top git
+  put_app git <<<'setting_common() { step git-setting; }'
+  run_sandbox app-top
+  check "依存のコマンドが PATH にあれば、依存の app を処理しない" "0 app-top" "${status} $(ran)"
+
+  reset_sandbox
+  put_installing_app app-top git
+  put_app git <<<'setting_common() { step git-setting; }'
+  run_sandbox app-top git
+  check "PATH にある依存も、引数にあれば先に処理する" "0 git-setting,app-top" "${status} $(ran)"
+
+  reset_sandbox
+  put_installing_app app-top app-leaf
+  put_installing_app app-leaf
+  touch "${fake_home}/app-top.installed"
+  run_sandbox app-top
+  check "導入済みの app の導入時の依存は入れない" "0 " "${status} $(ran)"
+}
+
+test_setting_depends_keep_later_settings() {
+  reset_sandbox
+  put_app first <<'EOF'
+is_installed() { true; }
+setting_depends() { echo app-leaf; }
+setting_common() { step first-setting; }
+EOF
+  put_app second <<'EOF'
+is_installed() { true; }
+setting_common() { step second-setting; }
+EOF
+  put_installing_app app-leaf
+  run_sandbox first second
+  check "設定に依存を持つ app の後でも、次の導入済み app の設定が走る" \
+    "0 app-leaf,first-setting,second-setting" "${status} $(ran)"
+}
+
+test_continue_after_failure() {
+  reset_sandbox
+  put_failing_app broken
+  put_installing_app child broken
+  put_installing_app grandchild child
+  put_installing_app other
+  run_sandbox grandchild other
+  check "失敗した app は残りの手順を止め、依存する app を飛ばし、他の app は入れる" \
+    "1 broken-1,other" "${status} $(ran)"
+  check "最後に、失敗した app と飛ばした app を一覧で出す" \
+    "broken: failed,child: skipped (depends on broken),grandchild: skipped (depends on child)" "$(not_completed)"
+
+  reset_sandbox
+  put_app broken <<'EOF'
+is_installed() { true; }
+setting_arch() {
+  step broken-1
+  exe false
+  step broken-2
+}
+setting_common() { step broken-common; }
+EOF
+  put_installing_app other
+  run_sandbox broken other
+  check "OS 別の設定が失敗したら、共通の設定へ進まずに次の app へ進む" \
+    "1 broken-1,other broken: failed" "${status} $(ran) $(not_completed)"
+}
+
+test_not_found_after_install() {
+  reset_sandbox
+  put_app silent <<'EOF'
+is_installed() { false; }
+install_common() { step silent; }
+setting_common() { step silent-setting; }
+EOF
+  put_installing_app child silent
+  put_installing_app other
+  run_sandbox child other no-such-app
+  check "導入が成功で終わっても見つからない app は失敗にし、依存する app を飛ばす" \
+    "1 silent,other" "${status} $(ran)"
+  check "見つからない app と、存在しない app 名も一覧に出す" \
+    "no-such-app: no such app,silent: failed,child: skipped (depends on silent)" "$(not_completed)"
+}
+
+test_force_installs_depends() {
+  reset_sandbox
+  put_installing_app app-top app-leaf
+  put_installing_app app-leaf
+  touch "${fake_home}/app-top.installed"
+  run_sandbox -f app-top
+  check "-f なら導入済みの app の依存も入れる" "0 app-leaf,app-top" "${status} $(ran)"
+}
+
+test_interrupt_stops_all() {
+  reset_sandbox
+  put_app interrupted <<'EOF'
+is_installed() { true; }
+setting_common() {
+  kill -INT $$
+  exit 1
+}
+EOF
+  put_installing_app other
+  # background で始まった test は SIGINT を無視する設定を受け継ぎ、bash はそれを trap で戻せない
+  local wrapper="${sandbox}/setup-with-sigint"
+  printf '#!/usr/bin/env bash\nexec env --default-signal=INT "%s" "$@"\n' "${sandbox}/bin/setup" >"${wrapper}"
+  chmod +x "${wrapper}"
+  setup_bin="${wrapper}" run_setup interrupted other
+  check "Ctrl-C を受けたら、次の app へ進まずに終わる" "130 " "${status} $(ran)"
+}
+
+test_circular_depends() {
+  reset_sandbox
+  put_installing_app a b
+  put_installing_app b a
+  put_installing_app other
+  run_sandbox other a
+  check "依存が循環していたら、何も入れずに経路を出して失敗する" \
+    "1  1" "${status} $(ran) $(grep -c 'circular dependency: a => b => a' "${tmproot}/out")"
+}
+
+test_app_isolation() {
+  reset_sandbox
+  put_app first <<'EOF'
+readonly shared=first
+helper() { :; }
+is_installed() { true; }
+setting_common() {
+  export EXPORTED="a b"
+  cd /
+}
+EOF
+  put_app second <<'EOF'
+readonly shared=second
+is_installed() { true; }
+setting_common() { step "${shared} [${EXPORTED}] [$(type -t helper)] [${PWD##/}]"; }
+EOF
+  local dot_path
+  dot_path=$(dot_path_of "$(id -un)")
+  put_app broken <<'EOF'
+is_installed() { true; }
+setting_common() {
+  export EXPORTED=broken
+  exe false
+}
+EOF
+  run_sandbox first broken second
+  check "app の変数・関数・cwd は次の app に残らず、成功した app が export した環境変数だけ残る" \
+    "1 second [a b] [] [${dot_path##/}]" "${status} $(ran)"
+}
+
+test_tran_keeps_requested_apps() {
+  reset_sandbox
+  put_installing_app listed
+  put_installing_app requested
+  cat >"${sandbox}/bin/lib/setup/trans/faketran" <<'EOF'
+load_update_arg_apps() { args=(listed); }
+post_setup() { echo post >>"${FAKE_LOG}"; }
+EOF
+  run_sandbox faketran requested
+  check "trans と一緒に渡した app も入れる" "0 listed,requested,post" "${status} $(ran)"
+
+  put_failing_app listed
+  : >"${FAKE_LOG}"
+  run_sandbox faketran
+  check "app が失敗しても trans の post_setup は走る" "1 listed-1,post" "${status} $(ran)"
+
+  put_installing_app listed
+  echo 'post_setup() { exe false; }' >>"${sandbox}/bin/lib/setup/trans/faketran"
+  run_sandbox faketran
+  check "trans の post_setup の失敗も一覧に出す" "1 post_setup: failed" "${status} $(not_completed)"
+}
+
+test_github_updates_tag_checkout() {
+  reset_sandbox
+  local origin="${tmproot}/origin.git"
+  git init -q "${origin}"
+  git -C "${origin}" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
+  git -C "${origin}" tag v1
+  put_app cloned <<EOF
+is_installed() { true; }
+setting_arch() {
+  github "${origin}"
+  step "\$(git branch --show-current)"
+}
+EOF
+  run_sandbox cloned
+  run_sandbox cloned
+  check "github: tag を checkout した clone があっても、もう一度流せる" "0 v1,v1" "${status} $(ran)"
+}
+
 main() {
   local pass=0 fail=0 status=0
   local tmproot
   tmproot=$(mktemp -d)
   # shellcheck disable=SC2064
   trap "rm -rf '${tmproot}'" EXIT
-  local fake_bin="${tmproot}/bin" fake_home="${tmproot}/home dir"
+  local fake_bin="${tmproot}/bin" fake_home="${tmproot}/home dir" sandbox="${tmproot}/sandbox"
   local base_path="${fake_bin}:${bin_dir}:/usr/bin:/bin"
   # lint-ignore: uppercase 偽の curl と nix へ渡す環境変数
   export FAKE_LOG="${tmproot}/log" FAKE_NIX_BIN="${tmproot}/nix-bin" FAKE_NIX_SH="${tmproot}/nix.sh"
@@ -449,6 +704,17 @@ main() {
   test_git_keeps_ssl_verification
   test_code_on_mac_uses_bundled_cli
   test_listed_apps_exist
+  test_depends_of_depends
+  test_depends_already_on_path
+  test_setting_depends_keep_later_settings
+  test_continue_after_failure
+  test_not_found_after_install
+  test_force_installs_depends
+  test_interrupt_stops_all
+  test_circular_depends
+  test_app_isolation
+  test_tran_keeps_requested_apps
+  test_github_updates_tag_checkout
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]
