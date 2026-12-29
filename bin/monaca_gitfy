@@ -21,8 +21,6 @@ improve_git_config() {
 	filemode = true
 [color]
 	ui = auto
-[http]
-	sslverify = false
 [push]
 	default = simple
 [merge]
