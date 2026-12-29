@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
 install_mac() {
-  not_supported
   def_install --cask mamp
 }

@@ -502,6 +502,16 @@ EOF
   reset_home
   WINHOME="${tmproot}/win-user" extra_path="${wsl_bin}" run_sandbox arch-and-common
   check "WSL 用の hook が無ければ、ディストリビューションの hook を走らせる" "0 arch" "${status} $(ran)"
+
+  put_app arch-not-wsl <<'EOF'
+is_installed() { false; }
+install_wsl() { not_supported; }
+install_arch() { step arch; }
+setting_common() { step setting; }
+EOF
+  reset_home
+  WINHOME="${tmproot}/win-user" extra_path="${wsl_bin}" run_sandbox arch-not-wsl
+  check "WSL 用の hook が未対応なら、ディストリビューションの hook も設定も走らせない" "0 " "${status} $(ran)"
 }
 
 test_depends_of_depends() {

@@ -24,6 +24,7 @@ bin/setup -e {name}    # -e/--exec で実際に実行
 
 `bin/newapp` を使わず、config を手で作ってもよい。
 雛形の中身は、OS 標準の pkg manager で入れる `install_common` の 1 行だけ。
+一部の OS にだけ対応する app では、この行を消して `install_{os}` を書く。
 
 ## config の仕組み
 
@@ -37,7 +38,7 @@ bin/setup -e {name}    # -e/--exec で実際に実行
 
 | 関数 | 役割 |
 |---|---|
-| `install_common` | `install_{os}` を書いていない OS のインストール。OS 標準の pkg manager で入るなら `install_common() { install_via_os_default; }` |
+| `install_common` | `install_{os}` を書いていない OS のインストール。OS 標準の pkg manager に app 名と同じ名前のパッケージがあるなら `install_common() { install_via_os_default; }`。名前が違うなら `def_install {pkg}` |
 | `install_arch` / `install_mac` / `install_ubuntu` / `install_wsl` / `install_msys` / `install_cygwin` / `install_redhat` | その OS だけのインストール。1 つの OS にだけ対応する app は、`install_common` を書かずにこれだけ書く |
 | `setting_common` / `setting_{os}` | インストール後の設定（configファイル配置など） |
 | `install_depends` | 導入の前に要る app の名前を `echo` する。この config の app が導入済みなら、依存先を入れない |
@@ -60,6 +61,8 @@ bin/setup -e {name}    # -e/--exec で実際に実行
    - WSL では `install_wsl`、無ければディストリビューションの関数 (`install_arch` など)
 2. `install_common`
 3. どちらも無ければ、未対応として何も入れず、設定もしない
+
+導入済みの app では、`-f` を付けない限り `install_*` を探さず、設定だけを行う。
 
 `setting_*` も同じ順で探す。どちらも無ければ何もしない。
 

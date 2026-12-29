@@ -2,6 +2,5 @@
 
 install_wsl() { not_supported; }
 install_arch() {
-  not_supported
   def_install android-apktool
 }

@@ -12,7 +12,11 @@ check() {
 }
 
 defined_hooks() {
-  bash -c 'source "$1" && compgen -A function | sort | paste -sd,' _ "$1"
+  bash -c 'source "$1" && compgen -A function | grep -E "^(install|setting)_" | paste -sd,' _ "$1"
+}
+
+run_install() {
+  bash -c 'install_via_os_default() { echo os-default; }; source "$1" && install_common' _ "$1"
 }
 
 main() {
@@ -23,7 +27,8 @@ main() {
   local config="${dotpath}/apps/sample/config"
 
   DOTPATH="${dotpath}" "${script_dir}/../newapp" sample <<<n >/dev/null 2>&1 || status=$?
-  check "ひな形は、OS 標準で入れる共通の導入だけを持つ" "0 install_common" "${status} $(defined_hooks "${config}")"
+  check "ひな形が持つ hook は、共通の導入だけ" "0 install_common" "${status} $(defined_hooks "${config}")"
+  check "ひな形の導入は、OS 標準で入れる" "os-default" "$(run_install "${config}")"
   check "ひな形の config は実行できる" "yes" "$([[ -x ${config} ]] && echo yes)"
 
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
