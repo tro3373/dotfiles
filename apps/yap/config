@@ -3,12 +3,10 @@
 # nvim は clone を plugin として読むので、バイナリと clone の両方が要る
 yap_src=$HOME/.local/share/yap
 
+install_depends() { echo go; }
+
 is_installed() { has yap && [[ -d $yap_src/lua ]]; }
 install_common() {
-  if ! has go; then
-    add_dependency_args go
-    return
-  fi
   fetch_yap_src
   make_dir_if_needed "$HOME/.local/bin"
   # go install だとバイナリ名が package 名の agent になる

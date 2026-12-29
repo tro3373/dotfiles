@@ -5,15 +5,12 @@
 # see [99designs/aws-vault: A vault for securely storing and accessing AWS credentials in development environments](https://github.com/99designs/aws-vault)
 # see [aws-vault についてのあれこれ - Qiita](https://qiita.com/kangaechu/items/cb8f68e3866ee5af71c8)
 
+install_depends() { echo pass; }
+
 install_common() {
   if ! has gpg; then
     log "==> Installing gpg"
     def_install gpg
-    return
-  fi
-  if ! has pass; then
-    add_dependency_args pass
-    return
   fi
   exe gen_gpg_keys
   install_via_os_default

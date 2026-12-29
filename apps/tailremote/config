@@ -3,11 +3,17 @@
 # https://github.com/LewisOrton/tailremote
 # Remote desktop host: control this machine from a browser over Tailscale.
 
+# Without Tailscale the host falls back to plain HTTP on the LAN
+install_depends() {
+  if is_arch || { is_mac && is_arm; }; then
+    echo tailscale
+  fi
+}
+
 install_common() { not_supported; }
 
 # Not AUR tailremote-bin: a third party maintains it, and its install script opens tailscale0 in ufw
 install_arch() {
-  _need_tailscale && return
   local _pkg=tailremote-x86_64.pkg.tar.zst
   _install_release "$_pkg" "sudo pacman -U --noconfirm ./$_pkg"
 }
@@ -17,22 +23,15 @@ install_mac() {
     not_supported
     return
   fi
-  _need_tailscale && return
   local _zip=TailRemote-arm64.zip
-  _install_release "$_zip" "ditto -x -k $_zip /Applications" || return 1
+  _install_release "$_zip" "ditto -x -k $_zip /Applications"
   make_lnk_with_bkup /Applications/TailRemote.app/Contents/MacOS/TailRemote "$HOME/bin/tailremote"
-}
-
-# Without Tailscale the host falls back to plain HTTP on the LAN
-_need_tailscale() {
-  has tailscale && return 1
-  add_dependency_args tailscale
 }
 
 _install_release() {
   local _file=$1 _install_cmd=$2 _repo=LewisOrton/tailremote
   dl_gh_release "$_repo" latest "$_file"
-  # One exe: set -e is off here, so a failed verification would not stop a separate install command
+  # One exe: the install command must never run after a failed verification
   exe "gh attestation verify $_file --repo $_repo && $_install_cmd"
 }
 

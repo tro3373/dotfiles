@@ -44,7 +44,6 @@ nohup "$_cmd" "\$@" >&/tmp/$app.log &
 EOF
 }
 
-#add_dependency_args
 #is_installed
 #install_via_os_default
 #def_install

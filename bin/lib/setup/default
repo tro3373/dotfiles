@@ -10,6 +10,10 @@ fi
 
 workdir="$app_dir/tmp"
 
+# 先に入れておく app の名前を出力する
+install_depends() { :; }
+setting_depends() { :; }
+
 install_common() {
   dlog "====> No install setting(INSTALL) for $app"
   install_via_os_default

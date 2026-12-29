@@ -42,6 +42,8 @@ bin/setup -e {name}    # -e/--exec で実際に実行
 | `install_common` | 全OS共通のインストール。まずこれを書く |
 | `install_arch` / `install_mac` / `install_ubuntu` / `install_wsl` / `install_msys` / `install_cygwin` / `install_redhat` | OS別に挙動を変えたいときだけ上書き |
 | `setting_common` / `setting_{os}` | インストール後の設定（configファイル配置など） |
+| `install_depends` | 導入の前に要る app の名前を `echo` する。この config の app が導入済みなら、依存先を入れない |
+| `setting_depends` | 設定と実行時に要る app の名前を `echo` する。この config の app が導入済みでも、依存先を入れる |
 | `is_installed` | スキップ判定（default: `has_or_local_package "$app"`）。**install名 ≠ 実行コマンド名なら上書き**（後述） |
 
 非対応を明示するとき: `install_common() { not_supported; }` / `setting_common() { no_settings; }`
@@ -54,6 +56,23 @@ bin/setup -e {name}    # -e/--exec で実際に実行
 - setting: `setting_{os}` を試し、未定義なら `setting_common` を呼ぶ
 
 つまり **arch/mac だけ `install_*` を書き、共通の設定配置は `setting_common` に置く**のが定番（`setting_arch` を書かなくても `setting_common` が走る）。
+
+### 依存と失敗の扱い
+
+- 依存は、依存の依存まで先に入れる。1 回の実行で各 app は 1 回だけ処理する
+  - 依存先と同じ名前のコマンドが PATH にあれば、依存先は入っているとみなして処理しない
+    - `install_depends` と `setting_depends` のどちらでも同じ。依存先の `is_installed` は見ない
+  - OS で変わる依存は、関数の中で分岐する（例: `apps/neovide/config`）
+  - 依存が循環すると、何も入れずに終わる
+- app ごとに別の subshell で動く
+  - 変数・関数・cwd は次の app に残らない
+  - `export` した環境変数だけは、その app が成功したら `bin/setup` が次の app へ引き継ぐ
+- 途中の手順が失敗すると、その app の残りの手順を止める
+  - その app に依存する app は飛ばし、ほかの app は続ける
+  - 最後に、失敗した app と飛ばした app の一覧を出し、終了コード 1 で終わる
+  - 失敗してよい手順には `|| :` を付ける
+  - `install_*` や `setting_*` の中で自作の関数を呼ぶとき、`|| return 1` を付けない
+    - 付けると、bash はその関数の途中の失敗で止まらず、次の行へ進む
 
 ### `is_installed`（スキップ判定）— install名 ≠ 実行コマンド名 に注意
 
@@ -101,7 +120,6 @@ install_common() {
 | `has {cmd}` | `command -v`。べき等判定に使う |
 | `is_dry` `is_arch` `is_mac` `is_wsl` `is_ubuntu` `is_redhat` `is_win` `is_arm` | 環境判定 |
 | `def_install {pkg}` / `install_via_os_default` | OS標準の pkg manager で入れる（pacman/yay / brew / apt…） |
-| `add_dependency_args {app}` | 先に別 app を入れさせてから戻る（例: `apps/sops` => go, age） |
 | `go_install pkg@ver` / `npm_install` | 言語別インストール |
 | `github` `github_user_local` `dl` `dl_untar` `dl_unzip` `dl_gh_release` | ダウンロード / GitHub リリース取得 |
 | `make_link_dot2home` `make_lnk_with_bkup` `make_link_to_bin` | symlink 作成（バックアップ付き） |
@@ -126,7 +144,7 @@ config 内で `$app_dir`（= `apps/{name}`）を参照するときは shellcheck
 
 - `apps/ghq/config` … `go_install` 1行 + gitconfig 追記
 - `apps/wezterm/config` … arch=`def_install` / mac=`brew --cask` / `make_lnk_with_bkup` で `~/.config/wezterm` に配置。config を `~/.config` へ symlink する app の手本
-- `apps/sops/config` … `has go` / `has age` が無ければ `add_dependency_args` で依存を解決してから `go_install`
+- `apps/sops/config` … `install_depends` で go と age を先に入れてから `go_install`
 - `apps/debtap/config` … arch 専用（他OSは `not_supported`）
 - `apps/nix/config` … `has` でべき等化 + `exe 'curl … | sh …'`
 

@@ -5,6 +5,12 @@ def_cmd=".local/share/JetBrains/Toolbox/scripts/idea"
 # mac_cmd="/Applications/IntelliJ IDEA CE.app/Contents/MacOS/idea"
 mac_cmd="Applications/IntelliJ IDEA Community Edition.app/Contents/MacOS/idea"
 
+install_depends() {
+  if is_wsl || is_arch || is_mac; then
+    echo jetbrains-toolbox
+  fi
+}
+
 is_installed() {
   if is_mac; then
     test -e "$HOME/$mac_cmd"
@@ -15,10 +21,6 @@ is_installed() {
 
 install_common() {
   # def_install intellij-idea-community-edition
-  if ! has jetbrains-toolbox; then
-    add_dependency_args jetbrains-toolbox
-    return
-  fi
   log "==> Install via jetbrains-toolbox"
   exe jetbrains-toolbox
 }

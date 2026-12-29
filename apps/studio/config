@@ -4,6 +4,12 @@ def_cmd=".local/share/JetBrains/Toolbox/scripts/studio"
 # mac_cmd="/Applications/Android Studio.app/Contents/MacOS/studio"
 mac_cmd="Applications/Android Studio.app/Contents/MacOS/studio"
 
+install_depends() {
+  if is_wsl || is_arch || is_mac; then
+    echo jetbrains-toolbox
+  fi
+}
+
 is_installed() {
   if is_mac; then
     test -e "$HOME/$mac_cmd"
@@ -14,10 +20,6 @@ is_installed() {
 
 install_common() {
   # def_install android-studio
-  if ! has jetbrains-toolbox; then
-    add_dependency_args jetbrains-toolbox
-    return
-  fi
   log "==> Install via jetbrains-toolbox"
   exe jetbrains-toolbox
 }

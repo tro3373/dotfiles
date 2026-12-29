@@ -43,16 +43,9 @@ export additional=0
 export minimal=0
 export view=0
 args=()
-# shellcheck disable=SC2034
-dependency_args=()
 _funcs_initialized=0
 
 add_args() { args+=("$@"); }
-add_dependency_args() {
-  # shellcheck disable=SC2001,SC2207,SC2154
-  log "===> Adding dependency args $* for $app.."
-  dependency_args+=("$@" "$app")
-}
 is_debug() { [[ $debug -eq 1 ]]; }
 is_dry() { [[ $dry_run -eq 1 ]]; }
 is_additional() { [[ $additional -eq 1 ]]; }

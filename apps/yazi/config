@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 
 install_common() { not_supported; }
+# keymap.toml の削除キーが bin/trash => gomi を使う
+setting_depends() { echo gomi; }
+
 install_arch() {
   def_install yazi ffmpeg 7zip jq poppler fd ripgrep fzf zoxide imagemagick resvg
 }
@@ -8,8 +11,6 @@ install_mac() {
   def_install yazi ffmpeg sevenzip jq poppler fd ripgrep fzf zoxide resvg imagemagick font-symbols-only-nerd-font
 }
 setting_common() {
-  # keymap.toml の削除キーが bin/trash => gomi を使う
-  add_dependency_args gomi
   # shellcheck disable=SC2154
   make_lnk_with_bkup "$app_dir/yazi" "${HOME}/.config/yazi"
 }
