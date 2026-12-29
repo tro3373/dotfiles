@@ -47,6 +47,15 @@ TABLE
   check "stdout には出さない" "" "$(echo abc | "${target_bin}" red 2>/dev/null)"
 }
 
+test_stdin() {
+  local out
+  out=$(printf 'line 1\nline 2\n' | {
+    "${target_bin}" green text 2>&1
+    cat
+  })
+  check "本文の引数があれば stdin を読まない" "${esc}[1;32mtext${esc}[0m"$'\n'"line 1"$'\n'"line 2" "${out}"
+}
+
 test_backslash() {
   check '本文の \c で切れない' "${esc}[1;32ma\\cb${esc}[0m" "$(printf '%s\n' 'a\cb' | "${target_bin}" green 2>&1)"
   check '本文の \016 を制御文字にしない' "${esc}[1;32ma\\016b${esc}[0m" "$(printf '%s\n' 'a\016b' | "${target_bin}" green 2>&1)"
@@ -57,6 +66,7 @@ main() {
   set -uo pipefail
   local pass=0 fail=0
   test_colors
+  test_stdin
   test_backslash
   printf '\n%d passed, %d failed\n' "${pass}" "${fail}"
   [[ ${fail} -eq 0 ]]

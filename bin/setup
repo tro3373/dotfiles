@@ -73,9 +73,7 @@ initialize() {
   fi
 
   if [[ ${#args[@]} -eq 0 ]]; then
-    # args+=("$(default_apps)")
-    # shellcheck disable=SC2162
-    read -a args < <(default_apps)
+    read -ra args < <(default_apps)
   fi
 
   all_args="${args[*]}"
@@ -120,7 +118,6 @@ make_setup_dirs() {
   if is_msys || is_wsl; then
     if [ -z "$WINHOME" ]; then
       is_msys && WINHOME="$(cd "/c/Users/$(whoami)" && pwd)"
-      # is_wsl && WINHOME=/mnt/c/Users/$(cmd.exe /c "echo %USERNAME%" 2>/dev/null | sed -e 's,\r,,g')
       if is_wsl; then
         local _u
         _u=$(cmd.exe /c "echo %USERNAME%" 2>/dev/null | tr -d '\r')
@@ -136,27 +133,11 @@ make_setup_dirs() {
     return
   fi
   make_lnk_with_bkup "$WINHOME" "$HOME"/win
-  # make_lnk_with_bkup $WINHOME/bin $HOME/bin
   make_lnk_with_bkup "$WINHOME"/tools "$HOME"/tools
   make_lnk_with_bkup "$WINHOME"/works "$HOME"/works
   make_lnk_with_bkup "$WINHOME"/Downloads "$HOME"/Downloads
 }
 
-# suggest_install_brew() {
-#   cat <<'EOF'
-# ================================================
-#  HomeBrew is Not Installed!
-#   => You need to install brew first.
-#     echo "export PATH=/usr/local/bin:\$PATH" >> ~/.bash_profile
-#     sudo mkdir /usr/local/
-#     /usr/bin/ruby -e "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/master/install)"
-#     source ~/.bash_profile
-#     brew update
-#     brew -v
-#
-# EOF
-# }
-#
 debug_options() {
   dlog "===================================================="
   dlog " Execute with below args."
@@ -179,9 +160,7 @@ run_hook() {
 }
 
 not_supported() {
-  # shellcheck disable=SC2317
   log "==> Not supported."
-  # shellcheck disable=SC2317
   not_supported=1
 }
 
@@ -189,7 +168,6 @@ no_settings() {
   log "==> No setting exist."
 }
 
-# ディレクトリ名＝アプリ名の前提
 load_app() {
   app=$1
   app_dir=$apps_dir/$app
@@ -231,7 +209,6 @@ print_depends() (
 
 has_word() { [[ " $1 " == *" $2 "* ]]; }
 
-# 依存を先に並べて plan に積む。1 件は「app 依存 依存...」
 plan_app() {
   local app=$1 trail="${2:+$2 }$1" dep depends
   if has_word "${2:-}" "$app"; then
@@ -275,7 +252,6 @@ load_env() {
   done <"$env_file"
 }
 
-# 渡した関数を subshell で動かし、成功したら export した環境変数だけを引き継ぐ。
 # 終了コードは step_rc に入れる。if や || の中で呼ぶと、bash は subshell の中の set -e も無効にする。
 run_isolated() {
   set +e
@@ -313,14 +289,13 @@ run_app() {
   fi
 }
 
-# 導入したばかりのコマンドを、新しい shell を開かずに見つけられるようにする
 add_tool_dirs_to_path() {
   # lint-ignore: uppercase PATH は環境変数
   export PATH="$PATH:$HOME/bin:$HOME/.local/bin:$HOME/go/bin:$HOME/.cargo/bin:$HOME/.npm-global/bin:/usr/local/go/bin"
 }
 
 main_setup() {
-  local app planned='' entry
+  local app planned='' entry app_and_depends
   local plan=()
   make_setup_dirs
   add_tool_dirs_to_path
@@ -329,8 +304,8 @@ main_setup() {
     plan_app "$app"
   done
   for entry in "${plan[@]}"; do
-    # shellcheck disable=SC2086 # app と依存に分ける
-    run_app $entry
+    read -ra app_and_depends <<<"$entry"
+    run_app "${app_and_depends[@]}"
   done
 }
 

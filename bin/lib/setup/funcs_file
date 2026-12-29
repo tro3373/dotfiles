@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+
+if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
+  echo "==> Error: source して使う: ${BASH_SOURCE[0]}" >&2
+  exit 2
+fi
+
+_timestamp=$(date +%Y%m%d.%H%M%S) && readonly _timestamp
+
+isexist() { [[ -e $* || -L $* ]]; }
+
+make_dir_if_needed() {
+  local tmp="$*"
+  if [[ ! -e $tmp ]]; then
+    exe_argv mkdir -p "$tmp"
+  fi
+}
+
+# $1のファイルを$2へリンクを作成する
+make_link() {
+  local from=$1
+  local to=$2
+  exe_argv ln -s "$from" "$to"
+}
+
+readlink_path() {
+  local target="$*"
+  if [ "$target" = "" ]; then
+    echo "Error!!! readlink_path Error!!!!!!!! argument is blank!!"
+    return
+  fi
+  buf="$target"
+  pre=""
+  while [ "$buf" != "" ]; do
+    pre="$buf"
+    buf="$(readlink "$buf")"
+  done
+  echo "$pre"
+}
+
+# $* ディレクトリ配下の dot file をHOMEへリンクを作成する
+make_link_dot2home() {
+  local dir="$*"
+  # shellcheck disable=SC2154
+  [[ -z $dir ]] && dir="$app_dir"
+  for file in $(
+    find "$dir" -maxdepth 1 -mindepth 1 -name "\.*" -exec basename {} \; |
+      grep -v "^.git$" |
+      grep -v "^.gitignore$" |
+      grep -v "^.gitkeep$" |
+      grep -E '^\.[^.]+'
+  ); do
+    make_lnk_with_bkup "$dir/$file" "${HOME}/$file"
+  done
+}
+
+make_link_to_bin() {
+  local name=$1
+  local target=~/bin/$name
+  if [[ -e $target ]]; then
+    log "==> $target already exists"
+    return
+  fi
+  make_lnk_with_bkup "$app_dir/$name" "$target"
+}
+
+is_same_link() { [[ ${1%/} == "${2%/}" ]]; }
+
+# $1のファイルを$2へリンクを作成する
+make_lnk_with_bkup() {
+  local src=$1
+  local lnk=$2
+  if ! isexist "${lnk}"; then
+    make_link "$src" "$lnk"
+    return
+  fi
+  need_backup_lnk "$src" "$lnk" || return 0
+  backup_file "${lnk}"
+  make_link "$src" "$lnk"
+}
+
+need_backup_lnk() {
+  local src=$1
+  local lnk=$2
+  if [ -L "${lnk}" ]; then
+    local fullpath_lnk fullpath_src
+    fullpath_lnk="$(readlink_path "${lnk}")"
+    fullpath_src="$(readlink_path "${src}")"
+    if is_same_link "$fullpath_lnk" "$fullpath_src"; then
+      return 1
+    fi
+    return 0
+  fi
+  if [ -d "${lnk}" ]; then
+    dlog "  => Directory exist. Backup it. path=$lnk"
+    return 0
+  fi
+  if [ -f "${lnk}" ]; then
+    dlog "  => File exist. Backup it. path=$lnk"
+    return 0
+  fi
+  dlog "  => Little bit strange exist. path=${lnk} ... Do nothing"
+  return 1
+}
+
+backup() {
+  for f in "$@"; do
+    sudo test ! -e "$f" && continue
+    local dst=$f.org
+    sudo test -e "$dst" && continue
+    log "===> Backupping $f to $dst"
+    exe_argv sudo cp -rf "$f" "$dst"
+  done
+}
+
+# $* のファイルを${_backup_root}に移動する
+backup_file() {
+  local _target="$*"
+  # shellcheck disable=SC2154
+  make_dir_if_needed "$_backup_root"
+
+  local _name
+  _name="$(basename "$_target")"
+  exe_argv mv -fv "$_target" "${_backup_root}/${_timestamp}_$_name"
+  del_if_exist "$_target"
+  if [[ ! -e $_target ]]; then
+    dlog "===> Backuped $_target"
+  fi
+}
+
+del_if_exist() {
+  local rm_target="$*"
+  if [ "$rm_target" = "/" ]; then
+    log "invalid rm path $rm_target"
+    return
+  fi
+  if isexist "$rm_target"; then
+    exe_argv rm -rf "$rm_target"
+  fi
+}

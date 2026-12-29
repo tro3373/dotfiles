@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+
+if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
+  echo "==> Error: source して使う: ${BASH_SOURCE[0]}" >&2
+  exit 2
+fi
+
+rm_dotpath() {
+  local _target=~/.cache/zsh/path
+  if [[ -e $_target ]]; then
+    log "==> Removing $_target .."
+    exe_argv rm "$_target"
+  fi
+}
+
+add_path() {
+  log "==> Adding path to $HOME/.works.zsh"
+  local _path="$1"
+  local _target="$HOME"/.works.zsh
+  if [[ -z $_path ]]; then
+    elog "add_path: argument is blank"
+    return
+  fi
+  grep -q "$_path" "$_target" >&/dev/null && {
+    log "add_path: already exists $_path"
+    return
+  }
+  echo "add_path $_path" |
+    cat_tee -a "$_target"
+}
+
+tee_to_works_zsh() {
+  local key="$*"
+  local target="$HOME"/.works.zsh
+  if [[ -n $key ]]; then
+    if grep "$key" "$target" >&/dev/null; then
+      return
+    fi
+  fi
+  cat_do tee -a "$target"
+}

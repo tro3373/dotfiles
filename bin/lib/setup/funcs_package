@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+
+if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
+  echo "==> Error: source して使う: ${BASH_SOURCE[0]}" >&2
+  exit 2
+fi
+
+has_scoop() { scoop list "$1" | grep -v matching | grep "$1" >&/dev/null; }
+has_scoop_bucket() { scoop bucket list | grep "$1" &>/dev/null; }
+
+has_npm() {
+  if ! has npm; then
+    elog "==> Install node required(npm not installed)."
+    return 1
+  fi
+  return 0
+}
+
+set_default_install_command() {
+  export def_install_cmd="sudo apt install -y"
+  if is_mac; then
+    def_install_cmd="brew install"
+    return
+  fi
+  if is_redhat; then
+    def_install_cmd="sudo yum install -y"
+    return
+  fi
+  if is_cygwin; then
+    def_install_cmd="apt-cyg install"
+    return
+  fi
+  if is_msys; then
+    def_install_cmd="pacman -S --noconfirm"
+    return
+  fi
+  if ! is_arch; then
+    return
+  fi
+  if has yay; then
+    def_install_cmd="yay -S --noconfirm"
+    return
+  fi
+  if has yaourt; then
+    def_install_cmd="yaourt -S --noconfirm"
+    return
+  fi
+  def_install_cmd="sudo pacman -S --noconfirm"
+}
+
+has_cask() { brew list --cask | grep "$1" >&/dev/null; }
+
+has_or_local_package() {
+  has "$*" || has_local_package "$*"
+}
+
+has_local_package() {
+  local p=$1
+  if is_arch || is_msys; then
+    pacman -Qi "$p" >&/dev/null
+    return
+  fi
+  if is_ubuntu; then
+    dpkg -l "$p" | grep -E '^ii' >&/dev/null
+    return
+  fi
+  if is_redhat; then
+    rpm -qi "$p" >&/dev/null
+    return
+  fi
+  if is_mac; then
+    set_brew_installed_pkgs_if_needed
+    echo -e "$_brew_installed_pkgs" | grep -E "^$p$" >&/dev/null
+    return
+  fi
+  return 1
+}
+
+def_install() {
+  local _pkgs=() _opts=()
+  set_brew_installed_pkgs_if_needed
+  for p in "$@"; do
+    if [[ $p =~ ^-.* ]]; then
+      _opts+=("$p")
+      continue
+    fi
+    if ! is_force; then
+      has_or_local_package "$p" && continue
+    fi
+    _pkgs+=("$p")
+  done
+  [[ ${#_pkgs[@]} -eq 0 ]] && return
+  local _cmd=()
+  read -ra _cmd <<<"$def_install_cmd"
+  exe_argv "${_cmd[@]}" "${_opts[@]}" "${_pkgs[@]}"
+}
+
+set_brew_installed_pkgs_if_needed() {
+  if ! is_mac || ! has brew || test -n "$_brew_installed_pkgs"; then
+    return
+  fi
+  _brew_installed_pkgs=$(brew list -1 | grep -v '==' || :)
+}
+
+go_install() {
+  if ! is_dry && ! has go; then
+    elog "golang not installed."
+    return 1
+  fi
+  exe_argv go install "$@"
+}
+
+npm_install() {
+  if ! is_dry && ! has npm; then
+    elog "npm not installed."
+    return 1
+  fi
+  exe_argv pushd "$HOME"
+  exe_argv npm install -g "$@"
+  exe_argv popd
+}
+
+setup_brew() {
+  if ! has brew; then
+    # shellcheck disable=SC2016
+    exe '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
+    # shellcheck disable=SC2016
+    exe 'eval "$(/opt/homebrew/bin/brew shellenv)"'
+  fi
+  local target=$HOME/.zprofile
+  if grep 'brew shellenv' "$target" >&/dev/null; then
+    return
+  fi
+  cat_zprofile_brewenv |
+    cat_tee -a "$target"
+}
+
+cat_zprofile_brewenv() {
+  cat <<'EOF'
+eval "$(/opt/homebrew/bin/brew shellenv)"
+EOF
+}

@@ -31,7 +31,7 @@ error() { echo "$*" 1>&2; }
 
 check() {
   if ! is_unix; then
-    not_supported
+    elog "Not supported."
     exit 1
   fi
 }

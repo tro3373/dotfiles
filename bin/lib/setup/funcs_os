@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+
+if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
+  echo "==> Error: source して使う: ${BASH_SOURCE[0]}" >&2
+  exit 2
+fi
+
+has() { command -v "${1}" >&/dev/null; }
+hasp() { command -p -v "${1}" >&/dev/null; }
+has_exclude_dot() { type -a "$1" 2>/dev/null | grep -v '.dot/bin/' | grep -q "$1"; }
+
+get_platform() {
+  local p
+  p="$(uname -s)"
+  echo "${p,,}"
+}
+
+get_arch() {
+  local a
+  a="$(uname -m)"
+  case "$a" in
+    x86_64) a="amd64" ;;
+    aarch64 | arm64) a="arm64" ;;
+  esac
+  echo "$a"
+}
+
+is_arch() { [[ $DETECT_OS == "arch" ]]; }
+is_arm() { uname -m | grep -E "(arm|aarch64)" >&/dev/null; }
+is_msys() { [[ $DETECT_OS == "msys" ]]; }
+is_wsl() { [[ -e /proc/version ]] && grep -qi microsoft /proc/version; }
+is_cygwin() { [[ $DETECT_OS == "cygwin" ]]; }
+is_mac() { [[ $DETECT_OS == "mac" ]]; }
+is_ubuntu() { [[ $DETECT_OS == "ubuntu" ]]; }
+is_redhat() { [[ $DETECT_OS == "redhat" ]]; }
+is_win() { is_msys || is_cygwin; }
+is_unix() { ! is_win; }
+
+check_root() {
+  [[ $UID -eq 0 ]] && return
+  elog "Permission denied."
+  exit 1
+}
+
+init_detect_os() {
+  if [[ -z $_os ]]; then
+    if ! has os; then
+      ilog "> Specify os type"
+      exit 1
+    fi
+    _os=$(os)
+  fi
+  # lint-ignore: uppercase 子プロセスへ渡す環境変数
+  export DETECT_OS=$_os
+}

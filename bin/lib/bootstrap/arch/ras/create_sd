@@ -10,8 +10,8 @@ source "$script_dir"/../../../setup/funcs
 
 readonly send_files=(
   "$script_dir/../bootstrap"
-  "$script_dir/../../../setup/funcs"
-  "$script_dir/../../../setup/funcs_arch"
+  "$script_dir"/../../../setup/funcs*
+  "$script_dir/../../../../ink"
   "$script_dir/pub"
   "$script_dir/start_bootstrap"
   "$script_dir/bootstrap.conf"
@@ -51,7 +51,7 @@ initialize() {
 
 check() {
   if ! os arch; then
-    not_supported
+    elog "Not supported."
     exit 1
   fi
   check_has fdisk

@@ -1,40 +1,37 @@
 #!/bin/bash
 
+_setup_lib_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) && readonly _setup_lib_dir
+source "$_setup_lib_dir/funcs_log"
+source "$_setup_lib_dir/funcs_os"
+source "$_setup_lib_dir/funcs_exec"
+source "$_setup_lib_dir/funcs_file"
+source "$_setup_lib_dir/funcs_package"
+source "$_setup_lib_dir/funcs_download"
+source "$_setup_lib_dir/funcs_zsh"
+
 bootstrapped_path=/etc/bootstrapped && readonly bootstrapped_path
-_timestamp=$(date +%Y%m%d.%H%M%S) && readonly _timestamp
 
 readonly _core_apps=(
   git curl bc lsof ssh tree rg zsh vim tmux tig
 )
-# ag pt anyenv nkf
 readonly _core_apps_additional=(
   nvim fzf gh home-manager npm go cargo docker
   sheldon ghq mmv jq yq
   bat exa unbuffer
   fastfetch htop gclip gomi ctags cwebp his
-  # apps for shell
   shellcheck shfmt
-  # apps for go
   gup goimports gosec staticcheck golangci-lint govulncheck
-  # apps for node
   ncu claude gemini codex
-  # apps for py
   ruff uv
-  # apps for lua
   stylua luarocks luacheck
-  # apps for yaml
   yamlfmt
-  # apps for terraform
   tfsec tflint
-  # apps for docker
   hadolint dockerfmt
-  # apps for tmux
   lazy-tmux
 )
 readonly _core_apps_additional_arch=(
   yay
 )
-# Dynamic Variables
 export debug=0
 export dry_run=1
 export tran=0
@@ -50,109 +47,7 @@ is_debug() { [[ $debug -eq 1 ]]; }
 is_dry() { [[ $dry_run -eq 1 ]]; }
 is_additional() { [[ $additional -eq 1 ]]; }
 is_force() { [[ $force -eq 1 ]]; }
-# _log() { echo -e "$(date +"%Y-%m-%d %H:%M:%S") ${*:2}" | ink "$1" 1>&2; }
-# shellcheck disable=SC2145
-_log() { echo -e "$(date +"%Y-%m-%d %H:%M:%S") $(test -p /dev/stdin && cat -) ${@:2}" | ink "$1" 1>&2; }
-log() { _log white "$*"; }
-ilog() { _log green "$*"; }
-elog() { _log red "$*"; }
-dlog() { if is_debug; then _log yellow "$*"; fi; }
-inki() { cat - | ink green; }
-inke() { cat - | ink red; }
-inkd() { cat - | ink yellow; }
-# stdin を tips として表示する。``` で囲んだコマンド部分は cyan、それ以外は green。
-ink_tips() {
-  local line in_code=0
-  while IFS= read -r line; do
-    local color=green
-    if [[ $line =~ ^[[:space:]]*\`\`\` ]]; then
-      in_code=$((1 - in_code))
-      color=cyan
-    fi
-    ((in_code)) && color=cyan
-    # ink は stdin が pipe だと読み込むので、ループの残りの行を食べさせない
-    ink "$color" "$line" </dev/null
-  done
-}
-has() { command -v "${1}" >&/dev/null; }
-hasp() { command -p -v "${1}" >&/dev/null; } # -p: Search command in default PATH entries
-has_exclude_dot() { type -a "$1" 2>/dev/null | grep -v '.dot/bin/' | grep -q "$1"; }
-has_scoop() { scoop list "$1" | grep -v matching | grep "$1" >&/dev/null; }
-has_scoop_bucket() { scoop bucket list | grep "$1" &>/dev/null; }
-has_npm() {
-  if ! has npm; then
-    elog "==> Install node required(npm not installed)."
-    return 1
-  fi
-  return 0
-}
 
-# TODO change func name
-isexist() { [[ -e $* || -L $* ]]; }
-
-get_platform() {
-  local p
-  p="$(uname -s)"
-  echo "${p,,}"
-}
-get_arch() {
-  local a
-  a="$(uname -m)"
-  case "$a" in
-    x86_64) a="amd64" ;;
-    aarch64 | arm64) a="arm64" ;;
-  esac
-  echo "$a"
-}
-is_arch() { [[ $DETECT_OS == "arch" ]]; }
-is_arm() { uname -m | grep -E "(arm|aarch64)" >&/dev/null; }
-is_x86_64() { uname -m | grep x86_64 >&/dev/null; }
-is_msys() { [[ $DETECT_OS == "msys" ]]; }
-is_wsl() { [[ -e /proc/version ]] && grep -qi microsoft /proc/version; }
-is_cygwin() { [[ $DETECT_OS == "cygwin" ]]; }
-is_mac() { [[ $DETECT_OS == "mac" ]]; }
-is_ubuntu() { [[ $DETECT_OS == "ubuntu" ]]; }
-is_redhat() { [[ $DETECT_OS == "redhat" ]]; }
-is_win() { is_msys || is_cygwin; }
-is_unix() { ! is_win; }
-check_root() {
-  [[ $UID -eq 0 ]] && return
-  elog "Permission denied."
-  exit 1
-}
-ink() {
-  local stdin=
-  if [[ -p /dev/stdin || -f /dev/stdin ]]; then
-    stdin="$(cat <&0)"
-  fi
-  if [[ $# -eq 0 && -z $stdin ]]; then
-    return
-  fi
-
-  local open="\033["
-  local close="${open}0m"
-  export black="0;30m"
-  export red="1;31m"
-  export green="1;32m"
-  export yellow="1;33m"
-  export blue="1;34m"
-  export purple="1;35m"
-  export cyan="1;36m"
-  export gray="0;37m"
-  export white="0m"
-
-  local text="$stdin$*"
-  local color="0m"
-
-  case $1 in
-    black | red | green | yellow | blue | purple | cyan | gray | white)
-      eval color="\$$1"
-      text="$stdin${*:2}"
-      ;;
-  esac
-
-  printf "%b%b%s%b\n" "${open}" "${color}" "${text}" "${close}" 1>&2
-}
 _usage() {
   if type -t usage; then
     usage 0
@@ -170,8 +65,6 @@ initialize_args() {
     [[ -z $1 ]] && break
     case "$1" in
       -h | --help) _usage && exit 0 ;;
-      #-f*|--file*) file=${1#*=} ;;
-      #-f|--file) shift && file=$1 ;;
       -e | --exec) dry_run=0 ;;
       -v | --view) view=1 ;;
       -f | --force) force=1 ;;
@@ -184,483 +77,10 @@ initialize_args() {
   done
 }
 
-set_default_install_command() {
-  export def_install_cmd="sudo apt install -y"
-  if is_mac; then
-    def_install_cmd="brew install"
-    return
-  fi
-  if is_redhat; then
-    def_install_cmd="sudo yum install -y"
-    return
-  fi
-  if is_cygwin; then
-    def_install_cmd="apt-cyg install"
-    return
-  fi
-  if is_msys; then
-    def_install_cmd="pacman -S --noconfirm"
-    return
-  fi
-  if ! is_arch; then
-    return
-  fi
-  if has yay; then
-    def_install_cmd="yay -S --noconfirm"
-    return
-  fi
-  if has yaourt; then
-    def_install_cmd="yaourt -S --noconfirm"
-    return
-  fi
-  def_install_cmd="sudo pacman -S --noconfirm"
-}
-
-exe() {
-  local cmd="$*"
-  is_dry && log "   $cmd" && return
-  dlog "===> Executing: $cmd"
-  eval "$cmd" || (echo "===> Failed..... Executing $cmd" && exit 1)
-}
-
-exes() {
-  local cmd="$*"
-  is_dry && echo "\$($cmd)" && return
-  exe "$@"
-}
-
-make_dir_if_needed() {
-  local tmp="$*"
-  if [[ ! -e $tmp ]]; then
-    exe "mkdir -p \"$tmp\""
-  fi
-}
-
-# $1のファイルを$2へリンクを作成する
-make_link() {
-  local from=$1
-  local to=$2
-  exe "ln -s \"$from\" \"$to\""
-}
-
-# $* のリンクを 絶対パスで表示する（readlink -f の代用（For Mac））
-# echo 結果がパスとして使用される為、log 実行時は正しく動作しない
-readlink_path() {
-  local target="$*"
-  if [ "$target" = "" ]; then
-    echo "Error!!! readlink_path Error!!!!!!!! argument is blank!!"
-    return
-  fi
-  buf="$target"
-  pre=""
-  while [ "$buf" != "" ]; do
-    pre="$buf"
-    buf="$(readlink "$buf")"
-  done
-  echo "$pre"
-}
-
-# $* ディレクトリ配下の dot file をHOMEへリンクを作成する
-make_link_dot2home() {
-  local dir="$*"
-  # shellcheck disable=SC2154
-  [[ -z $dir ]] && dir="$app_dir"
-  for file in $(
-    find "$dir" -maxdepth 1 -mindepth 1 -name "\.*" -exec basename {} \; |
-      grep -v "^.git$" |
-      grep -v "^.gitignore$" |
-      grep -v "^.gitkeep$" |
-      grep -E '^\.[^.]+'
-  ); do
-    make_lnk_with_bkup "$dir/$file" "${HOME}/$file"
-  done
-}
-
-make_link_to_bin() {
-  local name=$1
-  local target=~/bin/$name
-  if [[ -e $target ]]; then
-    log "==> $target already exists"
-    return
-  fi
-  make_lnk_with_bkup "$app_dir/$name" "$target"
-}
-
-# 同じリンクかどうか
-is_same_link() {
-  local src1=$1
-  local src2=$2
-  if [ "$src1" = "$src2" ]; then
-    return 1
-  fi
-  if [ "$src1/" = "$src2" ]; then
-    return 1
-  fi
-  if [ "$src1" = "$src2/" ]; then
-    return 1
-  fi
-  return 0
-}
-
-# $1のファイルを$2へリンクを作成する
-make_lnk_with_bkup() {
-  local src=$1
-  local lnk=$2
-  # dlog " make_lnk_with_bkup Start lnk=$lnk src=$src"
-  #if [ -e "${lnk}" ]; then
-  if ! isexist "${lnk}"; then
-    make_link "$src" "$lnk"
-    return
-  fi
-  # dlog "   @@@@@@ exist!"
-  need_backup_lnk "$src" "$lnk" || return 0
-  # バックアップが必要ならバックアップする
-  # dlog "   @@@@@@ Backup!"
-  backup_file "${lnk}"
-  make_link "$src" "$lnk"
-}
-
-# 既存の $2 をバックアップして $1 へのリンクに置き換えるべきなら 0 を返す
-need_backup_lnk() {
-  local src=$1
-  local lnk=$2
-  # ファイルタイプ(ファイル、ディレクトリ、リンク)をチェック
-  #if [ -n "`find "${lnk}" -maxdepth 0 -type l`" ]; then
-  if [ -L "${lnk}" ]; then
-    # リンク
-    # dlog "   @@@@@@ Link!"
-    local fullpath_lnk fullpath_src
-    fullpath_lnk="$(readlink_path "${lnk}")"
-    fullpath_src="$(readlink_path "${src}")"
-    # dlog "    lnk:$lnk => fullpath_lnk=$fullpath_lnk"
-    # dlog "    src:$src => fullpath_src=$fullpath_src"
-    # 既に自分へのリンクの場合はなにもしない
-    # dlog "  => Already linked. Skip it. path=${lnk}"
-    # 他ファイルへのリンクなのでバックアップする
-    # dlog "  => Not match link. backup it. old link is ${fullpath_lnk} => new link is ${fullpath_src}"
-    is_same_link "$fullpath_lnk" "$fullpath_src"
-    return
-  fi
-  if [ -d "${lnk}" ]; then
-    # ディレクトリはバックアップする
-    # dlog "   @@@@@@ Dir!"
-    dlog "  => Directory exist. Backup it. path=$lnk"
-    return 0
-  fi
-  if [ -f "${lnk}" ]; then
-    # 既存のファイルをバックアップする
-    # dlog "   @@@@@@ File!"
-    dlog "  => File exist. Backup it. path=$lnk"
-    return 0
-  fi
-  # dlog "   @@@@@@ little bit!"
-  # ないと思う
-  dlog "  => Little bit strange exist. path=${lnk} ... Do nothing"
-  return 1
-}
-
-backup() {
-  for f in "$@"; do
-    sudo test ! -e "$f" && continue
-    local dst=$f.org
-    sudo test -e "$dst" && continue
-    log "===> Backupping $f to $dst"
-    exe sudo cp -rf "$f" "$dst"
-  done
-}
-
-# $* のファイルを${_backup_root}に移動する
-backup_file() {
-  local _target="$*"
-  # バックアップ先のディレクトリがない場合は作成する
-  make_dir_if_needed "$_backup_root"
-
-  local _name
-  _name="$(basename "$_target")"
-  # バックアップ先ディレクトリにmv
-  exe "mv -fv \"$_target\" \"${_backup_root}/${_timestamp}_$_name\""
-  del_if_exist "$_target"
-  if [[ ! -e $_target ]]; then
-    dlog "===> Backuped $_target"
-  fi
-}
-
-# 存在する場合のみ削除
-del_if_exist() {
-  local rm_target="$*"
-  if [ "$rm_target" = "/" ]; then
-    log "invalid rm path $rm_target"
-    return
-  fi
-  if isexist "$rm_target"; then
-    exe "rm -rf \"$rm_target\""
-  fi
-}
-
-has_cask() { brew list --cask | grep "$1" >&/dev/null; }
-has_or_local_package() {
-  has "$*" || has_local_package "$*"
-}
-
-has_local_package() {
-  local p=$1
-  if is_arch || is_msys; then
-    pacman -Qi "$p" >&/dev/null
-    return
-  fi
-  if is_ubuntu; then
-    dpkg -l "$p" | grep -E '^ii' >&/dev/null
-    return
-  fi
-  if is_redhat; then
-    rpm -qi "$p" >&/dev/null
-    return
-  fi
-  if is_mac; then
-    set_brew_installed_pkgs_if_needed
-    echo -e "$_brew_installed_pkgs" | grep -E "^$p$" >&/dev/null
-    return
-  fi
-  return 1
-}
-def_install() {
-  local _pkgs=() _opts=()
-  set_brew_installed_pkgs_if_needed
-  for p in "$@"; do
-    if [[ $p =~ ^-.* ]]; then
-      _opts+=("$p")
-      continue
-    fi
-    if ! is_force; then
-      has_or_local_package "$p" && continue
-    fi
-    _pkgs+=("$p")
-  done
-  [[ ${#_pkgs[@]} -eq 0 ]] && return
-  exe "$def_install_cmd" "${_opts[*]}" "${_pkgs[*]}"
-}
-set_brew_installed_pkgs_if_needed() {
-  if ! is_mac || ! has brew || test -n "$_brew_installed_pkgs"; then
-    return
-  fi
-  _brew_installed_pkgs=$(brew list -1 | grep -v '==' || :)
-}
-make_work_if_needed() {
-  make_dir_if_needed "$workdir"
-}
-cd_work() {
-  make_work_if_needed
-  exe "cd \"$workdir\""
-}
-
-github_latest_release_tag() {
-  local _repo="$1"
-  # curl -fsSL "https://github.com/$_repo/tags" |
-  #   grep -E "href=\"/$_repo/releases/tag/" |
-  #   grep /tag/v |
-  #   head -1 |
-  #   sed -e 's,^.*href=,,g' |
-  #   cut -d\" -f2 |
-  #   sed -e "s,/$_repo/releases/tag/,,g"
-  gh release view --repo "$_repo" --json tagName -q .tagName
-}
-
-dl_gh_release() {
-  local _repo="$1"
-  local _ver="$2"
-  local _def_filter
-  _def_filter="*$(get_platform)_$(get_arch).tar.gz"
-  local _filter="${3:-$_def_filter}"
-  if [[ $_ver == latest ]]; then
-    _ver=$(github_latest_release_tag "$_repo")
-  fi
-  cd_work
-  # 最新リリースのアーカイブ（例: asdf.tar.gz）をダウンロード
-  exe gh release download --clobber "$_ver" --repo "$_repo" --pattern "$_filter"
-}
-
-# TODO: gh release download -R suzuki-shunsuke/tfcmt v4.14.4 -p tfcmt_linux_amd64.tar.gz
-_github() {
-  local dst="$1"
-  local url="$2"
-  local tag="$3"
-  local _sudo=""
-  if ! is_win && [[ $dst =~ /usr/local/?.* ]]; then
-    _sudo="sudo"
-  fi
-  local repo_name="${url##*/}"
-  repo_name="${repo_name%%\.git}"
-  local _path="$dst/$repo_name"
-  if [[ -n $_sudo ]]; then
-    if ! git config --global --get-all safe.directory | grep -e "^$_path$" >&/dev/null; then
-      exe git config --global --add safe.directory "$_path"
-    fi
-  fi
-  _git_pull_or_clone "$_sudo" "$url" "$_path"
-  if [[ -z $tag ]]; then
-    if ! is_dry; then
-      local tag
-      tag=$(git tag --list | tail -1 2>/dev/null)
-    fi
-    if [[ -z $tag ]]; then
-      return
-    fi
-  fi
-  if ! is_dry; then
-    local now_branch
-    now_branch=$(git branch | grep -E "\*" | tr -d "*" | tr -d " ")
-  fi
-  if [[ -n $now_branch && $now_branch != "$tag" ]]; then
-    log "==> Git check outing $tag .."
-    exe $_sudo git checkout -b "$tag" "$tag"
-  fi
-}
-# shellcheck disable=SC2086 # _sudo は空のとき引数から消すため unquoted
-_git_pull_or_clone() {
-  local _sudo=$1
-  local url=$2
-  local _path=$3
-  if [[ -e $_path ]]; then
-    exe cd "$_path"
-    if ! git rev-parse '@{upstream}' >&/dev/null; then
-      log "==> Git fetching (the current branch has no upstream) .."
-      exe $_sudo git fetch --tags
-      return
-    fi
-    log "==> Git pull rebasing .."
-    exe $_sudo git pull --rebase
-    return
-  fi
-  # ignore depth 1 option because tag info not readable
-  # exe $_sudo git clone --depth 1 "$url" $_path
-  log "==> Git cloning $url .."
-  exe $_sudo git clone "$url" "$_path"
-  exe cd "$_path"
-}
-github_user_local() {
-  _github /usr/local/src "$@"
-}
-github() {
-  _github "$workdir" "$@"
-}
-dl() {
-  local _url="$1"
-  local _dst="$2"
-  if [[ -e $_dst ]] && [[ ! -d $_dst ]]; then
-    dlog "Already exists file $_dst"
-    return
-  fi
-  if [[ $# -eq 1 ]]; then
-    ! is_dry && log "===> Downloading from $_url"
-    if has curl; then
-      exe "curl -fLO \"$_url\""
-      return
-    fi
-    exe "wget \"$_url\""
-    return
-  fi
-  ! is_dry && log "===> Downloading from $_url to $_dst"
-  if has curl; then
-    exe "curl -fL \"$_url\" -o \"$_dst\""
-    return
-  fi
-  exe "wget \"$_url\" -O \"$_dst\""
-}
-
-go_install() {
-  if ! is_dry && ! has go; then
-    elog "golang not installed."
-    return 1
-  fi
-  exe go install "$*"
-}
-
-npm_install() {
-  if ! is_dry && ! has npm; then
-    elog "npm not installed."
-    return 1
-  fi
-  exe pushd "$HOME"
-  exe npm install -g "$*"
-  exe popd
-}
-
-# bin/gset を dry_run 設定を反映して実行する。
-# exe(eval) を経由しないので値のクォートをエスケープしなくてよい。
-gset_() {
-  local _opts=()
-  is_dry && _opts+=(-n)
-  gset "${_opts[@]}" "$@"
-}
-
-gsettings_if_needed() {
-  gset_ set "$@"
-}
-
-is_empty_dir() {
-  local _count
-  _count=$(find "$1"/ -type d -empty 2>/dev/null | wc -l)
-  test "$_count" -eq 1
-}
-dl_untar() {
-  local url dst strip _fname _sudo _tar_opts
-  url="$1"
-  _fname="${url##*/}"
-  dst="${2:-$workdir/${_fname%%.*}}"
-  _sudo=""
-  if ! is_win && [[ $dst =~ /usr/local/?.* ]]; then
-    _sudo="sudo"
-  fi
-  strip=${3:-1}
-  [[ -z $_fname ]] && _fname=dl.tgz
-  cd_work
-  dl "$url" "$_fname"
-  if [[ ! -e $dst ]]; then
-    exe $_sudo mkdir -p "$dst"
-  fi
-  if is_empty_dir "$dst"; then
-    _tar_opts=xvfpz
-    [[ $_fname =~ \.tbz$ ]] && _tar_opts=xvfpj
-    # [[ $_fname =~ \.tgz$ ]] && _tar_opts=xvfpz
-    # [[ $_fname =~ \.tar$ ]] && _tar_opts=xvf
-    # [[ $_fname =~ \.tar\.gz$ ]] && _tar_opts=xvfpz
-    # [[ $_fname =~ \.tar\.bz2$ ]] && _tar_opts=xvjfp
-    # [[ $_fname =~ \.tar\.xz$ ]] && _tar_opts=xvJfp
-    # [[ $_fname =~ \.tar\.Z$ ]] && _tar_opts=xvZfp
-    # [[ $_fname =~ \.zip$ ]] && _tar_opts=xvfp
-    exe "$_sudo tar $_tar_opts $_fname -C \"$dst\" --strip-components $strip"
-  fi
-}
-dl_unzip() {
-  local url="$1"
-  local to="${2:-$workdir}"
-  cd_work
-  dl "$url" dl.zip
-  exe "unzip dl.zip -d \"$to\""
-  log "==> Unzipped"
-}
-
-tool_env() {
-  set -eu
-  dry_run=0
-  debug=1
-  # shellcheck disable=SC2154
-  workdir=$script_dir/tmp
-}
-
-rm_dotpath() {
-  local _target=~/.cache/zsh/path
-  if [[ -e $_target ]]; then
-    log "==> Removing $_target .."
-    exe rm "$_target"
-  fi
-}
-
 find_trans() {
-  local trans_dir=$script_dir/lib/setup/trans
+  local trans_dir=$_setup_lib_dir/trans
   if [[ $1 == -l ]]; then
-    find "$trans_dir"/ -maxdepth 1 -mindepth 1 -type f -exec basename {} \; |
-      grep -v -E "^funcs.*" # noneeded
+    find "$trans_dir"/ -maxdepth 1 -mindepth 1 -type f -exec basename {} \;
     return
   fi
   for arg in "$@"; do
@@ -671,90 +91,15 @@ find_trans() {
   done
 }
 
-cat_do() {
-  if is_dry; then
-    cat -
-    log "===> the output will be pass to '$*'"
-    return
-  fi
-  # MEMO: This debug log not work
-  # log ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>"
-  # printf "> Executing: %s\n" "$*"
-  # log ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>"
-  # shellcheck disable=SC2294
-  cat - | "$@" >/dev/null
-}
-
-cat_you_need_to() {
-  log "===> Add below to '$*' if needed"
-  cat -
-  log "------------------------------------"
-}
-
-cat_tee() {
-  cat_do tee "$@"
-}
-
-sudo_tee() {
-  cat_do sudo tee "$@"
-}
-
-add_path() {
-  log "==> Adding path to $HOME/.works.zsh"
-  local _path="$1"
-  local _target="$HOME"/.works.zsh
-  if [[ -z $_path ]]; then
-    elog "add_path: argument is blank"
-    return
-  fi
-  grep -q "$_path" "$_target" >&/dev/null && {
-    log "add_path: already exists $_path"
-    return
-  }
-  echo "add_path $_path" |
-    cat_tee -a "$_target"
-}
-
-tee_to_works_zsh() {
-  local key="$*"
-  local target="$HOME"/.works.zsh
-  if [[ -n $key ]]; then
-    if grep "$key" "$target" >&/dev/null; then
-      return
-    fi
-  fi
-  cat_do tee -a "$target"
-}
-
-setup_brew() {
-  if ! has brew; then
-    # shellcheck disable=SC2016
-    exe '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
-    # shellcheck disable=SC2016
-    exe 'eval "$(/opt/homebrew/bin/brew shellenv)"'
-  fi
-  local target=$HOME/.zprofile
-  if grep 'brew shellenv' "$target" >&/dev/null; then
-    return
-  fi
-  cat_zprofile_brewenv |
-    cat_tee -a "$target"
-}
-
-cat_zprofile_brewenv() {
-  cat <<'EOF'
-eval "$(/opt/homebrew/bin/brew shellenv)"
-EOF
-}
-
 setup_dot() {
   local _user=$1
   local _dstd=/home/$_user/.dot
-  local _setup_args="${*:2}"
+  local _setup_args=()
+  read -ra _setup_args <<<"${*:2}"
   if [[ ! -e $_dstd ]]; then
-    exe sudo -u "$_user" git clone https://github.com/tro3373/dotfiles.git "$_dstd"
+    exe_argv sudo -u "$_user" git clone https://github.com/tro3373/dotfiles.git "$_dstd"
   fi
-  exe sudo -u "$_user" "/home/$_user/.dot/bin/setup" "$_setup_args"
+  exe_argv sudo -u "$_user" "/home/$_user/.dot/bin/setup" "${_setup_args[@]}"
 }
 
 default_apps() {
@@ -779,13 +124,8 @@ post_setup() {
 
 load_update_arg_apps() {
   dlog "=> No load_update_arg_apps defined."
-  # shellcheck disable=SC2034
   args=()
 }
-
-# not_supported() {
-#   log "=> Not supported"
-# }
 
 is_bootstrapped() { test -e $bootstrapped_path; }
 bootstrapped() { date | cat_tee $bootstrapped_path; }
@@ -800,51 +140,31 @@ show_dummy_warn_if_needed() {
 }
 
 init_export_path_if_possible() {
-  local _script_dir
-  _script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd)
-  # カレントではなく funcs 自身の位置で git repo 判定する(.dot 外から起動されても PATH を通す)
-  local _git_root
-  _git_root=$(cd "$_script_dir" && git rev-parse --show-toplevel 2>/dev/null) || _git_root=
-  if [[ -n $_git_root ]]; then
-    local _com_script_dir=$_git_root/bin
-    if [[ -e $_com_script_dir ]]; then
-      if ! echo ":$PATH:" | grep ":$_com_script_dir:" >&/dev/null; then
-        ilog "=> init_funcs Exporting PATH env the path $_com_script_dir.."
-        # lint-ignore: uppercase PATH は環境変数
-        export PATH=$_com_script_dir:$PATH
-      fi
-    fi
-  fi
-}
-
-init_detect_os() {
-  if [[ -z $_os ]]; then
-    if ! has os; then
-      ilog "> Specify os type"
-      exit 1
-    fi
-    _os=$(os)
-  fi
-  # lint-ignore: uppercase 子プロセスへ渡す環境変数
-  export DETECT_OS=$_os
+  local _dir
+  for _dir in "$_setup_lib_dir/../.." "$_setup_lib_dir"; do
+    [[ ! -x $_dir/ink ]] && continue
+    _dir=$(cd "$_dir" && pwd)
+    [[ ":$PATH:" == *":$_dir:"* ]] && return
+    # lint-ignore: uppercase PATH は環境変数
+    export PATH=$_dir:$PATH
+    ilog "=> init_funcs Exporting PATH env the path $_dir.."
+    return
+  done
 }
 
 init_funcs() {
   set -e
   local _os=$1
-  # コンテナなど USER が無い環境では実行ユーザーから補う
   local _user=${2:-${USER:-$(id -un)}}
   [[ $_funcs_initialized -eq 1 ]] && return
   _funcs_initialized=1
 
   local _home=/home/$_user
   [[ $(uname) == "Darwin" ]] && _home=/Users/$_user
-  # root のホームは /home の下に無い
   [[ $_user == root ]] && _home=~root
   # lint-ignore: uppercase 子プロセスへ渡す環境変数
   export DOT_PATH=$_home/.dot
   export _backup_root="${DOT_PATH}/bkup/setup"
-  # 関数ロード
   init_export_path_if_possible
   init_detect_os
   set_default_install_command
@@ -852,9 +172,6 @@ init_funcs() {
 init_funcs "$@"
 
 _test() {
-  # default_apps
-  # default_apps |mapfile args
-  # args+=($(default_apps))
   read -r -a args < <(default_apps)
   for arg in "${args[@]}"; do
     echo "$arg"

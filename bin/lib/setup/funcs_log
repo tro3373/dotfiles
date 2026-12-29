@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+
+if [[ ${BASH_SOURCE[0]} == "${0}" ]]; then
+  echo "==> Error: source して使う: ${BASH_SOURCE[0]}" >&2
+  exit 2
+fi
+
+_log() { printf '%s  %s\n' "$(date +"%Y-%m-%d %H:%M:%S")" "${*:2}" | ink "$1"; }
+
+log() { _log white "$*"; }
+ilog() { _log green "$*"; }
+elog() { _log red "$*"; }
+dlog() { if is_debug; then _log yellow "$*"; fi; }
+inki() { cat - | ink green; }
+
+# stdin を tips として表示する。``` で囲んだコマンド部分は cyan、それ以外は green。
+ink_tips() {
+  local line in_code=0
+  while IFS= read -r line; do
+    local color=green
+    if [[ $line =~ ^[[:space:]]*\`\`\` ]]; then
+      in_code=$((1 - in_code))
+      color=cyan
+    fi
+    ((in_code)) && color=cyan
+    ink "$color" "$line"
+  done
+}

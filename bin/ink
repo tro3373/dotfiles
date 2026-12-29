@@ -18,22 +18,16 @@ color_code() {
 }
 
 _ink() {
-  local stdin=
-  if [[ ! -t 0 ]]; then
-    stdin="$(cat <&0)"
-  fi
-  if [[ $# -eq 0 && -z $stdin ]]; then
-    return
-  fi
-
   local esc=$'\033'
   local reset="${esc}[0m"
-  local text="$stdin$*"
-  local color="${reset}"
-  local code
+  local color="${reset}" code
   if code=$(color_code "${1:-}"); then
     color="${esc}[${code}"
-    text="$stdin${*:2}"
+    shift
+  fi
+  local text="$*"
+  if [[ $# -eq 0 && ! -t 0 ]]; then
+    text=$(cat)
   fi
 
   printf "%s%s%s\n" "${color}" "${text}" "${reset}" 1>&2

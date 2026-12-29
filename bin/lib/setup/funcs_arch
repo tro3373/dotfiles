@@ -1,27 +1,16 @@
 #!/usr/bin/env bash
 
 readonly key_server=keyserver.ubuntu.com
-# keyboard_layout=jp106
-readonly keyboard_layout=us
 readonly _additional_arch=(
-  pacman-contrib # pacman cache clean
-  # reflector      # update mirrorlist tool
-  net-tools # deplicated. ifconfig, route, arp, netstat...
+  pacman-contrib
+  net-tools
   traceroute
   openbsd-netcat
-  inetutils # ifconfig, hostname, ping...
+  inetutils
   xsel
-  xorg-server-xvfb # for clipboard
-  libxfont2        # x11 font rasterisation library
+  xorg-server-xvfb
+  libxfont2
 )
-
-setup_keyboard() {
-  log "==> setupping keyboard .."
-  if localectl | grep "Keymap" | grep $keyboard_layout >/dev/null; then
-    return
-  fi
-  exe sudo localectl set-keymap $keyboard_layout
-}
 
 setup_timezone() {
   log "==> setupping timezone .."
@@ -29,14 +18,10 @@ setup_timezone() {
   if timedatectl | grep "Time zone" | grep "$val" >/dev/null; then
     return
   fi
-  exe sudo timedatectl set-timezone $val # タイムゾーン設定
+  exe_argv sudo timedatectl set-timezone $val
 }
 
 cat_locale_conf() {
-  # LC_NUMERIC=en_US.UTF8
-  # LC_MONETARY=en_US.UTF8
-  # LC_PAPER=en_US.UTF8
-  # LC_MEASUREMENT=en_US.UTF8
   cat <<'EOF'
 LANG=en_US.UTF8
 LANGUAGE=en_US.UTF8
@@ -64,7 +49,7 @@ setup_locale() {
   cat_locale_conf | sudo_tee /etc/locale.conf
   cat_locale_gen | sudo_tee /etc/locale.gen
 
-  exe sudo locale-gen
+  exe_argv sudo locale-gen
 }
 
 setup_additional_pacakges() {
@@ -81,7 +66,7 @@ EOF
 
 replace_or_append_hosts() {
   if getent hosts | grep "$_old_host" >&/dev/null; then
-    exe sed -i -e "s,$_old_host,$_hostname,g" /etc/hosts
+    exe_argv sed -i -e "s,$_old_host,$_hostname,g" /etc/hosts
     return
   fi
   cat_hosts | sudo_tee -a "$target"
@@ -94,12 +79,12 @@ setup_hostname() {
   fi
   _old_host=$(cat </etc/hostname | head -1)
   backup $target
-  exe hostnamectl set-hostname "$_hostname"
-  exe hostnamectl
+  exe_argv hostnamectl set-hostname "$_hostname"
+  exe_argv hostnamectl
   target=/etc/hosts
   backup $target
   replace_or_append_hosts
-  exe getent hosts
+  exe_argv getent hosts
 }
 
 cat_pacman_mirrorlist_x86_64() {
@@ -133,8 +118,6 @@ Server = https://ftp.halifax.rwth-aachen.de/archlinux/$repo/os/$arch
 EOF
 }
 
-# Mirrors | Arch Linux ARM
-# https://archlinuxarm.org/about/mirrors
 cat_pacman_mirrorlist_arm() {
   cat <<'EOF'
 ###########################
@@ -174,13 +157,10 @@ improve_pacman_millerlist() {
 }
 
 setup_pac_key() {
-  # システムに必要な鍵リングと、その鍵の一部を取得するためのサーバーの設定初期化
-  exe sudo pacman-key --init
+  exe_argv sudo pacman-key --init
   local populate_key=archlinux
   is_arm && populate_key=archlinuxarm
-  # Pacmanのキーリングを初期化
-  # Pacmanが使用する公開鍵の一覧をリポジトリから取得し、ローカルの鍵リングに追加
-  exe sudo pacman-key --populate $populate_key
+  exe_argv sudo pacman-key --populate $populate_key
 }
 
 setup_raspi_kernel() {
@@ -189,10 +169,10 @@ setup_raspi_kernel() {
   if [[ -e $flag ]]; then
     return
   fi
-  exe pacman -R --noconfirm linux-aarch64 uboot-raspberrypi
-  exe pacman -Syu --noconfirm --overwrite "'/boot/*'" linux-rpi
-  exe touch "$flag"
-  exe reboot
+  exe_argv pacman -R --noconfirm linux-aarch64 uboot-raspberrypi
+  exe_argv pacman -Syu --noconfirm --overwrite '/boot/*' linux-rpi
+  exe_argv touch "$flag"
+  exe_argv reboot
 }
 
 setup_gnupg_keyserver_settings() {
@@ -202,51 +182,44 @@ setup_gnupg_keyserver_settings() {
     if [[ -e $local_gpg_settings ]]; then
       continue
     fi
-    exe mkdir -p "$(dirname "$local_gpg_settings")"
-    exe cp /etc/pacman.d/gnupg/gpg.conf "$local_gpg_settings"
+    exe_argv mkdir -p "$(dirname "$local_gpg_settings")"
+    exe_argv cp /etc/pacman.d/gnupg/gpg.conf "$local_gpg_settings"
     echo "keyserver $key_server" |
       cat_tee -a "$local_gpg_settings"
     [[ ! $d =~ /home/.* ]] && continue
     local _u
     _u=$(basename "$d")
-    exe chown "$_u.$_u" -R "$(dirname "$local_gpg_settings")"
+    exe_argv chown "$_u.$_u" -R "$(dirname "$local_gpg_settings")"
   done
 }
 
 setup_gnupg() {
   local keyring=archlinux-keyring
   is_arm && keyring=archlinuxarm-keyring
-  exe sudo pacman -Sy --noconfirm gnupg $keyring
+  exe_argv sudo pacman -Sy --noconfirm gnupg $keyring
   [[ $1 == norefresh ]] && return
-  exe sudo rm -f /var/lib/pacman/sync/*
-  # exe pacman-mirrors --continent Japan
-  exe sudo pacman -Syyu
-  exe sudo pacman-key --refresh-keys --keyserver $key_server
+  exe_argv sudo rm -f /var/lib/pacman/sync/*
+  exe_argv sudo pacman -Syyu
+  exe_argv sudo pacman-key --refresh-keys --keyserver $key_server
 }
 
-# refresh_pacman_keys() {
-#   exe sudo rm -r /etc/pacman.d/gnupg
-#   setup_pac_key
-#   setup_gnupg
-# }
-
 update_and_add_pacman_packages() {
-  exe sudo pacman -Syyu --noconfirm
+  exe_argv sudo pacman -Syyu --noconfirm
   if [[ $# -ne 0 ]]; then
-    exe sudo pacman -S "$@" --noconfirm
+    exe_argv sudo pacman -S "$@" --noconfirm
   fi
-  exe sudo pacman -Sc --noconfirm # delete all packages that not installed
+  exe_argv sudo pacman -Sc --noconfirm
 }
 
 improve_pacman_conf() {
   backup /etc/pacman.conf
   if ! grep -E '^Color' /etc/pacman.conf >&/dev/null; then
     log "==> improving pacman conf Color.."
-    exe 'sudo sed -i -e "s,^#Color,Color,g" /etc/pacman.conf'
+    exe_argv sudo sed -i -e 's,^#Color,Color,g' /etc/pacman.conf
   fi
   if ! grep -E '^ILoveCandy' /etc/pacman.conf >&/dev/null; then
     log "==> improving pacman conf use ILoveCandy.."
-    exe 'sudo sed -i -e "s,^Color,Color\nILoveCandy,g" /etc/pacman.conf'
+    exe_argv sudo sed -i -e 's,^Color,Color\nILoveCandy,g' /etc/pacman.conf
   fi
 }
 
@@ -256,17 +229,16 @@ improve_pacman_aria2() {
     return
   fi
   log "==> improving pacman conf to use aria2 .."
-  # fast pacman install
-  exe sudo pacman -S aria2 --noconfirm
+  exe_argv sudo pacman -S aria2 --noconfirm
   local settings_aria2c='XferCommand = /usr/bin/aria2c --allow-overwrite=true --continue=true --file-allocation=none --log-level=error --max-tries=2 --max-connection-per-server=2 --max-file-not-found=5 --min-split-size=5M --no-conf --remote-time=true --summary-interval=60 --timeout=5 --dir=/ --out %o %u'
-  exe 'sudo sed -i -e "s,^\(HoldPkg.*\),\1\n'"$settings_aria2c"',g" /etc/pacman.conf'
+  exe_argv sudo sed -i -e "s,^\(HoldPkg.*\),\1\n$settings_aria2c,g" /etc/pacman.conf
 }
 
 create_user() {
   local _user=$1
   if [[ ! -e /home/$_user ]]; then
     log "=> Adding user $_user .."
-    exe useradd -m -G wheel "$_user"
+    exe_argv useradd -m -G wheel "$_user"
   fi
   local _pass="$2"
   [[ -z $_pass ]] && return
@@ -280,11 +252,6 @@ change_passwd() {
   log "=> Changing user password for $_user .."
   echo -e "$_pass\n$_pass" |
     cat_do passwd "$_user"
-}
-
-del_user() {
-  local _username=$1
-  exe userdel -r "$_username"
 }
 
 setup_user_authorized_keys() {
@@ -303,11 +270,11 @@ setup_user_authorized_keys() {
     return
   fi
   if [[ ! -e $_dstd ]]; then
-    exe sudo -u "$_user" mkdir -p "$_dstd"
+    exe_argv sudo -u "$_user" mkdir -p "$_dstd"
   fi
-  exe chmod 700 "$_dstd"
-  exe "echo $_pubkey | sudo -u $_user tee $_dstf"
-  exe chmod 600 "$_dstf"
+  exe_argv chmod 700 "$_dstd"
+  echo "$_pubkey" | cat_do sudo -u "$_user" tee "$_dstf"
+  exe_argv chmod 600 "$_dstf"
 }
 
 setup_sudoers() {
@@ -318,7 +285,7 @@ setup_sudoers() {
   log "=> Setupping visudo.."
   backup /etc/sudoers
   echo "$_user ALL=(ALL) NOPASSWD: ALL" |
-    cat_do "EDITOR='tee -a' visudo"
+    cat_do env EDITOR='tee -a' visudo
 }
 
 setup_login_shell() {
@@ -328,50 +295,7 @@ setup_login_shell() {
   if cat </etc/passwd | grep "$_user" | grep zsh >&/dev/null; then
     return
   fi
-  exe sudo chsh "$_user" -s /usr/bin/zsh
-}
-
-cat_netctl_static() {
-  cat <<EOF
-Description='A basic static ethernet connection'
-Interface=eth0
-Connection=ethernet
-IP=static
-Address=('$_ip/$_mask')
-#Routes=('192.168.0.0/24 via 192.168.1.2')
-Gateway='$_gw'
-DNS=($_dnses)
-
-## For IPv6 autoconfiguration
-#IP6=stateless
-
-## For IPv6 static address configuration
-#IP6=static
-#Address6=('1234:5678:9abc:def::1/64' '1234:3456::123/96')
-#Routes6=('abcd::1234')
-#Gateway6='1234:0:123::abcd'
-EOF
-}
-
-gen_netctl_static() {
-  local _ip=$1
-  local _mask=${2:-24}
-  local _if=${3:-eth0}
-  local _gw=$4
-  local _dnses=$5
-  local target=/etc/netctl/$_if
-  if [[ -e $target ]]; then
-    return
-  fi
-  local ip_prefix=${_ip%\.*}
-  if [[ -z $_gw ]]; then
-    _gw=${ip_prefix}.1
-  fi
-  if [[ -z $_dnses ]]; then
-    _dnses="'$_gw'"
-  fi
-  backup "$target"
-  cat_netctl_static | cat_tee "$target"
+  exe_argv sudo chsh "$_user" -s /usr/bin/zsh
 }
 
 cat_network_eth0() {
@@ -392,7 +316,6 @@ gen_network_eth0() {
   local _if=${3:-eth0}
   local _gw=$4
   local _dnses=$5
-  # local target=/etc/netctl/$_if
   local target=/etc/systemd/network/$_if.network
   if [[ -e $target ]] && grep "$_ip" "$target" >&/dev/null; then
     return
@@ -411,10 +334,10 @@ gen_network_eth0() {
 setup_network_wlan() {
   gen_network_wlan0 "$1" "$2" "$3" "$4" "$5"
   gen_wpa_supplicant
-  exe systemctl enable systemd-networkd
-  exe systemctl start systemd-networkd
-  exe systemctl enable wpa_supplicant@wlan0
-  exe systemctl start wpa_supplicant@wlan0
+  exe_argv systemctl enable systemd-networkd
+  exe_argv systemctl start systemd-networkd
+  exe_argv systemctl enable wpa_supplicant@wlan0
+  exe_argv systemctl start wpa_supplicant@wlan0
 }
 
 cat_network_wlan0() {
@@ -435,7 +358,6 @@ gen_network_wlan0() {
   local _if=${3:-wlan0}
   local _gw=$4
   local _dnses=$5
-  # local target=/etc/netctl/$_if
   local target=/etc/systemd/network/$_if.network
   if [[ -e $target ]] && grep "$_ip" "$target" >&/dev/null; then
     return
@@ -471,7 +393,7 @@ gen_wpa_supplicant() {
   fi
   backup "$target"
   cat_wpa_supplicant | cat_tee "$target"
-  exe chmod 600 "$target"
+  exe_argv chmod 600 "$target"
 }
 
 _test() {

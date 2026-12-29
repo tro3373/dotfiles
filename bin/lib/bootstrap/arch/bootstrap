@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
 
-set -e
 command_name=$(basename "$0") && readonly command_name
 script_dir=$(cd "$(dirname "${BASH_SOURCE:-$0}")" && pwd) && readonly script_dir
 readonly username=archuser
 readonly userpub_path=$script_dir/pub
 readonly bootstrap_conf=$script_dir/$command_name.conf
-
-# # load funcs
-# source $script_dir/funcs arch $username
-# source $script_dir/funcs_arch
 
 ip=
 host=
@@ -74,8 +69,6 @@ initialize() {
       -i | --ip) shift && ip=$1 ;;
       -hst | --host) shift && host=$1 ;;
       -p | --pass) shift && pass=$1 ;;
-      #-f*|--file*) file=${1#*=} ;;
-      #-f|--file) shift && file=$1 ;;
       *) add_args "$1" ;;
     esac
     shift
@@ -89,8 +82,6 @@ finalize() {
 }
 
 setup_pacman() {
-  # Disabled. No need to update pacman.conf
-  # improve_pacman_millerlist
   setup_raspi_kernel
   improve_pacman_conf
   setup_pac_key
@@ -99,14 +90,11 @@ setup_pacman() {
   improve_pacman_aria2
   update_and_add_pacman_packages base base-devel git curl sudo vim wget grep sed which unzip gzip openssh zsh iw wpa_supplicant
   setup_additional_pacakges
-  # ! is_arm && return
-  # update_and_add_pacman_packages systemd-timesyncd
 }
 
 setup_user() {
   create_user $username "$pass"
   setup_gnupg_keyserver_settings /home/$username
-  # setup_gnupg norefresh
   setup_sudoers $username
   setup_login_shell $username
   setup_user_authorized_keys $username "$userpub_path"
@@ -114,10 +102,6 @@ setup_user() {
   setup_dot $username "${args[@]}"
 
   change_passwd root "$pass"
-  # Error if alarm user used
-  # if is_arm; then
-  #   del_user alarm
-  # fi
   if is_wsl; then
     cat <<EOF >>/etc/wsl.conf
 [user]
@@ -139,9 +123,9 @@ sudo() {
 }
 
 main() {
+  set -e
   initialize "$@"
   setup_pacman
-  # setup_timezone
   setup_locale
   if [[ -n $pass ]]; then
     setup_user

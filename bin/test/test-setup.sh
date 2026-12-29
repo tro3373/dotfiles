@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
 
-# bin/setup のユニットテスト。
-# curl・nix・ghq を偽物に差し替え、一時 HOME で bin/setup を実行する。
-# - nix の installer と home-manager の bootstrap が何回走るか
-# - ghq の下に ~/.dot への symlink が張られるか
-# - OS 別の導入の失敗で止まるか
-# - DOT_PATH が実行ユーザーのホームの .dot を指すか
-# - 偽の app を置いた bin/setup のコピーで、依存の順番と、失敗した後の続行・最後の一覧
-
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) && readonly script_dir
 bin_dir=$(cd "${script_dir}/.." && pwd) && readonly bin_dir
 
@@ -320,10 +312,152 @@ test_7z_unsupported_ubuntu() {
   check "7z: 16.04 でない ubuntu では何も実行しない" "0 " "${status} $(ran)"
 }
 
-# $1 を USER にして funcs を読み込み、決まった DOT_PATH を出す
 dot_path_of() {
   # shellcheck disable=SC2016
   USER="$1" PATH="${base_path}" bash -c 'source "$1" "" "$USER" >/dev/null && echo "$DOT_PATH"' _ "${bin_dir}/lib/setup/funcs"
+}
+
+log_messages() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9-]+ [0-9:]+ +//'; }
+
+copy_sd_files() {
+  local ras_dir="${bin_dir}/lib/bootstrap/arch/ras" file
+  mkdir -p "$1"
+  # shellcheck disable=SC2016
+  bash -c '
+    script_dir=$1
+    source <(sed -n "/^readonly send_files=(/,/^)/p" "$1/create_sd")
+    printf "%s\n" "${send_files[@]}"
+  ' _ "${ras_dir}" | while read -r file; do
+    [[ ! -e ${file} ]] && continue
+    cp "${file}" "$1/"
+  done
+}
+
+test_funcs_on_sd_card() {
+  local sd_dir="${tmproot}/sd card"
+  copy_sd_files "${sd_dir}"
+  local out sd_status=0
+  # shellcheck disable=SC2016
+  out=$(PATH=/usr/bin:/bin bash -c '
+    source "$1/funcs" arch archuser >/dev/null 2>&1
+    source "$1/funcs_arch"
+    log "a b" 2>&1
+    exe false x 2>&1
+  ' _ "${sd_dir}" | log_messages | paste -sd,) || sd_status=$?
+  check "SD カードへ送るファイルだけで共通関数を読めて、ログも出る" "0 a b,false x" "${sd_status} ${out}"
+}
+
+test_open_stdin() {
+  reset_sandbox
+  put_installing_app app-leaf
+  local setup_status=0
+  HOME="${fake_home}" PATH="${base_path}" python3 -c '
+import socket, subprocess, sys
+ours, theirs = socket.socketpair()
+sys.exit(subprocess.run(sys.argv[1:], stdin=theirs, timeout=20).returncode)
+  ' "${sandbox}/bin/setup" -e app-leaf >/dev/null 2>&1 || setup_status=$?
+  check "stdin が閉じない socket でも、入力を待たずに終わる" "0" "${setup_status}"
+}
+
+with_funcs() {
+  # shellcheck disable=SC2016
+  PATH="${base_path}" bash -c '
+    source "$1" "" "$USER" >/dev/null
+    dry_run=0
+    _backup_root=$2/bkup
+    cd "$2"
+    source /dev/stdin
+  ' _ "${bin_dir}/lib/setup/funcs" "$1"
+}
+
+test_make_link_with_backup() {
+  # shellcheck disable=SC2016
+  local dir="${tmproot}/"'links $(touch pwned) "q"'
+  mkdir -p "${dir}/src" "${dir}/other"
+  ln -s "${dir}/src/" "${dir}/same"
+  ln -s "${dir}/other" "${dir}/different"
+  echo old >"${dir}/file"
+  local link_status=0
+  with_funcs "${dir}" >/dev/null 2>&1 <<'EOF' || link_status=$?
+make_lnk_with_bkup "$PWD/src" "$PWD/new"
+make_lnk_with_bkup "$PWD/src" "$PWD/same"
+make_lnk_with_bkup "$PWD/src" "$PWD/different"
+make_lnk_with_bkup "$PWD/src" "$PWD/file"
+EOF
+  check "symlink: 無ければ張り、同じ先なら残し、違う先とファイルは張り直す" \
+    "0 ${dir}/src|${dir}/src/|${dir}/src|${dir}/src" \
+    "${link_status} $(readlink "${dir}/new")|$(readlink "${dir}/same")|$(readlink "${dir}/different")|$(readlink "${dir}/file")"
+  check "symlink: 退避するのは、違う先への symlink とファイルだけ" "different,file" \
+    "$(dir_entries "${dir}/bkup" | tr , '\n' | sed 's/^[0-9.]*_//' | sort | paste -sd,)"
+  check "symlink: パスの中のコマンド置換を実行しない" "" "$(find "${tmproot}" -name pwned)"
+}
+
+test_exe_argv() {
+  local out
+  # shellcheck disable=SC2016
+  out=$(with_funcs "${tmproot}" 2>&1 <<'EOF'
+exe_argv printf '[%s]' 'a  b' '$HOME' '*' "it's" ''
+exe_argv export KEPT='x y'
+printf '%s\n' "${KEPT}"
+EOF
+  )
+  check "exe_argv: 引数を渡されたまま実行し、export は今の shell に残る" "[a  b][\$HOME][*][it's][]x y" "${out}"
+
+  # shellcheck disable=SC2016
+  out=$(with_funcs "${tmproot}" 2>&1 <<'EOF'
+dry_run=1
+exe_argv touch 'a b' '$x' 'c\nd' plain
+EOF
+  )
+  out=$(log_messages <<<"${out}")
+  # shellcheck disable=SC2016
+  check "exe_argv: dry-run では、貼ってそのまま打てる形で表示する" 'touch a\ b \$x c\\nd plain' "${out}"
+}
+
+test_dry_run_without_log() {
+  with_funcs "${tmproot}" >/dev/null 2>&1 <<'EOF'
+set +e
+dry_run=1
+ink() { return 1; }
+exe 'touch dry-run-exe'
+exe_argv touch dry-run-exe-argv
+EOF
+  check "dry-run でログを出せなくても、コマンドを実行しない" "" "$(find "${tmproot}" -name 'dry-run-exe*')"
+}
+
+test_bootstrap_user() {
+  local out
+  out=$(with_funcs "${tmproot}" 2>/dev/null <<'EOF'
+source "$_setup_lib_dir/funcs_arch"
+sudo() {
+  [[ $1 == test ]] && return 1
+  [[ $3 == tee ]] && printf '%s <= %s\n' "$*" "$(cat)" >&3
+  return 0
+}
+env() { printf '%s <= %s\n' "$*" "$(cat)" >&3; }
+chmod() { :; }
+exec 3>&1
+setup_sudoers nobody-here
+setup_user_authorized_keys nobody-here 'ssh-ed25519 KEY me@pc'
+EOF
+  )
+  check "bootstrap: visudo に追記する行を、tee に公開鍵を渡す" \
+    "EDITOR=tee -a visudo <= nobody-here ALL=(ALL) NOPASSWD: ALL"$'\n'"-u nobody-here tee /home/nobody-here/.ssh/authorized_keys <= ssh-ed25519 KEY me@pc" "${out}"
+}
+
+test_setup_dot_splits_args() {
+  local out
+  out=$(with_funcs "${tmproot}" 2>&1 <<'EOF'
+sudo() {
+  [[ $3 == git ]] && return
+  printf 'sudo %s %s %s' "${@:1:3}"
+  printf ' <%s>' "${@:4}"
+}
+setup_dot nobody-here '-m -e'
+EOF
+  )
+  check "setup_dot: 1 つにまとめて渡した setup の引数を分ける" \
+    "sudo -u nobody-here /home/nobody-here/.dot/bin/setup <-m> <-e>" "${out}"
 }
 
 test_dot_path() {
@@ -432,7 +566,6 @@ reset_sandbox() {
   cp -R "${bin_dir}/setup" "${bin_dir}/lib" "${sandbox}/bin/"
 }
 
-# stdin を app $1 の config にする。step は FAKE_LOG に名前を書く
 put_app() {
   mkdir -p "${sandbox}/apps/$1"
   {
@@ -746,7 +879,14 @@ main() {
   test_wsl_ubuntu_runs_os_hook_only
   test_configs_parse
   test_7z_unsupported_ubuntu
+  test_open_stdin
+  test_make_link_with_backup
+  test_exe_argv
+  test_dry_run_without_log
+  test_bootstrap_user
+  test_setup_dot_splits_args
   test_dot_path
+  test_funcs_on_sd_card
   test_git_keeps_ssl_verification
   test_code_on_mac_uses_bundled_cli
   test_listed_apps_exist
