@@ -47,7 +47,7 @@ _drop_linux_setup() {
   if [[ $(readlink ~/bin/code) == */apps/code/code ]]; then
     del_if_exist ~/bin/code
   fi
-  local target="$HOME/.works.zsh" linux_line="\$(/bin/code --locate-shell-integration-path" rest
+  local target="$HOME/.works.zsh" linux_line='(/bin/code --locate-shell-integration-path' rest
   if is_dry || ! grep -qF "$linux_line" "$target" 2>/dev/null; then
     return
   fi
