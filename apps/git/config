@@ -89,8 +89,8 @@ EOF
 }
 
 enable_ssl_verification() {
-  if [[ $(git config --global --type=bool --get http.sslverify) == false ]]; then
-    exe git config --global --unset-all http.sslverify
+  if [[ $(git config --global --bool --get http.sslverify) == false ]]; then
+    exe git config --global --replace-all http.sslverify true
   fi
 }
 

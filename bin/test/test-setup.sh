@@ -339,13 +339,19 @@ test_git_keeps_ssl_verification() {
   git config --file "${fake_home}/.gitconfig" http.sslverify false
   git config --file "${fake_home}/.gitconfig" http.https://self-signed.example.sslverify false
   run_setup git
-  check "git: 全体の false だけを外し、URL ごとの設定は残す" \
-    "0 http.https://self-signed.example.sslverify false" "${status} $(git_ssl_config)"
+  check "git: 全体の false を true に直し、URL ごとの設定は残す" \
+    "0 http.sslverify true,http.https://self-signed.example.sslverify false" "${status} $(git_ssl_config)"
 
   reset_home
   git config --file "${fake_home}/.gitconfig" http.sslverify true
   run_setup git
   check "git: 全体の true は残す" "0 http.sslverify true" "${status} $(git_ssl_config)"
+
+  reset_home
+  git config --file "${fake_home}/.gitconfig" http.sslverify true
+  git config --file "${fake_home}/.gitconfig" --add http.sslverify 0
+  run_setup git
+  check "git: true の後に false があっても、true の 1 つにする" "0 http.sslverify true" "${status} $(git_ssl_config)"
 }
 
 main() {
