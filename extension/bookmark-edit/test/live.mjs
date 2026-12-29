@@ -105,6 +105,14 @@ async function launch(userDataDir, env) {
     return {
       url: () => read('location.href'),
       title: () => read('document.title'),
+      asksBeforeClosing: () => read("!dispatchEvent(new Event('beforeunload', { cancelable: true }))"),
+      paste: (text) =>
+        read(`(() => {
+          const clipboardData = new DataTransfer();
+          clipboardData.setData('text/plain', ${JSON.stringify(text)});
+          const paste = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });
+          document.querySelector('.xterm-helper-textarea').dispatchEvent(paste);
+        })()`),
       screen: () => read("document.querySelector('.xterm-rows')?.innerText ?? ''"),
       type: (text) => send('Input.insertText', { text }, page.sessionId),
       press: async (key, code) => {
@@ -421,6 +429,7 @@ async function verifyTab(browser, home) {
   await tab.press(...ESCAPE);
   await until('the unsaved mark', async () => (await tab.title()).startsWith('● '));
   claim('the tab title marks unsaved edits', true);
+  claim('closing with unsaved edits asks first', await tab.asksBeforeClosing());
 
   await tab.type(':w');
   await tab.press(...ENTER);
@@ -431,11 +440,22 @@ async function verifyTab(browser, home) {
   await tab.press(...ESCAPE);
   await until('the unsaved mark to go', async () => !(await tab.title()).startsWith('● '));
   claim('the mark goes away after :w', true);
+  claim('closing without edits does not ask', !(await tab.asksBeforeClosing()));
 
-  await tab.type(':qa');
+  const pwned = join(home, 'pwned');
+  await tab.type('Go');
+  await tab.paste(`pasted text\x1b[201~\x1b:call writefile([], "${pwned}")\r`);
+  await shows('pasted text');
+  await sleep(500);
+  claim('a pasted end-of-paste sequence does not run as keys', !existsSync(pwned));
+  await tab.press(...ESCAPE);
+  await tab.type(':e!');
+  await tab.press(...ENTER);
+
+  await tab.type(':qa!');
   await tab.press(...ENTER);
   await until('the tab to close', async () => !(await tab.exists()));
-  claim(':qa closes the tab', true);
+  claim(':qa! closes the tab', true);
 }
 
 await main();

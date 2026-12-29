@@ -25,21 +25,24 @@ from typing import Any
 MAX_TO_CHROME = 1024 * 1024
 OLD_HOST_WAIT_SEC = 2.0
 BRIDGE_WAIT_SEC = 5.0
-NVIM_EXIT_WAIT_SEC = 5.0
+# Chrome kills the host about 2 seconds after its page has gone
+NVIM_EXIT_WAIT_SEC = 1.0
+LAST_OUTPUT_WAIT_SEC = 0.5
 # Chrome started from the macOS Dock does not inherit the shell's PATH
 EXTRA_PATH = ("/opt/homebrew/bin", "/usr/local/bin", "~/.nix-profile/bin")
 OUTPUT_CHUNK = 64 * 1024
 UNSAVED_TITLE = (
-    "let &titlestring = "
-    "\"%{%empty(getbufinfo({'bufmodified': 1})) ? '' : '● '%}ブックマーク\" | set title"
+    "let &titlestring = \"%{%empty(filter(getbufinfo({'bufmodified': 1}), "
+    "{_, b -> getbufvar(b.bufnr, '&modified')})) ? '' : '● '%}ブックマーク\" | set title"
 )
+
+stdout_lock = threading.Lock()
 
 
 class Bridge:
     def __init__(self) -> None:
         self._ids = itertools.count(1)
         self._pending: dict[int, queue.Queue[dict[str, Any]]] = {}
-        self._write_lock = threading.Lock()
 
     def deliver(self, reply: dict[str, Any]) -> None:
         waiter = self._pending.pop(reply.get("id", 0), None)
@@ -72,14 +75,14 @@ class Bridge:
             )
         waiter: queue.Queue[dict[str, Any]] = queue.Queue()
         self._pending[request_id] = waiter
-        with self._write_lock:
-            write_frame(body)
+        write_frame(body)
         return waiter.get()
 
 
 def write_frame(body: bytes) -> None:
-    sys.stdout.buffer.write(struct.pack("=I", len(body)) + body)
-    sys.stdout.buffer.flush()
+    with stdout_lock:
+        sys.stdout.buffer.write(struct.pack("=I", len(body)) + body)
+        sys.stdout.buffer.flush()
 
 
 def encode(message: dict[str, Any]) -> bytes:
@@ -183,14 +186,18 @@ def spawn_nvim(
     )
 
 
-def forward_output(master: int, nvim: subprocess.Popen[bytes]) -> None:
+def forward_output(master: int) -> None:
     # Reading a pty fails with EIO once the last process on it has gone
     with contextlib.suppress(OSError):
         while chunk := os.read(master, OUTPUT_CHUNK):
             write_frame(
                 encode({"type": "output", "data": base64.b64encode(chunk).decode()})
             )
+
+
+def report_exit(nvim: subprocess.Popen[bytes], output: threading.Thread) -> None:
     code = nvim.wait()
+    output.join(LAST_OUTPUT_WAIT_SEC)
     with contextlib.suppress(OSError):
         write_frame(encode({"type": "exit", "code": code}))
 
@@ -209,13 +216,37 @@ def forward_input(master: int) -> None:
             write_all(master, str(message["data"]).encode())
 
 
+def children(pid: int) -> list[int]:
+    listed = subprocess.run(
+        ["pgrep", "-P", str(pid)], check=False, capture_output=True, text=True
+    )
+    return [int(child) for child in listed.stdout.split()]
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
 def hang_up(nvim: subprocess.Popen[bytes]) -> None:
-    for sig in (signal.SIGHUP, signal.SIGKILL):
-        if nvim.poll() is not None:
+    if nvim.poll() is not None:
+        return
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    # nvim edits in a child process that leads a session of its own
+    editors = children(nvim.pid)
+    os.killpg(nvim.pid, signal.SIGHUP)
+    deadline = time.monotonic() + NVIM_EXIT_WAIT_SEC
+    while time.monotonic() < deadline:
+        if nvim.poll() is not None and not any(map(alive, editors)):
             return
-        os.killpg(nvim.pid, sig)
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            nvim.wait(NVIM_EXIT_WAIT_SEC)
+        time.sleep(0.02)
+    nvim.kill()
+    for editor in editors:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(editor, signal.SIGKILL)
 
 
 def wait_for_bridge(path: Path) -> None:
@@ -239,9 +270,9 @@ def serve_terminal(profile: str, bridge: Path, hello: dict[str, Any]) -> None:
     nvim = spawn_nvim(executable, path, profile, slave)
     os.close(slave)
     try:
-        threading.Thread(
-            target=forward_output, args=(master, nvim), daemon=True
-        ).start()
+        output = threading.Thread(target=forward_output, args=(master,), daemon=True)
+        output.start()
+        threading.Thread(target=report_exit, args=(nvim, output), daemon=True).start()
         forward_input(master)
     finally:
         hang_up(nvim)

@@ -2,6 +2,7 @@
   "manifest_version": 3,
   "name": "Bookmark Edit",
   "version": "0.2.0",
+  "minimum_chrome_version": "140",
   "description": "ブックマークを nvim の buffer で編集する",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAti89Ef0RVHAK7izchTeZCTknVKTUvztAUKDCEJlMWT/ZaHok+nyHDt9vyJB9Y0fuERjkXRv3TmP9SvijhJXSz9VpgFYws/CsjK1iOi3OSBY0p9DIZJPQNRpSSmuDXFwQNNqQGWh5X7beeZX7mVkJ3fvq1eSssx1xYIC0uhXONKC83+tgce+5519J5XlGE+Fpr8VysO+f+DZs8UKAOLrWkUlGT2in2Hz+YjL3W2FWelr/haIUtfKhL+ecPkIngCB8OdhvAZxJqCYBj/BxURXA0HpEO4dw3NxOc+H8I/nkl6Ix5Km3Qh94GuwCRn898FYkvo1YdI3It+sPWNKYrpPC1QIDAQAB",
   "background": {

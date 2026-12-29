@@ -3,6 +3,7 @@ import { Unicode11Addon } from './vendor/addon-unicode11.mjs';
 import { Terminal } from './vendor/xterm.mjs';
 
 const UNSAVED_MARK = '● ';
+const PASTE_CONTROLS = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g;
 
 let nvimRunning = false;
 
@@ -19,6 +20,16 @@ terminal.unicode.activeVersion = '11';
 terminal.open(document.getElementById('screen'));
 fit.fit();
 terminal.focus();
+// xterm.js does not strip an end-of-paste sequence from the pasted text, so the rest would run as keys
+document.getElementById('screen').addEventListener(
+  'paste',
+  (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    terminal.paste(event.clipboardData.getData('text/plain').replace(PASTE_CONTROLS, ''));
+  },
+  { capture: true },
+);
 
 function stop(message) {
   nvimRunning = false;
@@ -54,7 +65,8 @@ function receive(message) {
 }
 
 async function start() {
-  const { host, profile } = await chrome.runtime.sendMessage({ type: 'connect' });
+  const { host, profile, error } = await chrome.runtime.sendMessage({ type: 'connect' });
+  if (error) throw new Error(error);
   const port = chrome.runtime.connectNative(host);
   port.onMessage.addListener((message) => {
     receive(message);
