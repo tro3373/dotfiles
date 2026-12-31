@@ -130,6 +130,10 @@ fi
 if has aws; then
   alias awsl='aws --endpoint-url=http://localhost:4566'
 fi
+if has tailremote; then
+  alias trs='tailremote start'
+  alias trq='tailremote stop'
+fi
 if has piknik; then
   alias pc='piknik -copy'
   alias pp='piknik -paste'
