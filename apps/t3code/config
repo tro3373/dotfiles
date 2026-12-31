@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+
+# https://github.com/pingdotgg/t3code
+is_installed() {
+  if is_mac; then
+    brew list --cask t3-code >/dev/null 2>&1
+    return
+  fi
+  has t3code
+}
+install_wsl() { not_supported; }
+install_arch() {
+  def_install t3code-bin
+}
+install_mac() {
+  exe brew install --cask t3-code
+}

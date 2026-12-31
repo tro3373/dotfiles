@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+
+# https://www.superlogical.com/rex
+# brew の formula rex は別のソフトを指す (リモート実行ツールの Rexify)
+install_arch() {
+  def_install rex-bin
+}
+install_mac() {
+  exe brew install --cask rex-app
+}

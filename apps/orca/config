@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+
+# https://github.com/stablyai/orca
+# パッケージ名 orca は別のソフトを指す (pacman: スクリーンリーダー, brew: Plotly の cask)
+is_installed() {
+  if is_mac; then
+    [[ -e /Applications/Orca.app ]]
+    return
+  fi
+  has stably-orca
+}
+install_wsl() { not_supported; }
+install_arch() {
+  def_install stably-orca-bin
+}
+install_mac() {
+  exe brew install --cask stablyai/orca/orca
+}
