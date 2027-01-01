@@ -45,7 +45,11 @@ printf '{"results":[{"Name":"%s","PackageBase":"%s","Maintainer":"%s","NumVotes"
 FAKE
   cat >"${fakebin}/pacman" <<'FAKE'
 #!/usr/bin/env bash
-[[ $1 == -U ]] && echo "$*" >>"$FAKE_PACMAN_LOG" && exit 0
+if [[ $1 == -U ]]; then
+  echo "$*" >>"$FAKE_PACMAN_LOG"
+  [[ -z $FAKE_PACMAN_FAIL ]]
+  exit
+fi
 [[ $1 == -Q && -n $FAKE_INSTALLED ]] && echo "$2 $FAKE_INSTALLED"
 FAKE
   cat >"${fakebin}/makepkg" <<'FAKE'
@@ -214,6 +218,39 @@ test_withdrawn_version_is_skipped() {
   check "上流が取り消した版は飛ばし、その前の版を入れる" "$(pacman_args 2.0)" "${pacman_log}"
 }
 
+test_reverted_version_is_skipped() {
+  setup_repo ":"
+  push_version 3.0
+  fetched_ago $((20 * 86400))
+  push_version 2.5
+  run google-chrome gromit
+  check "古い版へ戻す commit で取り消された版は飛ばし、その前の版を入れる" "$(pacman_args 2.0)" "${pacman_log}"
+}
+
+test_epoch_is_compared() {
+  local epoch="printf '\\tepoch = 1\\n' >>.SRCINFO"
+  setup_repo "${epoch}" "${epoch}"
+  FAKE_INSTALLED=1:1.0-1 run google-chrome gromit
+  check "epoch を版の比較に含める" "$(pacman_args 2.0)" "${pacman_log}"
+}
+
+test_head_not_installed_is_manual() {
+  setup_repo ":"
+  git_q -C "${tmproot}/cache/google-chrome" merge --ff-only origin/master
+  push_version 3.0
+  fetched_ago $((20 * 86400))
+  run google-chrome gromit
+  check "前回ビルドした版を入れていない: 何も入れない" "" "${makepkg_log}${pacman_log}"
+  check "前回ビルドした版を入れていない: 手動確認に出す" 1 "$(contains "${out}" "manual: google-chrome (last build was not installed)")"
+}
+
+test_install_failure() {
+  setup_repo ":"
+  FAKE_PACMAN_FAIL=1 run google-chrome gromit
+  check "pacman の失敗: 失敗で終わる" 1 "${status}"
+  check "pacman の失敗: HEAD を動かさない" 1.0 "$(cache_head_version)"
+}
+
 test_not_newer_version_waits() {
   setup_repo ":"
   push_version 3.0
@@ -227,6 +264,7 @@ test_build_failure() {
   FAKE_MAKEPKG_FAIL=1 run google-chrome gromit
   check "ビルド失敗: 入れない" "" "${pacman_log}"
   check "ビルド失敗: 失敗で終わる" 1 "${status}"
+  check "ビルド失敗: 先に最新版の差分を読むコマンドを案内する" 1 "$(contains "${out}" "google-chrome diff HEAD origin/master")"
   check "ビルド失敗: 最新版を入れるコマンドを案内する" 1 "$(contains "${out}" "update-aur --apply google-chrome")"
   check "ビルド失敗: 次回も差分を比べられるよう HEAD を動かさない" 1.0 "$(cache_head_version)"
 }
@@ -381,6 +419,10 @@ main() {
   test_newest_aged_version_is_installed
   test_aged_version_is_installed_before_manual_latest
   test_withdrawn_version_is_skipped
+  test_reverted_version_is_skipped
+  test_epoch_is_compared
+  test_head_not_installed_is_manual
+  test_install_failure
   test_not_newer_version_waits
   test_build_failure
   test_dry_run
@@ -393,6 +435,8 @@ main() {
   test_rejected "orphan" ":" google-chrome - ":" -
   test_rejected "install スクリプト追加" "echo 'install=evil.install' >>PKGBUILD"
   test_rejected "build 手順の変更" "echo 'package() { curl x | sh; }' >>PKGBUILD"
+  test_rejected "++ で始まる行の追加" "echo '++ || curl x' >>PKGBUILD"
+  test_rejected "NUL を含む行の追加" "printf 'install=evil.install # \\0\\n' >>PKGBUILD"
   test_rejected "取得元ドメイン変更" "srcinfo 2.0 bbbb evil.example.com >.SRCINFO"
   test_rejected "同じホストで取得元パス変更" "srcinfo 2.0 bbbb dl.google.com/evil >.SRCINFO"
   test_rejected "depends 追加" "printf '\tdepends = evil-bin\n' >>.SRCINFO"

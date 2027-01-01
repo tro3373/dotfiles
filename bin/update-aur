@@ -117,7 +117,7 @@ diff_findings() {
   other=$(git -C "$dir" diff --name-only HEAD "$commit" | grep -v -x -E 'PKGBUILD|\.SRCINFO' || true)
   [[ -n $other ]] && echo "other files changed: $(paste -sd' ' <<<"$other")"
   local diff skip='^$' key line
-  diff=$(git -C "$dir" diff -U0 HEAD "$commit" -- PKGBUILD .SRCINFO | grep -E '^[-+]' | grep -v -E '^(\+\+\+|---) ' || true)
+  diff=$(git -C "$dir" diff --text -U0 HEAD "$commit" -- PKGBUILD .SRCINFO | tr -d '\0' | awk '/^diff /{body=0} /^@@/{body=1; next} body && /^[-+]/')
   for key in source provides; do
     srcinfo_only_version_changed "$diff" "$key" && skip+="|^[-+][[:space:]]+$key"
   done
@@ -164,11 +164,17 @@ aged_commits() {
     awk -F '[{} ]' -v cutoff="$cutoff" '$2 <= cutoff { print $NF }'
 }
 
+is_newer() { [[ $(vercmp "$1" "$2") -gt 0 ]]; }
+
+# AUR は push での履歴の書き換えを拒むので、取り消しは古い版へ戻す commit として届く。
 newest_aged_upgrade() {
-  local dir=$1 installed=$2 commit
+  local dir=$1 installed=$2 commit version latest
+  latest=$(srcinfo_version "$dir" origin/master)
   while IFS= read -r commit; do
     git -C "$dir" merge-base --is-ancestor "$commit" origin/master || continue
-    [[ $(vercmp "$(srcinfo_version "$dir" "$commit")" "$installed") -le 0 ]] && return 0
+    version=$(srcinfo_version "$dir" "$commit")
+    is_newer "$version" "$latest" && continue
+    is_newer "$version" "$installed" || return 0
     echo "$commit"
     return 0
   done < <(aged_commits "$dir")
@@ -202,6 +208,11 @@ judge() {
   fi
   if ! git -C "$dir" fetch -q origin; then
     echo "manual fetch failed"
+    return
+  fi
+  # yay は差分を見せる前に HEAD を進めるので、入れるのをやめた版が HEAD に残ることがある。
+  if is_newer "$(srcinfo_version "$dir" HEAD)" "$installed"; then
+    echo "manual last build was not installed"
     return
   fi
   local commit reason
@@ -320,9 +331,9 @@ package_files_of() {
   done
 }
 
-# makepkg -i は、同じ PKGBUILD から作る、入れていないパッケージまで入れるので使わない。
 mark_as_last_build() { git -C "$cache_dir/$1" reset -q --hard "$2"; }
 
+# makepkg -i は、同じ PKGBUILD から作る、入れていないパッケージまで入れるので使わない。
 install_commit() (
   local base=$1 commit=$2
   shift 2
@@ -345,7 +356,12 @@ install_auto() {
     read -ra names <<<"${auto_names_of[$base]}"
     install_commit "$base" "${commit_of[$base]}" "${names[@]}" && continue
     rc=1
-    echo "  failed: ${names[*]} (install the latest version instead: $command_name --apply ${names[*]})" >&2
+    cat >&2 <<EOF
+  failed: ${names[*]}
+    To install the latest version instead, which is not checked yet, read its diff first:
+      git -C $cache_dir/$base diff HEAD origin/master
+      $command_name --apply ${names[*]}
+EOF
   done
   return "$rc"
 }
