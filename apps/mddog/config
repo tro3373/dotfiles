@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+
+# https://github.com/qu8n/mddog
+# A terminal Markdown viewer that draws headings, diagrams, math and images as graphics.
+is_installed() { has mdd; }
+
+install_common() {
+  local _arch _file
+  _arch=$(uname -m)
+  [[ $_arch == aarch64 ]] && _arch=arm64
+  _file="mdd-linux-$_arch.tar.gz"
+  dl_gh_release qu8n/mddog latest "$_file*"
+  # One exe: the install command must never run after a failed verification
+  exe "sha256sum -c $_file.sha256 && tar -xzf $_file mdd && sudo install -m 755 mdd /usr/local/bin/mdd"
+}
+install_arch() {
+  def_install mddog-bin
+}
+install_mac() {
+  install_via_os_default
+}
+install_msys() { not_supported; }
+install_cygwin() { not_supported; }
+
+tips() {
+  cat <<'EOF'
+# mddog
+
+The command is `mdd`. It needs a terminal with the kitty graphics protocol (Ghostty, kitty, WezTerm, Rex, Herdr).
+
+- `mdd`: pick from the Markdown files in the current repo or directory
+- `mdd FILE.md`: view one file, reloaded on save
+- `gh pr view 123 --json body -q .body | mdd`: view standard input
+
+Keys: `?` help, `Ctrl-p` file list, `T` theme, `q` quit
+
+- Inside tmux: works only with a tmux built with `./configure --enable-images`
+- Supported terminals: https://mddog.dev/docs/compatibility
+EOF
+}
