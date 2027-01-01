@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+
+usage() {
+  local rc="${1:-0}" name
+  name=$(basename "$0")
+  ((rc)) && exec >&2
+  [[ -n ${2:-} ]] && printf '==> Error: %s\n' "$2"
+  cat <<EOF
+${name} - Open a new Ghostty window without tmux, in the current directory.
+
+  ${name}                # Open a shell
+  ${name} COMMAND...     # Run COMMAND, then stay in a shell (e.g. ${name} ssh host)
+  ${name} -h             # Show this usage
+
+Exit codes: 0 success / 1 failure / 2 usage error
+EOF
+  exit "${rc}"
+}
+
+source "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/lib/log"
+
+is_mac() { [[ ${OSTYPE} == darwin* ]]; }
+
+open_mac() {
+  local command=""
+  if [[ -n ${script} ]]; then
+    command="/bin/zsh -lic $(printf '%q' "${script}")"
+  fi
+  osascript - "${PWD}" "${command}" >/dev/null <<'EOF'
+on run argv
+  tell application "Ghostty"
+    set cfg to new surface configuration
+    set environment variables of cfg to {"NO_TMUX=1"}
+    set initial working directory of cfg to item 1 of argv
+    if item 2 of argv is not "" then set command of cfg to item 2 of argv
+    new window with configuration cfg
+    activate
+  end tell
+end run
+EOF
+}
+
+open_linux() {
+  hass ghostty
+  local args=(--gtk-single-instance=false --working-directory="${PWD}")
+  if [[ -n ${script} ]]; then
+    args+=(-e zsh -lic "${script}")
+  fi
+  env -u TMUX -u TMUX_PANE NO_TMUX=1 nohup ghostty "${args[@]}" >/dev/null 2>&1 &
+}
+
+main() {
+  set -euo pipefail
+  case "${1:-}" in
+    -h | --help) usage 0 ;;
+    -*) usage 2 "unknown option: $1" ;;
+  esac
+
+  local script=""
+  if (($#)); then
+    script="$(printf '%q ' "$@"); exec zsh -l"
+  fi
+
+  if is_mac; then
+    open_mac
+    return
+  fi
+  open_linux
+}
+main "$@"
