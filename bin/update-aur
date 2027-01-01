@@ -9,9 +9,10 @@ usage() {
 
 Update AUR packages without reviewing the PKGBUILD diff,
 only when the maintainer is the same as at the last apply
-and the diff is a plain version bump,
-and $min_age_days days have passed since the last update on AUR (UPDATE_AUR_MIN_AGE_DAYS).
-Others are listed for manual review, or as waiting.
+and the diff is a plain version bump.
+Installs the newest version that this PC fetched at least $min_age_days days ago (UPDATE_AUR_MIN_AGE_DAYS),
+so it can be older than the latest one on AUR.
+Others are listed for manual review, or as waiting when no version is old enough.
 
 Usage:
   ${name} [option]
@@ -21,7 +22,8 @@ Options
   -h|--help : Show this usage
   -e : Execute update. (default: dry-run)
   --report : Print hints and diffs of the packages left for manual review. Never installs.
-  --apply <pkg>... : Install the named packages regardless of the waiting days, and record their current maintainers.
+  --apply <pkg>... : Install the latest version of the named packages regardless of the waiting days,
+                     and record their current maintainers.
   --local : Build and install from a file you downloaded, when AUR is behind upstream.
             Looks in $downloads_dir (UPDATE_AUR_DOWNLOADS) for a file named like a source of an installed AUR package,
             with a newer version in its name. Download the same format the PKGBUILD uses.
@@ -37,7 +39,7 @@ cache_dir=${UPDATE_AUR_CACHE:-$HOME/.cache/yay}
 readonly maintainer_key=update-aur.maintainer
 readonly min_age_days=${UPDATE_AUR_MIN_AGE_DAYS:-3}
 readonly downloads_dir=${UPDATE_AUR_DOWNLOADS:-$HOME/Downloads}
-dummy="echo"
+execute=
 mode=update
 targets=()
 
@@ -46,14 +48,12 @@ initialize() {
     [[ -z $1 ]] && break
     case "$1" in
       -h | --help) usage 0 ;;
-      -e) dummy= ;;
+      -e) execute=1 ;;
       --report) mode=report ;;
       --local)
-        dummy=
         mode=local
         ;;
       --apply)
-        dummy=
         mode=apply
         shift
         targets=("$@")
@@ -109,16 +109,15 @@ srcinfo_only_version_changed() {
   [[ "$(grep -E "^-[[:space:]]+$key" <<<"$diff" | sed -E "$norm" | sort)" == "$(grep -E "^\+[[:space:]]+$key" <<<"$diff" | sed -E "$norm" | sort)" ]]
 }
 
-# HEAD (前回ビルドした版) から origin/master への変更のうち、バージョン更新でないものを 1 行ずつ出す。
-# 何も出なければバージョン更新だけ。
+# 出力は、前回ビルドした版からの変更のうち、バージョン更新でない行。
 # .SRCINFO も検査するのは、yay が依存解決にこちらを使うため (depends 追加で別の AUR パッケージが入る)。
 diff_findings() {
-  local dir=$1
+  local dir=$1 commit=$2
   local other
-  other=$(git -C "$dir" diff --name-only HEAD origin/master | grep -v -x -E 'PKGBUILD|\.SRCINFO' || true)
+  other=$(git -C "$dir" diff --name-only HEAD "$commit" | grep -v -x -E 'PKGBUILD|\.SRCINFO' || true)
   [[ -n $other ]] && echo "other files changed: $(paste -sd' ' <<<"$other")"
   local diff skip='^$' key line
-  diff=$(git -C "$dir" diff -U0 HEAD origin/master -- PKGBUILD .SRCINFO | grep -E '^[-+]' | grep -v -E '^(\+\+\+|---) ' || true)
+  diff=$(git -C "$dir" diff --text -U0 HEAD "$commit" -- PKGBUILD .SRCINFO | tr -d '\0' | awk '/^diff /{body=0} /^@@/{body=1; next} body && /^[-+]/')
   for key in source provides; do
     srcinfo_only_version_changed "$diff" "$key" && skip+="|^[-+][[:space:]]+$key"
   done
@@ -132,13 +131,13 @@ diff_findings() {
 
 # 差分がバージョン更新だけなら 0。だめなら理由を stdout に出す。
 check_diff() {
-  local dir=$1
-  if git -C "$dir" diff --quiet HEAD origin/master; then
+  local dir=$1 commit=$2
+  if git -C "$dir" diff --quiet HEAD "$commit"; then
     echo "no diff from last build"
     return 1
   fi
   local findings
-  findings=$(diff_findings "$dir")
+  findings=$(diff_findings "$dir" "$commit")
   [[ -z $findings ]] && return 0
   head -1 <<<"$findings"
   return 1
@@ -148,13 +147,37 @@ fetch_info() {
   local q
   q=$(printf 'arg[]=%s&' "$@")
   curl -fsS "https://aur.archlinux.org/rpc/v5/info?${q%&}" |
-    jq -r '.results[] | [.Name, .PackageBase, (.Maintainer // "-"), .NumVotes, .LastModified] | @tsv'
+    jq -r '.results[] | [.Name, .PackageBase, (.Maintainer // "-"), .NumVotes] | @tsv'
 }
 
-# AUR 側の最終更新 (epoch 秒) からの経過日数。端数は切り捨てる。
-age_days() {
-  local now=$1 last_modified=$2
-  echo $(((now - last_modified) / 86400))
+srcinfo_version() {
+  git -C "$1" show "$2:.SRCINFO" |
+    awk '$2 == "=" && !($1 in v) { v[$1] = $3 } END { print (v["epoch"] ? v["epoch"] ":" : "") v["pkgver"] "-" v["pkgrel"] }'
+}
+
+# commit の日付は push する人が偽れるので、reflog の時刻で数える。
+# `origin/master@{3.days.ago}` は、記録がそこまで無いと警告を出して最古の commit を返すので使えない。
+aged_commits() {
+  local cutoff
+  cutoff=$(($(date +%s) - min_age_days * 86400))
+  git -C "$1" reflog show --date=unix --format='%gd %H' origin/master |
+    awk -F '[{} ]' -v cutoff="$cutoff" '$2 <= cutoff { print $NF }'
+}
+
+is_newer() { [[ $(vercmp "$1" "$2") -gt 0 ]]; }
+
+# AUR は push での履歴の書き換えを拒むので、取り消しは古い版へ戻す commit として届く。
+newest_aged_upgrade() {
+  local dir=$1 installed=$2 commit version latest
+  latest=$(srcinfo_version "$dir" origin/master)
+  while IFS= read -r commit; do
+    git -C "$dir" merge-base --is-ancestor "$commit" origin/master || continue
+    version=$(srcinfo_version "$dir" "$commit")
+    is_newer "$version" "$latest" && continue
+    is_newer "$version" "$installed" || return 0
+    echo "$commit"
+    return 0
+  done < <(aged_commits "$dir")
 }
 
 recorded_maintainer() {
@@ -162,33 +185,47 @@ recorded_maintainer() {
   git -C "$cache_dir/$1" config --get "$maintainer_key" || true
 }
 
-# 自動更新してよいかを判定する。だめなら理由を stdout に出す。
 judge() {
-  local base=$1 maintainer=$2
+  local base=$1 maintainer=$2 installed=$3
   if [[ $maintainer == "-" ]]; then
-    echo "orphaned"
-    return 1
+    echo "manual orphaned"
+    return
   fi
   local dir=$cache_dir/$base
   if [[ ! -d $dir/.git ]]; then
-    echo "no build cache: $dir"
-    return 1
+    echo "manual no build cache: $dir"
+    return
   fi
   local recorded
   recorded=$(recorded_maintainer "$base")
   if [[ -z $recorded ]]; then
-    echo "no recorded maintainer"
-    return 1
+    echo "manual no recorded maintainer"
+    return
   fi
   if [[ $maintainer != "$recorded" ]]; then
-    echo "maintainer changed: $recorded => $maintainer"
-    return 1
+    echo "manual maintainer changed: $recorded => $maintainer"
+    return
   fi
-  git -C "$dir" fetch -q origin || {
-    echo "fetch failed"
-    return 1
-  }
-  check_diff "$dir"
+  if ! git -C "$dir" fetch -q origin; then
+    echo "manual fetch failed"
+    return
+  fi
+  # yay は差分を見せる前に HEAD を進めるので、入れるのをやめた版が HEAD に残ることがある。
+  if is_newer "$(srcinfo_version "$dir" HEAD)" "$installed"; then
+    echo "manual last build was not installed"
+    return
+  fi
+  local commit reason
+  commit=$(newest_aged_upgrade "$dir" "$installed")
+  if [[ -n $commit ]] && check_diff "$dir" "$commit" >/dev/null; then
+    echo "auto $commit"
+    return
+  fi
+  if ! reason=$(check_diff "$dir" origin/master); then
+    echo "manual $reason"
+    return
+  fi
+  echo "wait"
 }
 
 print_findings() {
@@ -213,7 +250,7 @@ report_one() {
   fi
   git -C "$dir" fetch -q origin
   git -C "$dir" --no-pager log --format='  commit %h %an: %s' HEAD..origin/master
-  print_findings "$(diff_findings "$dir")"
+  print_findings "$(diff_findings "$dir" origin/master)"
   git -C "$dir" --no-pager diff HEAD origin/master
 }
 
@@ -222,10 +259,9 @@ report_one() {
 apply() {
   local info
   info=$(fetch_info "$@")
-  $dummy yay -S --noconfirm --answerdiff None --answerclean None "$@" || return
-  [[ -n $dummy ]] && return
-  local name base maintainer votes _
-  while IFS=$'\t' read -r name base maintainer votes _; do
+  yay -S --noconfirm --answerdiff None --answerclean None "$@" || return
+  local _ base maintainer
+  while IFS=$'\t' read -r _ base maintainer _; do
     [[ $maintainer == "-" || ! -d $cache_dir/$base/.git ]] && continue
     git -C "$cache_dir/$base" config "$maintainer_key" "$maintainer"
   done <<<"$info"
@@ -279,6 +315,57 @@ remove_build_dir() {
   rm -rf "$build_dir"
 }
 
+checkout_build_dir() {
+  build_dir=$(mktemp -d) || return
+  trap remove_build_dir EXIT
+  git -C "$cache_dir/$1" archive "$2" | tar -x -C "$build_dir"
+}
+
+package_files_of() {
+  local file name
+  while IFS= read -r file; do
+    name=${file##*/}
+    name=${name%-*-*-*}
+    [[ " $* " != *" $name "* ]] && continue
+    echo "$file"
+  done
+}
+
+mark_as_last_build() { git -C "$cache_dir/$1" reset -q --hard "$2"; }
+
+# makepkg -i は、同じ PKGBUILD から作る、入れていないパッケージまで入れるので使わない。
+install_commit() (
+  local base=$1 commit=$2
+  shift 2
+  checkout_build_dir "$base" "$commit" || return
+  cd "$build_dir" || return
+  makepkg -fs --noconfirm || return
+  local files
+  mapfile -t files < <(makepkg --packagelist | package_files_of "$@")
+  if [[ ${#files[@]} -ne $# ]]; then
+    echo "==> Error: built packages not found: $*" >&2
+    return 1
+  fi
+  sudo pacman -U --noconfirm "${files[@]}" || return
+  mark_as_last_build "$base" "$commit"
+)
+
+install_auto() {
+  local base names rc=0
+  for base in "${auto_bases[@]}"; do
+    read -ra names <<<"${auto_names_of[$base]}"
+    install_commit "$base" "${commit_of[$base]}" "${names[@]}" && continue
+    rc=1
+    cat >&2 <<EOF
+  failed: ${names[*]}
+    To install the latest version instead, which is not checked yet, read its diff first:
+      git -C $cache_dir/$base diff HEAD origin/master
+      $command_name --apply ${names[*]}
+EOF
+  done
+  return "$rc"
+}
+
 # ダウンロード先の配布ファイルから、前回ビルドした PKGBUILD の pkgver だけを上げてビルドし、入れる。
 # makepkg は source と同じ名前のファイルが PKGBUILD の隣にあれば、取得せずにそれを使う。
 install_local() {
@@ -295,15 +382,33 @@ install_local() {
   local base ver file
   IFS=$'\t' read -r base ver file <<<"$choice"
   [[ -z $file ]] && return 1
-  build_dir=$(mktemp -d)
-  trap remove_build_dir EXIT
-  git -C "$cache_dir/$base" archive HEAD | tar -x -C "$build_dir"
+  checkout_build_dir "$base" HEAD
   cp "$file" "$build_dir/"
   sed -i -E "s/^pkgver=.*/pkgver=$ver/; s/^pkgrel=.*/pkgrel=1/" "$build_dir/PKGBUILD"
   echo "  package: $base $ver"
   echo "  file: $file"
   echo "  sha256: $(sha256sum "$file" | cut -d' ' -f1)"
   (cd "$build_dir" && makepkg -fi --skipchecksums)
+}
+
+classify() {
+  local verdict detail
+  read -r verdict detail < <(judge "$base" "$maintainer" "$installed")
+  if [[ $verdict == wait ]]; then
+    echo "  wait: $name $latest (no version fetched ${min_age_days}+ days ago can be auto-installed)"
+    return
+  fi
+  if [[ $verdict == auto ]]; then
+    [[ -z ${auto_names_of[$base]:-} ]] && auto_bases+=("$base")
+    auto_names_of[$base]+="${auto_names_of[$base]:+ }$name"
+    commit_of[$base]=$detail
+    echo "  auto: $name $installed => $(srcinfo_version "$cache_dir/$base" "$detail") (latest: $latest)"
+    return
+  fi
+  echo "  manual: $name ($detail)"
+  [[ -z ${names_of[$base]:-} ]] && manual_bases+=("$base")
+  names_of[$base]+="${names_of[$base]:+ }$name"
+  info_of[$base]="[$installed -> $latest, maintainer: $maintainer (recorded: $(recorded_maintainer "$base")), votes: $votes, $detail]"
 }
 
 main() {
@@ -324,34 +429,25 @@ main() {
     ilog "=> No AUR updates."
     return
   fi
-  local auto=() bases=() name base maintainer votes last_modified reason age now
-  now=$(date +%s)
-  local -A names_of=() info_of=()
+  local auto_bases=() manual_bases=() name base maintainer votes installed latest
+  local -A names_of=() info_of=() auto_names_of=() commit_of=()
   # shellcheck disable=SC2046
-  while IFS=$'\t' read -r name base maintainer votes last_modified; do
-    if reason=$(judge "$base" "$maintainer"); then
-      age=$(age_days "$now" "$last_modified")
-      [[ $age -lt $min_age_days ]] && echo "  wait: $name (updated ${age}d ago, auto after ${min_age_days}d)" && continue
-      auto+=("$name")
-      continue
-    fi
-    echo "  manual: $name ($reason)"
-    [[ -z ${names_of[$base]:-} ]] && bases+=("$base")
-    names_of[$base]="${names_of[$base]:+${names_of[$base]} }$name"
-    info_of[$base]="[$(awk -v n="$name" '$1 == n {print $2, $3, $4}' <<<"$qua"), maintainer: $maintainer (recorded: $(recorded_maintainer "$base")), votes: $votes, $reason]"
+  while IFS=$'\t' read -r name base maintainer votes; do
+    read -r installed latest < <(awk -v n="$name" '$1 == n {print $2, $4}' <<<"$qua")
+    classify
   done < <(fetch_info $(awk '{print $1}' <<<"$qua"))
   if [[ $mode == report ]]; then
-    [[ ${#auto[@]} -gt 0 ]] && echo "  auto (only version bump, same maintainer): ${auto[*]}"
-    for base in "${bases[@]}"; do
+    for base in "${manual_bases[@]}"; do
       report_one "$base"
     done
     return
   fi
-  if [[ ${#auto[@]} -gt 0 ]]; then
-    ilog "=> Updating AUR packages with only version bump.. (${auto[*]})"
-    apply "${auto[@]}"
+  local rc=0
+  if [[ -n $execute && ${#auto_bases[@]} -gt 0 ]]; then
+    ilog "=> Updating AUR packages with only version bump.. (${auto_bases[*]})"
+    install_auto || rc=1
   fi
-  [[ ${#bases[@]} -eq 0 ]] && return
-  ilog "=> Review hints and diffs: $command_name --report"
+  [[ ${#manual_bases[@]} -gt 0 ]] && ilog "=> Review hints and diffs: $command_name --report"
+  return "$rc"
 }
 main "$@"

@@ -56,7 +56,7 @@ update_arch() {
   has yay || return 0
   local _exec=()
   [[ -z $dummy ]] && _exec=(-e)
-  update-aur "${_exec[@]}"
+  update-aur "${_exec[@]}" || warn "=> Some AUR packages were not updated. Continuing.."
 }
 update_ubuntu() {
   ilog "=> Updating.."
