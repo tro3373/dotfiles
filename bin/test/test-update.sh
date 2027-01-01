@@ -13,7 +13,7 @@ write_fake() {
 main() {
   fakebin=$(mktemp -d)
   trap 'rm -rf "${fakebin}"' EXIT
-  write_fake os '[[ -z $1 ]] && echo arch'
+  write_fake os "[[ -z \$1 ]] && echo arch"
   write_fake yay ':'
   write_fake ilog 'echo "$*"'
   write_fake ink 'cat'
