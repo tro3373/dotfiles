@@ -15,6 +15,8 @@ Options
   -h|--help           : Show this usage
   -p                  : Set previous(Default after)
   -r <window name>    : Recovery window name
+  -s <ssh option>     : Show ssh in place of tmux in this window, and come back when it ends
+                        (exit 1 without ssh unless run in tmux as "ssh <enable server>")
   -e <enable server>  : Add enable settings to .works.zsh
 
 EOF
@@ -23,15 +25,14 @@ EOF
 
 readonly enable_servers=${TMUX_SSH_PREFIX_DOG_ENABLE_SERVERS:-vag}
 is_prev=0
+is_swap=0
 server=
 restore_window_name=
 args=()
 
 add_args() { args+=("$@"); }
-is_msys() { [[ $OSTYPE == "msys" ]]; }
 is_vagrant() { hostname | grep .vagrant >&/dev/null; }
 is_tmux_runnning() { [[ -n $TMUX ]]; }
-is_exists_still_connection() { pgrep -f "ssh $server" >&/dev/null; }
 # is_dogging() { pgrep -f 'tmux_dog' >&/dev/null; }
 is_dog_enable_server() { echo ",$enable_servers," | grep ",$server," >&/dev/null; }
 initialize() {
@@ -43,6 +44,7 @@ initialize() {
       -h | --help) usage 0 ;;
       -p) is_prev=1 ;;
       -r) shift && restore_window_name=$1 ;;
+      -s) is_swap=1 && shift && add_args "$@" && break ;;
       -e) shift && add_enable_server "$1" && exit 0 ;;
       #-f*|--file*) file=${1#*=} ;;
       #-f|--file) shift && file=$1 ;;
@@ -56,15 +58,6 @@ initialize() {
   fi
   server="${args[*]}"
   return 0
-}
-change_tmux_key() {
-  local _opt=C-$1
-  if tmux show-options -g prefix | grep "$_opt" >&/dev/null; then
-    # echo "==> Already tmux prefix $_opt"
-    return
-  fi
-  echo "==> Change tmux prefix to $_opt" 1>&2
-  tmux set-option -g prefix "$_opt"
 }
 add_enable_server() {
   local add export_prefix target current dst
@@ -80,23 +73,33 @@ add_enable_server() {
   grep "$export_prefix=" "$target"
 }
 before() {
-  if is_dog_enable_server; then
-    change_tmux_key b
-    tmux set-option -g key-table off # prefixなしバインド(root table)をリモートへ透過
-  fi
   tmux display -p '#{window_name}'
   tmux rename-window "$server"
 }
-after() {
-  tmux rename-window "$restore_window_name"
-  is_msys && return
-  ! is_dog_enable_server && return
-  is_exists_still_connection && return
-  change_tmux_key a
-  tmux set-option -gu key-table # root table を復元
+after() { tmux rename-window "$restore_window_name"; }
+swap() {
+  ! is_dog_enable_server && return 1
+  # 端末の無い呼び出し (script や agent) で、人が見ている画面を入れ替えない
+  [[ ! -t 0 || ! -t 1 ]] && return 1
+  local session socket
+  session=$(tmux display-message -p '#{session_id}')
+  socket=$(tmux display-message -p '#{socket_path}')
+  # 255 は ssh 自身の失敗。すぐ attach するとエラーが画面から消える
+  tmux detach-client -E "
+    TERM=xterm-256color ssh $(printf '%q' "$server")
+    if [ \$? -eq 255 ]; then
+      printf '==> Press Enter to return to tmux: '
+      read _
+    fi
+    exec tmux -S $(printf '%q' "$socket") attach-session -t '$session'
+  "
 }
 main() {
   initialize "$@" || return
+  if [[ $is_swap -eq 1 ]]; then
+    swap
+    return
+  fi
   if [[ $is_prev -eq 1 ]]; then
     before
     return
