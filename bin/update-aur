@@ -39,7 +39,7 @@ cache_dir=${UPDATE_AUR_CACHE:-$HOME/.cache/yay}
 readonly maintainer_key=update-aur.maintainer
 readonly min_age_days=${UPDATE_AUR_MIN_AGE_DAYS:-3}
 readonly downloads_dir=${UPDATE_AUR_DOWNLOADS:-$HOME/Downloads}
-dummy="echo"
+execute=
 mode=update
 targets=()
 
@@ -48,14 +48,12 @@ initialize() {
     [[ -z $1 ]] && break
     case "$1" in
       -h | --help) usage 0 ;;
-      -e) dummy= ;;
+      -e) execute=1 ;;
       --report) mode=report ;;
       --local)
-        dummy=
         mode=local
         ;;
       --apply)
-        dummy=
         mode=apply
         shift
         targets=("$@")
@@ -166,7 +164,7 @@ aged_commits() {
     awk -F '[{} ]' -v cutoff="$cutoff" '$2 <= cutoff { print $NF }'
 }
 
-newest_aged_commit() {
+newest_aged_upgrade() {
   local dir=$1 installed=$2 commit
   while IFS= read -r commit; do
     git -C "$dir" merge-base --is-ancestor "$commit" origin/master || continue
@@ -207,7 +205,7 @@ judge() {
     return
   fi
   local commit reason
-  commit=$(newest_aged_commit "$dir" "$installed")
+  commit=$(newest_aged_upgrade "$dir" "$installed")
   if [[ -n $commit ]] && check_diff "$dir" "$commit" >/dev/null; then
     echo "auto $commit"
     return
@@ -317,12 +315,14 @@ package_files_of() {
   while IFS= read -r file; do
     name=${file##*/}
     name=${name%-*-*-*}
-    [[ " $* " == *" $name "* ]] && echo "$file"
+    [[ " $* " != *" $name "* ]] && continue
+    echo "$file"
   done
-  return 0
 }
 
 # makepkg -i は、同じ PKGBUILD から作る、入れていないパッケージまで入れるので使わない。
+mark_as_last_build() { git -C "$cache_dir/$1" reset -q --hard "$2"; }
+
 install_commit() (
   local base=$1 commit=$2
   shift 2
@@ -336,13 +336,13 @@ install_commit() (
     return 1
   fi
   sudo pacman -U --noconfirm "${files[@]}" || return
-  git -C "$cache_dir/$base" reset -q --hard "$commit"
+  mark_as_last_build "$base" "$commit"
 )
 
 install_auto() {
   local base names rc=0
   for base in "${auto_bases[@]}"; do
-    read -ra names <<<"${names_of[$base]}"
+    read -ra names <<<"${auto_names_of[$base]}"
     install_commit "$base" "${commit_of[$base]}" "${names[@]}" && continue
     rc=1
     echo "  failed: ${names[*]} (install the latest version instead: $command_name --apply ${names[*]})" >&2
@@ -379,19 +379,19 @@ classify() {
   local verdict detail
   read -r verdict detail < <(judge "$base" "$maintainer" "$installed")
   if [[ $verdict == wait ]]; then
-    echo "  wait: $name $latest (no newer version fetched ${min_age_days}+ days ago)"
+    echo "  wait: $name $latest (no version fetched ${min_age_days}+ days ago can be auto-installed)"
     return
   fi
-  local seen=${names_of[$base]:-}
-  names_of[$base]="${seen:+$seen }$name"
   if [[ $verdict == auto ]]; then
-    [[ -z $seen ]] && auto_bases+=("$base")
+    [[ -z ${auto_names_of[$base]:-} ]] && auto_bases+=("$base")
+    auto_names_of[$base]+="${auto_names_of[$base]:+ }$name"
     commit_of[$base]=$detail
     echo "  auto: $name $installed => $(srcinfo_version "$cache_dir/$base" "$detail") (latest: $latest)"
     return
   fi
   echo "  manual: $name ($detail)"
-  [[ -z $seen ]] && manual_bases+=("$base")
+  [[ -z ${names_of[$base]:-} ]] && manual_bases+=("$base")
+  names_of[$base]+="${names_of[$base]:+ }$name"
   info_of[$base]="[$installed -> $latest, maintainer: $maintainer (recorded: $(recorded_maintainer "$base")), votes: $votes, $detail]"
 }
 
@@ -414,7 +414,7 @@ main() {
     return
   fi
   local auto_bases=() manual_bases=() name base maintainer votes installed latest
-  local -A names_of=() info_of=() commit_of=()
+  local -A names_of=() info_of=() auto_names_of=() commit_of=()
   # shellcheck disable=SC2046
   while IFS=$'\t' read -r name base maintainer votes; do
     read -r installed latest < <(awk -v n="$name" '$1 == n {print $2, $4}' <<<"$qua")
@@ -427,7 +427,7 @@ main() {
     return
   fi
   local rc=0
-  if [[ -z $dummy && ${#auto_bases[@]} -gt 0 ]]; then
+  if [[ -n $execute && ${#auto_bases[@]} -gt 0 ]]; then
     ilog "=> Updating AUR packages with only version bump.. (${auto_bases[*]})"
     install_auto || rc=1
   fi

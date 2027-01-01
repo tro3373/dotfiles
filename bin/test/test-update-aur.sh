@@ -143,34 +143,15 @@ run() {
 
 recorded_maintainer() { git -C "${tmproot}/cache/google-chrome" config --get update-aur.maintainer; }
 
-test_version_bump_is_updated() {
-  setup_repo ":"
+test_updated() {
+  local desc=$1 extra=$2 base_extra=${3:-:}
+  setup_repo "${extra}" "${base_extra}"
   run google-chrome gromit
-  check "バージョン更新だけなら手動確認に出さない" 0 "$(contains "${out}" "manual:")"
-  check "バージョン更新だけなら入れる" "${installed_2_0}" "${pacman_log}"
+  check "${desc}: 手動確認に出さない" 0 "$(contains "${out}" "manual:")"
+  check "${desc}: 入れる" "$(pacman_args 2.0)" "${pacman_log}"
 }
 
-test_commit_bump_is_updated() {
-  setup_repo "echo _commit=2222222def >>PKGBUILD; srcinfo 2.0 bbbb dl.google.com/2222222def >.SRCINFO" \
-    "echo _commit=1111111abc >>PKGBUILD; srcinfo 1.0 aaaa dl.google.com/1111111abc >.SRCINFO"
-  run google-chrome gromit
-  check "コミットハッシュの更新だけなら手動確認に出さない" 0 "$(contains "${out}" "manual:")"
-  check "コミットハッシュの更新だけなら入れる" "${installed_2_0}" "${pacman_log}"
-}
-
-test_provides_bump_is_updated() {
-  setup_repo "printf '\tprovides = chrome=2.0\n' >>.SRCINFO" "printf '\tprovides = chrome=1.0\n' >>.SRCINFO"
-  run google-chrome gromit
-  check "provides の版だけの更新なら手動確認に出さない" 0 "$(contains "${out}" "manual:")"
-  check "provides の版だけの更新なら入れる" "${installed_2_0}" "${pacman_log}"
-}
-
-test_multiple_sums_on_one_line_is_updated() {
-  setup_repo "echo \"sha256sums_aarch64=('bbbb' 'dddd')\" >>PKGBUILD" "echo \"sha256sums_aarch64=('aaaa' 'cccc')\" >>PKGBUILD"
-  run google-chrome gromit
-  check "1 行に並んだチェックサムの更新だけなら手動確認に出さない" 0 "$(contains "${out}" "manual:")"
-  check "1 行に並んだチェックサムの更新だけなら入れる" "${installed_2_0}" "${pacman_log}"
-}
+pacman_args() { echo "-U --noconfirm /pkgs/google-chrome-$1-1-x86_64.pkg.tar.zst"; }
 
 test_announces_itself() {
   setup_repo ":"
@@ -209,7 +190,7 @@ test_newest_aged_version_is_installed() {
   fetched_ago $((3 * 86400 - 60))
   push_version 5.0
   run google-chrome gromit
-  check "最新版が 3 日未満: 3 日経った版のうち一番新しい版だけを入れる" "-U --noconfirm /pkgs/google-chrome-3.0-1-x86_64.pkg.tar.zst" "${pacman_log}"
+  check "最新版が 3 日未満: 3 日経った版のうち一番新しい版だけを入れる" "$(pacman_args 3.0)" "${pacman_log}"
   check "最新版が 3 日未満: 選んだ版の PKGBUILD をビルドする" 1 "$(contains "${makepkg_log}" "pkgver=3.0")"
   check "最新版が 3 日未満: チェックサムを照らす" 0 "$(contains "${makepkg_log}" "skip")"
   check "最新版が 3 日未満: 入れた版を出す" 1 "$(contains "${out}" "auto: google-chrome 1.0-1 => 3.0-1")"
@@ -220,7 +201,7 @@ test_aged_version_is_installed_before_manual_latest() {
   setup_repo ":"
   push_version 3.0 "echo 'install=evil.install' >>PKGBUILD"
   run google-chrome gromit
-  check "最新版だけが手動確認の差分: 3 日経った版を入れる" "${installed_2_0}" "${pacman_log}"
+  check "最新版だけが手動確認の差分: 3 日経った版を入れる" "$(pacman_args 2.0)" "${pacman_log}"
 }
 
 test_withdrawn_version_is_skipped() {
@@ -230,7 +211,7 @@ test_withdrawn_version_is_skipped() {
   git_q -C "${tmproot}/origin" reset --hard HEAD~1
   push_version 4.0
   run google-chrome gromit
-  check "上流が取り消した版は飛ばし、その前の版を入れる" "${installed_2_0}" "${pacman_log}"
+  check "上流が取り消した版は飛ばし、その前の版を入れる" "$(pacman_args 2.0)" "${pacman_log}"
 }
 
 test_not_newer_version_waits() {
@@ -261,7 +242,7 @@ test_min_age_is_configurable() {
   setup_repo ":"
   push_version 3.0
   UPDATE_AUR_MIN_AGE_DAYS=0 run google-chrome gromit
-  check "待機 0 日の設定: 取得した直後の版を入れる" "-U --noconfirm /pkgs/google-chrome-3.0-1-x86_64.pkg.tar.zst" "${pacman_log}"
+  check "待機 0 日の設定: 取得した直後の版を入れる" "$(pacman_args 3.0)" "${pacman_log}"
 }
 
 test_recent_manual_stays_manual() {
@@ -384,13 +365,16 @@ main() {
   pass=0
   fail=0
   recorded=gromit
-  installed_2_0="-U --noconfirm /pkgs/google-chrome-2.0-1-x86_64.pkg.tar.zst"
   write_fake_bins
 
-  test_version_bump_is_updated
-  test_commit_bump_is_updated
-  test_provides_bump_is_updated
-  test_multiple_sums_on_one_line_is_updated
+  test_updated "バージョン更新だけ" ":"
+  test_updated "コミットハッシュの更新だけ" \
+    "echo _commit=2222222def >>PKGBUILD; srcinfo 2.0 bbbb dl.google.com/2222222def >.SRCINFO" \
+    "echo _commit=1111111abc >>PKGBUILD; srcinfo 1.0 aaaa dl.google.com/1111111abc >.SRCINFO"
+  test_updated "provides の版だけの更新" \
+    "printf '\tprovides = chrome=2.0\n' >>.SRCINFO" "printf '\tprovides = chrome=1.0\n' >>.SRCINFO"
+  test_updated "1 行に並んだチェックサムの更新だけ" \
+    "echo \"sha256sums_aarch64=('bbbb' 'dddd')\" >>PKGBUILD" "echo \"sha256sums_aarch64=('aaaa' 'cccc')\" >>PKGBUILD"
   test_announces_itself
   test_no_build_cache
   test_recent_update_waits
