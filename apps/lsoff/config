@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+
+install_depends() { echo go; }
+
+install_common() {
+  go_install github.com/yutat23/lsoff@latest
+}
