@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-# https://github.com/yutat23/lsoff
 install_depends() { echo go; }
 
 install_common() {
