@@ -7,11 +7,6 @@
 #     取得元 URL は、数字とコミットハッシュを除いて前回と同じとき (ホスト・パスが同じ) だけバージョン更新とみなす。
 #   * それ以外 (記録なし・メンテナ変更・orphan・install スクリプト追加・取得元ドメイン変更・
 #     depends 追加・他ファイル変更) は自動更新せず、手動確認に回し、update-aur --report を案内する。
-#   * 自動で入れるのは、この PC が取得してから UPDATE_AUR_MIN_AGE_DAYS 日 (既定 3) 経った版のうち、一番新しいもの。
-#     最新版がまだ新しくても、経った版があればそれを入れる。無ければ何も入れず、wait: に出す。
-#     上流が取り消した版と、入っている版より新しくない版は選ばない。
-#     同じ PKGBUILD から複数のパッケージができても、入っているものだけを入れる。
-#     --apply で名指ししたパッケージは、経過日数に関係なく最新版を入れる。
 #   * --report は手動確認に回った件の判定材料と差分を出すだけで、yay -S しない。
 #   * --apply は yay -S が成功したときだけ、今のメンテナを記録する。
 #   * --local は、ダウンロード先にある、入っている版より新しい配布ファイルを AUR の PKGBUILD の source と同じ名前の形で探し、
@@ -35,9 +30,6 @@ check() {
 contains() { grep -qF -- "$2" <<<"$1" && echo 1 || echo 0; }
 
 # yay: -Qua で FAKE_PKG の更新を 1 件出し、-S は引数を記録する。
-# curl: AUR RPC の応答として FAKE_PKG と FAKE_MAINTAINER を返す。
-# makepkg: 引数と、ビルドする PKGBUILD の版を記録する。--packagelist は google-chrome と、入れていない google-chrome-extra を返す。
-# pacman: -Q は入っている版を返し、-U は引数を記録する。
 write_fake_bins() {
   fakebin="${tmproot}/bin"
   mkdir -p "${fakebin}"
@@ -100,7 +92,6 @@ srcinfo() {
 
 # AUR 側 (origin) に 1.0 を置き、yay のキャッシュとして clone する。
 # キャッシュには前回適用時のメンテナとして ${recorded} を記録する (空なら記録しない)。
-# その後 origin へ 2.0 の更新を積み、30 日前に取得したことにする。$1 は 2.0、$2 は 1.0 の commit 前に origin で実行する追加の変更。
 setup_repo() {
   local extra=$1 base_extra=${2:-:} origin="${tmproot}/origin" cache="${tmproot}/cache/google-chrome"
   rm -rf "${origin}" "${tmproot}/cache"
@@ -117,7 +108,6 @@ setup_repo() {
   fetched_ago $((30 * 86400))
 }
 
-# origin へ版 $1 の更新を積む。$2 は commit 前に origin で実行する追加の変更。
 push_version() {
   local origin="${tmproot}/origin"
   pkgbuild "$1" bbbb >"${origin}/PKGBUILD"
@@ -132,8 +122,6 @@ fetched_ago() {
   GIT_COMMITTER_DATE="@$(($(date +%s) - $1)) +0000" git_q -C "${tmproot}/cache/google-chrome" fetch origin
 }
 
-# update-aur を実行し (引数の既定は -e)、出力を ${out}、終了コードを ${status}、
-# yay -S・makepkg・pacman -U の記録を ${yay_log}・${makepkg_log}・${pacman_log} へ。
 run() {
   local pkg=$1 maintainer=$2
   shift 2

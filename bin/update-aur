@@ -111,8 +111,7 @@ srcinfo_only_version_changed() {
   [[ "$(grep -E "^-[[:space:]]+$key" <<<"$diff" | sed -E "$norm" | sort)" == "$(grep -E "^\+[[:space:]]+$key" <<<"$diff" | sed -E "$norm" | sort)" ]]
 }
 
-# HEAD (前回ビルドした版) から commit $2 への変更のうち、バージョン更新でないものを 1 行ずつ出す。
-# 何も出なければバージョン更新だけ。
+# 出力は、前回ビルドした版からの変更のうち、バージョン更新でない行。
 # .SRCINFO も検査するのは、yay が依存解決にこちらを使うため (depends 追加で別の AUR パッケージが入る)。
 diff_findings() {
   local dir=$1 commit=$2
@@ -153,13 +152,11 @@ fetch_info() {
     jq -r '.results[] | [.Name, .PackageBase, (.Maintainer // "-"), .NumVotes] | @tsv'
 }
 
-# commit $2 の版を、pacman と同じ [epoch:]pkgver-pkgrel の形で出す。
 srcinfo_version() {
   git -C "$1" show "$2:.SRCINFO" |
     awk '$2 == "=" && !($1 in v) { v[$1] = $3 } END { print (v["epoch"] ? v["epoch"] ":" : "") v["pkgver"] "-" v["pkgrel"] }'
 }
 
-# この PC が取得してから待ち日数を過ぎた commit を、新しく取得した順に出す。
 # commit の日付は push する人が偽れるので、reflog の時刻で数える。
 # `origin/master@{3.days.ago}` は、記録がそこまで無いと警告を出して最古の commit を返すので使えない。
 aged_commits() {
@@ -169,8 +166,6 @@ aged_commits() {
     awk -F '[{} ]' -v cutoff="$cutoff" '$2 <= cutoff { print $NF }'
 }
 
-# 待ち日数を過ぎた版のうち一番新しいものの commit。入っている版 $2 より新しくなければ何も出さない。
-# origin/master の祖先でない commit は、上流が取り消した版なので飛ばす。
 newest_aged_commit() {
   local dir=$1 installed=$2 commit
   while IFS= read -r commit; do
@@ -186,8 +181,6 @@ recorded_maintainer() {
   git -C "$cache_dir/$1" config --get "$maintainer_key" || true
 }
 
-# 1 件をどう扱うかを、次のどれか 1 行で出す。
-#   auto <入れる commit> / wait / manual <理由>
 judge() {
   local base=$1 maintainer=$2 installed=$3
   if [[ $maintainer == "-" ]]; then
@@ -313,14 +306,12 @@ remove_build_dir() {
   rm -rf "$build_dir"
 }
 
-# ビルドキャッシュ $1 の commit $2 を、終了時に消える $build_dir へ取り出す。
 checkout_build_dir() {
   build_dir=$(mktemp -d) || return
   trap remove_build_dir EXIT
   git -C "$cache_dir/$1" archive "$2" | tar -x -C "$build_dir"
 }
 
-# makepkg --packagelist のパスのうち、パッケージ名が引数のどれかと同じものを出す。
 package_files_of() {
   local file name
   while IFS= read -r file; do
@@ -331,9 +322,7 @@ package_files_of() {
   return 0
 }
 
-# pkgbase $1 の commit $2 をビルドし、そのうち入っているパッケージ ($3 以降) だけを入れる。
 # makepkg -i は、同じ PKGBUILD から作る、入れていないパッケージまで入れるので使わない。
-# HEAD は次回の差分の比較元なので、入れた commit に合わせる。
 install_commit() (
   local base=$1 commit=$2
   shift 2
@@ -350,7 +339,6 @@ install_commit() (
   git -C "$cache_dir/$base" reset -q --hard "$commit"
 )
 
-# 自動更新の対象を 1 件ずつ入れる。上流が古い配布ファイルを消していると失敗するので、残りは続ける。
 install_auto() {
   local base names rc=0
   for base in "${auto_bases[@]}"; do
@@ -387,7 +375,6 @@ install_local() {
   (cd "$build_dir" && makepkg -fi --skipchecksums)
 }
 
-# 更新のある 1 件の扱いを表示し、main の auto_bases か manual_bases に振り分ける。
 classify() {
   local verdict detail
   read -r verdict detail < <(judge "$base" "$maintainer" "$installed")
