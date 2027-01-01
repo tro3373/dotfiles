@@ -194,6 +194,10 @@ test_add_from_worktree_uses_its_branch() {
   prepare_add addcwd
   local wt out
   wt=$(gwt_in "${org}" -a feature/parent)
+  if [[ -z ${wt} ]]; then
+    check 'add-cwd: 起点にする worktree を作れる' yes no
+    return
+  fi
   git -C "${wt}" commit -q --allow-empty -m parent
   out=$(gwt_in "${wt}" -a feature/child)
   check 'add-cwd: cwd の worktree のブランチを起点にする' \
@@ -224,6 +228,8 @@ main() {
   set -uo pipefail
   tmproot=$(mktemp -d)
   trap 'rm -rf "${tmproot}"' EXIT
+  # git -C "" は cwd で動く。パスを取り損ねても、この repo に書き込ませない
+  cd "${tmproot}" || return 1
   local pass=0 fail=0
 
   test_fzf_args_with_branch
