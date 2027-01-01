@@ -7,8 +7,11 @@
 #     取得元 URL は、数字とコミットハッシュを除いて前回と同じとき (ホスト・パスが同じ) だけバージョン更新とみなす。
 #   * それ以外 (記録なし・メンテナ変更・orphan・install スクリプト追加・取得元ドメイン変更・
 #     depends 追加・他ファイル変更) は自動更新せず、手動確認に回し、update-aur --report を案内する。
-#   * 自動で更新できる差分でも、AUR 側の最終更新から UPDATE_AUR_MIN_AGE_DAYS 日 (既定 3) 経つまでは更新せず、wait: に出す。
-#     --apply で名指ししたパッケージは、経過日数に関係なく入れる。
+#   * 自動で入れるのは、この PC が取得してから UPDATE_AUR_MIN_AGE_DAYS 日 (既定 3) 経った版のうち、一番新しいもの。
+#     最新版がまだ新しくても、経った版があればそれを入れる。無ければ何も入れず、wait: に出す。
+#     上流が取り消した版と、入っている版より新しくない版は選ばない。
+#     同じ PKGBUILD から複数のパッケージができても、入っているものだけを入れる。
+#     --apply で名指ししたパッケージは、経過日数に関係なく最新版を入れる。
 #   * --report は手動確認に回った件の判定材料と差分を出すだけで、yay -S しない。
 #   * --apply は yay -S が成功したときだけ、今のメンテナを記録する。
 #   * --local は、ダウンロード先にある、入っている版より新しい配布ファイルを AUR の PKGBUILD の source と同じ名前の形で探し、
@@ -32,37 +35,50 @@ check() {
 contains() { grep -qF -- "$2" <<<"$1" && echo 1 || echo 0; }
 
 # yay: -Qua で FAKE_PKG の更新を 1 件出し、-S は引数を記録する。
-# curl: AUR RPC の応答として FAKE_PKG と FAKE_MAINTAINER を返す。最終更新は FAKE_LAST_MODIFIED (既定は十分に古い)。
+# curl: AUR RPC の応答として FAKE_PKG と FAKE_MAINTAINER を返す。
+# makepkg: 引数と、ビルドする PKGBUILD の版を記録する。--packagelist は google-chrome と、入れていない google-chrome-extra を返す。
+# pacman: -Q は入っている版を返し、-U は引数を記録する。
 write_fake_bins() {
   fakebin="${tmproot}/bin"
   mkdir -p "${fakebin}"
   cat >"${fakebin}/yay" <<'FAKE'
 #!/usr/bin/env bash
-[[ $1 == -Qua ]] && echo "$FAKE_PKG 1.0-1 -> 2.0-1" && exit 0
+[[ $1 == -Qua ]] && echo "$FAKE_PKG ${FAKE_INSTALLED:-1.0-1} -> 9.0-1" && exit 0
 echo "$*" >>"$FAKE_YAY_LOG"
 [[ -z $FAKE_YAY_FAIL ]]
 FAKE
   cat >"${fakebin}/curl" <<'FAKE'
 #!/usr/bin/env bash
-printf '{"results":[{"Name":"%s","PackageBase":"%s","Maintainer":"%s","NumVotes":1,"LastModified":%s}]}\n' "$FAKE_PKG" "$FAKE_PKG" "$FAKE_MAINTAINER" "${FAKE_LAST_MODIFIED:-0}"
+printf '{"results":[{"Name":"%s","PackageBase":"%s","Maintainer":"%s","NumVotes":1}]}\n' "$FAKE_PKG" "$FAKE_PKG" "$FAKE_MAINTAINER"
 FAKE
   cat >"${fakebin}/pacman" <<'FAKE'
 #!/usr/bin/env bash
+[[ $1 == -U ]] && echo "$*" >>"$FAKE_PACMAN_LOG" && exit 0
 [[ $1 == -Q && -n $FAKE_INSTALLED ]] && echo "$2 $FAKE_INSTALLED"
 FAKE
   cat >"${fakebin}/makepkg" <<'FAKE'
 #!/usr/bin/env bash
+ver=$(sed -n 's/^pkgver=//p' PKGBUILD)
+if [[ $1 == --packagelist ]]; then
+  printf '/pkgs/%s-%s-1-x86_64.pkg.tar.zst\n' google-chrome "$ver" google-chrome-extra "$ver"
+  exit 0
+fi
 {
   echo "args: $*"
   grep -E '^(pkgver|pkgrel)=' PKGBUILD
   ls
 } >>"$FAKE_MAKEPKG_LOG"
+[[ -z $FAKE_MAKEPKG_FAIL ]]
+FAKE
+  cat >"${fakebin}/sudo" <<'FAKE'
+#!/usr/bin/env bash
+exec "$@"
 FAKE
   cat >"${fakebin}/fzf" <<'FAKE'
 #!/usr/bin/env bash
 head -1
 FAKE
-  chmod +x "${fakebin}/yay" "${fakebin}/curl" "${fakebin}/pacman" "${fakebin}/makepkg" "${fakebin}/fzf"
+  chmod +x "${fakebin}/yay" "${fakebin}/curl" "${fakebin}/pacman" "${fakebin}/makepkg" "${fakebin}/sudo" "${fakebin}/fzf"
 }
 
 git_q() { git -c user.name=t -c user.email=t@t -c init.defaultBranch=master "$@" >/dev/null 2>&1; }
@@ -84,7 +100,7 @@ srcinfo() {
 
 # AUR 側 (origin) に 1.0 を置き、yay のキャッシュとして clone する。
 # キャッシュには前回適用時のメンテナとして ${recorded} を記録する (空なら記録しない)。
-# その後 origin へ 2.0 の更新を積む。$1 は 2.0、$2 は 1.0 の commit 前に origin で実行する追加の変更。
+# その後 origin へ 2.0 の更新を積み、30 日前に取得したことにする。$1 は 2.0、$2 は 1.0 の commit 前に origin で実行する追加の変更。
 setup_repo() {
   local extra=$1 base_extra=${2:-:} origin="${tmproot}/origin" cache="${tmproot}/cache/google-chrome"
   rm -rf "${origin}" "${tmproot}/cache"
@@ -97,25 +113,44 @@ setup_repo() {
   git_q -C "${origin}" commit -m 1.0
   git_q clone "${origin}" "${cache}"
   [[ -n ${recorded} ]] && git -C "${cache}" config update-aur.maintainer "${recorded}"
-  pkgbuild 2.0 bbbb >"${origin}/PKGBUILD"
-  srcinfo 2.0 bbbb >"${origin}/.SRCINFO"
-  (cd "${origin}" && eval "${extra}")
-  git_q -C "${origin}" add -A
-  git_q -C "${origin}" commit -m 2.0
+  push_version 2.0 "${extra}"
+  fetched_ago $((30 * 86400))
 }
 
-# update-aur を実行し (引数の既定は -e)、出力を ${out}、yay -S の引数を ${yay_log} へ。
+# origin へ版 $1 の更新を積む。$2 は commit 前に origin で実行する追加の変更。
+push_version() {
+  local origin="${tmproot}/origin"
+  pkgbuild "$1" bbbb >"${origin}/PKGBUILD"
+  srcinfo "$1" bbbb >"${origin}/.SRCINFO"
+  (cd "${origin}" && eval "${2:-:}")
+  git_q -C "${origin}" add -A
+  git_q -C "${origin}" commit -m "$1"
+}
+
+# 今の origin を、$1 秒前に取得したことにする (reflog の時刻は GIT_COMMITTER_DATE で決まる)。
+fetched_ago() {
+  GIT_COMMITTER_DATE="@$(($(date +%s) - $1)) +0000" git_q -C "${tmproot}/cache/google-chrome" fetch origin
+}
+
+# update-aur を実行し (引数の既定は -e)、出力を ${out}、終了コードを ${status}、
+# yay -S・makepkg・pacman -U の記録を ${yay_log}・${makepkg_log}・${pacman_log} へ。
 run() {
   local pkg=$1 maintainer=$2
   shift 2
   [[ $# -eq 0 ]] && set -- -e
   local log="${tmproot}/yay.log"
   : >"${log}"
+  : >"${log}.makepkg"
+  : >"${log}.pacman"
+  status=0
   out=$(
     PATH="${fakebin}:${bin_dir}:/usr/bin" FAKE_PKG="${pkg}" FAKE_MAINTAINER="${maintainer}" \
-      FAKE_YAY_LOG="${log}" UPDATE_AUR_CACHE="${tmproot}/cache" "${bin_dir}/update-aur" "$@" 2>&1
-  )
+      FAKE_YAY_LOG="${log}" FAKE_MAKEPKG_LOG="${log}.makepkg" FAKE_PACMAN_LOG="${log}.pacman" \
+      UPDATE_AUR_CACHE="${tmproot}/cache" "${bin_dir}/update-aur" "$@" 2>&1
+  ) || status=$?
   yay_log=$(cat "${log}")
+  makepkg_log=$(cat "${log}.makepkg")
+  pacman_log=$(cat "${log}.pacman")
 }
 
 recorded_maintainer() { git -C "${tmproot}/cache/google-chrome" config --get update-aur.maintainer; }
@@ -124,7 +159,7 @@ test_version_bump_is_updated() {
   setup_repo ":"
   run google-chrome gromit
   check "バージョン更新だけなら手動確認に出さない" 0 "$(contains "${out}" "manual:")"
-  check "バージョン更新だけなら yay -S する" 1 "$(contains "${yay_log}" "-S --noconfirm --answerdiff None --answerclean None google-chrome")"
+  check "バージョン更新だけなら入れる" "${installed_2_0}" "${pacman_log}"
 }
 
 test_commit_bump_is_updated() {
@@ -132,21 +167,21 @@ test_commit_bump_is_updated() {
     "echo _commit=1111111abc >>PKGBUILD; srcinfo 1.0 aaaa dl.google.com/1111111abc >.SRCINFO"
   run google-chrome gromit
   check "コミットハッシュの更新だけなら手動確認に出さない" 0 "$(contains "${out}" "manual:")"
-  check "コミットハッシュの更新だけなら yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
+  check "コミットハッシュの更新だけなら入れる" "${installed_2_0}" "${pacman_log}"
 }
 
 test_provides_bump_is_updated() {
   setup_repo "printf '\tprovides = chrome=2.0\n' >>.SRCINFO" "printf '\tprovides = chrome=1.0\n' >>.SRCINFO"
   run google-chrome gromit
   check "provides の版だけの更新なら手動確認に出さない" 0 "$(contains "${out}" "manual:")"
-  check "provides の版だけの更新なら yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
+  check "provides の版だけの更新なら入れる" "${installed_2_0}" "${pacman_log}"
 }
 
 test_multiple_sums_on_one_line_is_updated() {
   setup_repo "echo \"sha256sums_aarch64=('bbbb' 'dddd')\" >>PKGBUILD" "echo \"sha256sums_aarch64=('aaaa' 'cccc')\" >>PKGBUILD"
   run google-chrome gromit
   check "1 行に並んだチェックサムの更新だけなら手動確認に出さない" 0 "$(contains "${out}" "manual:")"
-  check "1 行に並んだチェックサムの更新だけなら yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
+  check "1 行に並んだチェックサムの更新だけなら入れる" "${installed_2_0}" "${pacman_log}"
 }
 
 test_announces_itself() {
@@ -163,53 +198,109 @@ test_no_build_cache() {
   check "ビルドキャッシュなし: git のエラーを出さない" 0 "$(contains "${out}" "fatal:")"
 }
 
-seconds_ago() { echo $(($(date +%s) - $1)); }
+cache_head_version() { sed -n 's/^pkgver=//p' "${tmproot}/cache/google-chrome/PKGBUILD"; }
 
 test_recent_update_waits() {
   setup_repo ":"
-  FAKE_LAST_MODIFIED=$(seconds_ago $((3 * 86400 - 60))) run google-chrome gromit
-  check "最終更新から 3 日未満: yay -S しない" "" "${yay_log}"
-  check "最終更新から 3 日未満: wait に出す" 1 "$(contains "${out}" "wait: google-chrome (updated 2d ago")"
-  check "最終更新から 3 日未満: 手動確認に出さない" 0 "$(contains "${out}" "manual:")"
+  rm -rf "${tmproot}/cache/google-chrome/.git/logs/refs/remotes"
+  git_q -C "${tmproot}/cache/google-chrome" update-ref -d refs/remotes/origin/master
+  fetched_ago $((3 * 86400 - 60))
+  run google-chrome gromit
+  check "取得から 3 日未満の版だけ: 何も入れない" "" "${yay_log}${makepkg_log}${pacman_log}"
+  check "取得から 3 日未満の版だけ: wait に出す" 1 "$(contains "${out}" "wait: google-chrome")"
+  check "取得から 3 日未満の版だけ: 手動確認に出さない" 0 "$(contains "${out}" "manual:")"
+  check "取得から 3 日未満の版だけ: キャッシュの HEAD を動かさない" 1.0 "$(cache_head_version)"
+  check "取得から 3 日未満の版だけ: 成功で終わる" 0 "${status}"
 }
 
-test_aged_update_is_updated() {
+test_newest_aged_version_is_installed() {
   setup_repo ":"
-  FAKE_LAST_MODIFIED=$(seconds_ago $((3 * 86400))) run google-chrome gromit
-  check "最終更新からちょうど 3 日: yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
+  push_version 3.0
+  fetched_ago $((3 * 86400))
+  push_version 4.0
+  fetched_ago $((3 * 86400 - 60))
+  push_version 5.0
+  run google-chrome gromit
+  check "最新版が 3 日未満: 3 日経った版のうち一番新しい版だけを入れる" "-U --noconfirm /pkgs/google-chrome-3.0-1-x86_64.pkg.tar.zst" "${pacman_log}"
+  check "最新版が 3 日未満: 選んだ版の PKGBUILD をビルドする" 1 "$(contains "${makepkg_log}" "pkgver=3.0")"
+  check "最新版が 3 日未満: チェックサムを照らす" 0 "$(contains "${makepkg_log}" "skip")"
+  check "最新版が 3 日未満: 入れた版を出す" 1 "$(contains "${out}" "auto: google-chrome 1.0-1 => 3.0-1")"
+  check "最新版が 3 日未満: キャッシュの HEAD を入れた版に合わせる" 3.0 "$(cache_head_version)"
+}
+
+test_aged_version_is_installed_before_manual_latest() {
+  setup_repo ":"
+  push_version 3.0 "echo 'install=evil.install' >>PKGBUILD"
+  run google-chrome gromit
+  check "最新版だけが手動確認の差分: 3 日経った版を入れる" "${installed_2_0}" "${pacman_log}"
+}
+
+test_withdrawn_version_is_skipped() {
+  setup_repo ":"
+  push_version 3.0
+  fetched_ago $((20 * 86400))
+  git_q -C "${tmproot}/origin" reset --hard HEAD~1
+  push_version 4.0
+  run google-chrome gromit
+  check "上流が取り消した版は飛ばし、その前の版を入れる" "${installed_2_0}" "${pacman_log}"
+}
+
+test_not_newer_version_waits() {
+  setup_repo ":"
+  push_version 3.0
+  FAKE_INSTALLED=2.0-1 run google-chrome gromit
+  check "3 日経った版が入っている版と同じ: 何も入れない" "" "${makepkg_log}${pacman_log}"
+  check "3 日経った版が入っている版と同じ: wait に出す" 1 "$(contains "${out}" "wait: google-chrome")"
+}
+
+test_build_failure() {
+  setup_repo ":"
+  FAKE_MAKEPKG_FAIL=1 run google-chrome gromit
+  check "ビルド失敗: 入れない" "" "${pacman_log}"
+  check "ビルド失敗: 失敗で終わる" 1 "${status}"
+  check "ビルド失敗: 最新版を入れるコマンドを案内する" 1 "$(contains "${out}" "update-aur --apply google-chrome")"
+  check "ビルド失敗: 次回も差分を比べられるよう HEAD を動かさない" 1.0 "$(cache_head_version)"
+}
+
+test_dry_run() {
+  setup_repo ":"
+  run google-chrome gromit ""
+  check "dry-run: 入れる版を出す" 1 "$(contains "${out}" "auto: google-chrome 1.0-1 => 2.0-1")"
+  check "dry-run: 何も入れない" "" "${yay_log}${makepkg_log}${pacman_log}"
 }
 
 test_min_age_is_configurable() {
   setup_repo ":"
-  FAKE_LAST_MODIFIED=$(seconds_ago 0) UPDATE_AUR_MIN_AGE_DAYS=0 run google-chrome gromit
-  check "待機 0 日の設定: 更新直後でも yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
+  push_version 3.0
+  UPDATE_AUR_MIN_AGE_DAYS=0 run google-chrome gromit
+  check "待機 0 日の設定: 取得した直後の版を入れる" "-U --noconfirm /pkgs/google-chrome-3.0-1-x86_64.pkg.tar.zst" "${pacman_log}"
 }
 
 test_recent_manual_stays_manual() {
   setup_repo "echo 'install=evil.install' >>PKGBUILD"
-  FAKE_LAST_MODIFIED=$(seconds_ago 0) run google-chrome gromit
-  check "更新直後でも手動確認の件は manual に出す" 1 "$(contains "${out}" "manual: google-chrome")"
-  check "更新直後でも手動確認の件は wait に出さない" 0 "$(contains "${out}" "wait:")"
+  UPDATE_AUR_MIN_AGE_DAYS=60 run google-chrome gromit
+  check "3 日経った版が無くても手動確認の件は manual に出す" 1 "$(contains "${out}" "manual: google-chrome")"
+  check "3 日経った版が無くても手動確認の件は wait に出さない" 0 "$(contains "${out}" "wait:")"
 }
 
 test_report_lists_waiting() {
   setup_repo ":"
-  FAKE_LAST_MODIFIED=$(seconds_ago 0) run google-chrome gromit --report
+  UPDATE_AUR_MIN_AGE_DAYS=60 run google-chrome gromit --report
   check "--report: 待ち中の件を wait に出す" 1 "$(contains "${out}" "wait: google-chrome")"
-  check "--report: 待ち中の件を auto に出さない" 0 "$(contains "${out}" "auto (")"
+  check "--report: 待ち中の件を auto に出さない" 0 "$(contains "${out}" "auto:")"
 }
 
 test_apply_ignores_min_age() {
   setup_repo ":"
-  FAKE_LAST_MODIFIED=$(seconds_ago 0) run google-chrome gromit --apply google-chrome
-  check "--apply: 更新直後でも yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
+  UPDATE_AUR_MIN_AGE_DAYS=60 run google-chrome gromit --apply google-chrome
+  check "--apply: 取得した直後でも yay -S する" 1 "$(contains "${yay_log}" "google-chrome")"
 }
 
 test_rejected() {
   local desc=$1 extra=$2 pkg=${3:-google-chrome} maintainer=${4:-gromit} base_extra=${5:-:} recorded=${6-gromit}
   setup_repo "${extra}" "${base_extra}"
   run "${pkg}" "${maintainer}"
-  check "${desc}: yay -S しない" "" "${yay_log}"
+  check "${desc}: 何も入れない" "" "${yay_log}${makepkg_log}${pacman_log}"
   check "${desc}: 手動確認に出す" 1 "$(contains "${out}" "manual: ${pkg}")"
   check "${desc}: 判定材料を出すコマンドを案内する" 1 "$(contains "${out}" "update-aur --report")"
 }
@@ -305,6 +396,7 @@ main() {
   pass=0
   fail=0
   recorded=gromit
+  installed_2_0="-U --noconfirm /pkgs/google-chrome-2.0-1-x86_64.pkg.tar.zst"
   write_fake_bins
 
   test_version_bump_is_updated
@@ -314,7 +406,12 @@ main() {
   test_announces_itself
   test_no_build_cache
   test_recent_update_waits
-  test_aged_update_is_updated
+  test_newest_aged_version_is_installed
+  test_aged_version_is_installed_before_manual_latest
+  test_withdrawn_version_is_skipped
+  test_not_newer_version_waits
+  test_build_failure
+  test_dry_run
   test_min_age_is_configurable
   test_recent_manual_stays_manual
   test_report_lists_waiting
